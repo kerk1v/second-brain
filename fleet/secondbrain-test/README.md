@@ -1,6 +1,6 @@
-# secondbrain-test — Phase 1 test deployment
+# secondbrain-test — Phase 1 and Phase 2 test deployment
 
-Runs Second Brain Phase 1 on the `spainip-k3s` cluster in the
+Runs Second Brain Phase 1 and Phase 2 on the `spainip-k3s` cluster in the
 `secondbrain-test` namespace, in the `kerk1v` Fleet workspace.
 
 Public URL: **https://sb-test.kerkhoff.es**
@@ -15,17 +15,22 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | --- | --- | --- |
 | `Deployment/secondbrain-postgres` | `pgvector/pgvector:pg16` (digest pinned) | PostgreSQL 16 + pgvector, owner role for migrations |
 | `Deployment/secondbrain-api` | `ghcr.io/kerk1v/second-brain-api` (digest pinned) | FastAPI API; init container runs `alembic upgrade head` |
+| `Deployment/secondbrain-worker` | same API image (digest pinned) | Temporal worker + outbox relay, runs `python -m app.worker` |
+| `Deployment/secondbrain-temporal` | `temporalio/auto-setup:1.29.7` (digest pinned) | Self-hosted Temporal server; init container creates `temporal`/`temporal_visibility` DBs |
+| `Deployment/secondbrain-temporal-ui` | `temporalio/ui:2.61.0` (digest pinned) | Temporal UI, internal service only (not in Ingress) |
 | `Deployment/secondbrain-web` | `ghcr.io/kerk1v/second-brain-web` (digest pinned) | Next.js app + BFF proxy |
 | `Service/secondbrain-postgres` | — | `:5432` inside the namespace |
 | `Service/secondbrain-api` | — | `:8000`, not exposed publicly |
 | `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
+| `Service/secondbrain-temporal` | — | `:7233` inside the namespace |
+| `Service/secondbrain-temporal-ui` | — | `:8080` inside the namespace |
 | `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es`, TLS via `acmeresolver` |
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
-| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs and dev session secret (S3 keys added per [docs/silo-setup.md](../../docs/silo-setup.md) when Phase 2 uploads are implemented) |
+| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret and Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
-RLS policies are enabled by migration `0001_initial`.
+RLS policies are enabled by migrations `0001_initial` and `0002_phase2`.
 
 ## Test-mode authentication
 
@@ -47,6 +52,7 @@ dev auth.
 - `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`
 - `DATABASE_URL`, `DATABASE_MIGRATION_URL`
 - `DEV_SESSION_SECRET`
+- `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
 
 To rotate, seal a new SealedSecret with the controller certificate and
 `kubeseal --format yaml --cert ...`, then update the DB passwords or session
@@ -54,11 +60,12 @@ secret accordingly. Never commit plaintext credentials.
 
 ## Silo object storage
 
-Phase 2 attachments use the cluster's Silo S3 service. The operator must
-create the bucket `secondbrain-test`, policy `secondbrain-test-only` and
-user/access key `secondbrain-test`, then place the endpoint values in this
-bundle's API Deployment and the access/secret keys in the `secondbrain-secrets`
-SealedSecret. Full commands, policy JSON and verification are in
+Phase 2 attachments use the cluster's Silo S3 service. Bucket
+`secondbrain-test` (private, no versioning), policy `secondbrain-test-only`
+and user/access key `secondbrain-test` are provisioned. The API and worker
+receive the in-cluster endpoint (`http://silo.silo.svc.cluster.local:9000`),
+the public signing endpoint (`https://silo-api.spainip.es`) and the sealed S3
+credentials. Full commands, policy JSON, rotation and verification are in
 [docs/silo-setup.md](../../docs/silo-setup.md).
 
 ## Deploying changes
@@ -69,7 +76,8 @@ git push origin main
 ```
 
 CI builds images on `main` as `ghcr.io/kerk1v/second-brain-{api,web}`. Bump
-the digest pins in `api.yaml` and `web.yaml` after CI finishes, then push.
+the digest pins in `api.yaml`, `worker.yaml` (API image) and `web.yaml` after
+CI finishes, then push.
 Fleet polls the repository; to force an immediate sync:
 
 ```sh

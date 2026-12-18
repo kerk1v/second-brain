@@ -1,5 +1,11 @@
 # Silo setup for `secondbrain-test`
 
+**Status:** Provisioned in the cluster on 2026-12-18: bucket `secondbrain-test`,
+policy `secondbrain-test-only` and user `secondbrain-test` exist; the
+`S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` keys are in the
+`secondbrain-secrets` SealedSecret and wired into the API and worker
+Deployments. Keep this runbook for rotation and re-provisioning.
+
 What has to exist in the cluster's Silo object store before the Phase 2
 attachments feature can upload files, and where the endpoint, access key and
 secrets go. This is the operator runbook; the design is in

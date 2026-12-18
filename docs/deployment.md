@@ -22,10 +22,11 @@ No production data is copied to local or staging environments.
 | Namespace | `secondbrain-test` (declared in the app bundle with keep annotation) |
 | Fleet workspace | `kerk1v`; GitRepo `secondbrain-test` registered in `spainip/infra` |
 | Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
-| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-web` |
+| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
 | Images | `ghcr.io/kerk1v/second-brain-api` and `ghcr.io/kerk1v/second-brain-web`, digest pinned |
 | Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data` |
-| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret) |
+| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`) |
+| Object storage | Silo bucket `secondbrain-test` (private, no versioning), policy `secondbrain-test-only`, user `secondbrain-test` |
 | Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
 | Migrations | API init container runs `alembic upgrade head` as the `postgres` owner; API uses `secondbrain_app` (`NOBYPASSRLS`) |
 
@@ -44,19 +45,22 @@ provided (`AUTH_MODE=clerk` plus Clerk issuer/audience/JWKS/webhook and
 web publishable/secret keys). Production must not use dev auth
 (`APP_ENV=production` rejects it).
 
-## Phase 2 deployment decisions (not yet implemented)
+## Phase 2 deployment (implemented in `secondbrain-test`)
 
-- Self-hosted Temporal server, UI (internal only) and Python worker in
-  `secondbrain-test` (ADR
+- Self-hosted Temporal server (auto-setup 1.29.7, Postgres persistence,
+  `BIND_ON_IP=0.0.0.0`, pod-IP broadcast address), internal-only Temporal UI
+  and the Python worker/outbox relay run in `secondbrain-test` (ADR
   [0017](decisions/0017-temporal-self-hosted-phase2.md)).
-- Attachment bucket `secondbrain-test` in Silo, private, no versioning;
-  access keys as SealedSecrets (ADR
-  [0016](decisions/0016-attachments-silo-limits-scanning.md)); provisioning
-  runbook and exact endpoint/secret placement in
-  [silo-setup.md](silo-setup.md).
-- Capacitor mobile wrapper builds alongside the PWA (ADR
-  [0013](decisions/0013-phase2-scope-mobile-languages.md)).
-- UI ships English and Spanish locales.
+- Silo bucket `secondbrain-test` (private, no versioning), policy
+  `secondbrain-test-only` and user `secondbrain-test` are provisioned; the S3
+  access/secret keys are in the `secondbrain-secrets` SealedSecret and the API
+  and worker receive the in-cluster endpoint plus the public signing endpoint
+  (ADR [0016](decisions/0016-attachments-silo-limits-scanning.md); runbook in
+  [silo-setup.md](silo-setup.md)).
+- Capacitor configuration ships alongside the PWA (ADR
+  [0013](decisions/0013-phase2-scope-mobile-languages.md)); native projects are
+  generated with `pnpm --filter web cap:add:android` / `cap:add:ios`.
+- UI ships English and Spanish locales with a complete catalog parity test.
 
 ## Production topology (proposed)
 

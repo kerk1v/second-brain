@@ -54,7 +54,7 @@ Remaining before calling the phase fully done in production terms: real Clerk
 credentials and live webhook verification, Playwright smoke suite, and user
 acceptance of the test deployment.
 
-## Phase 2 — Editor, capture and attachments MVP (decisions recorded, implementation not started)
+## Phase 2 — Editor, capture and attachments MVP (implemented, deployed to test)
 
 Decisions recorded in ADRs
 [0013](decisions/0013-phase2-scope-mobile-languages.md),
@@ -89,6 +89,14 @@ quiet hours default 22:00–08:00.
 
 Exit criteria: capture-to-search works end to end for two tenants with
 isolation tests, accessibility checks and save-state tests green.
+
+Status: implemented and verified on the test deployment (backend 66 tests,
+web 34 tests, CI green). Verified live on https://sb-test.kerkhoff.es:
+capture/Inbox, FTS search, Silo attachment presign/upload/confirm, preview
+generation through Temporal outbox relay + worker, reminder delivery through
+Temporal, and workspace export. Remaining caveats: virus scanning is deferred
+per ADR 0016; Capacitor native projects are configured but not built here (no
+mobile SDK); real Clerk credentials are still absent so test uses dev auth.
 
 ## Phase 3 — Realtime, collaboration and offline editing
 

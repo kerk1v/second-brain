@@ -5,12 +5,13 @@ repository. It applies to the whole repository.
 
 ## Project status
 
-**Phase 1 is implemented and deployed to the test cluster. Phase 2 decisions
-are recorded (ADRs 0013–0019) but Phase 2 implementation has not started.**
-The repository contains application code for Phase 1 (monorepo scaffold,
-Python API, Next.js shell, local Compose stack, CI and the `secondbrain-test`
-Fleet bundle). Do not implement Phase 2 editor, capture, attachments, realtime,
-search depth or AI features until explicitly approved.
+**Phase 1 and Phase 2 are implemented and deployed to the test cluster.**
+The repository contains the Python API, Temporal worker, Next.js app, local
+Compose stack, CI and the `secondbrain-test` Fleet bundle. Phase 2 delivered
+the BlockNote editor, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links,
+attachments, FTS search, PWA + Capacitor configuration, English/Spanish i18n,
+in-app reminders and quiet hours. Do not implement Phase 3+ realtime/Yjs,
+graph view, search depth or AI features until explicitly approved.
 
 When implementation of a phase does begin, the rules below are binding from
 the first commit.
