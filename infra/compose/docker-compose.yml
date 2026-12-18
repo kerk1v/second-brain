@@ -26,6 +26,8 @@ services:
       DATABASE_MIGRATION_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/secondbrain
       AUTH_MODE: dev
       DEV_SEED: "true"
+      REALTIME_URL: ws://localhost:1234
+      REALTIME_SECRET: local-dev-realtime-secret-change-me
       DEV_SESSION_SECRET: local-dev-session-secret-change-me
       CORS_ORIGINS: '["http://localhost:3000"]'
     command:
@@ -37,6 +39,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  realtime:
+    build:
+      context: ../..
+      dockerfile: services/realtime/Dockerfile
+    environment:
+      PORT: "1234"
+      API_BASE_URL: http://api:8000
+      REALTIME_SECRET: local-dev-realtime-secret-change-me
+      REALTIME_DEBOUNCE_MS: "4000"
+      REALTIME_MAX_DEBOUNCE_MS: "10000"
+    ports:
+      - "1234:1234"
+    depends_on:
+      - api
 
   web:
     build:

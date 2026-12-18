@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "services/api/**"
+      - "services/realtime/**"
       - "apps/web/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -25,6 +26,8 @@ jobs:
             dockerfile: services/api/Dockerfile
           - name: web
             dockerfile: apps/web/Dockerfile
+          - name: realtime
+            dockerfile: services/realtime/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
