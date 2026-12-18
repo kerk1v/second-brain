@@ -1,0 +1,102 @@
+# secondbrain-test — Phase 1 test deployment
+
+Runs Second Brain Phase 1 on the `spainip-k3s` cluster in the
+`secondbrain-test` namespace, in the `kerk1v` Fleet workspace.
+
+Public URL: **https://sb-test.kerkhoff.es**
+
+The Fleet GitRepo registration lives in `spainip/infra` at
+`fleet/secondbrain-test-gitrepo.yaml` (repo `kerk1v/second-brain`, branch
+`main`, path `fleet/secondbrain-test`).
+
+## What runs
+
+| Resource | Image | Purpose |
+| --- | --- | --- |
+| `Deployment/secondbrain-postgres` | `pgvector/pgvector:pg16` (digest pinned) | PostgreSQL 16 + pgvector, owner role for migrations |
+| `Deployment/secondbrain-api` | `ghcr.io/kerk1v/second-brain-api` (digest pinned) | FastAPI API; init container runs `alembic upgrade head` |
+| `Deployment/secondbrain-web` | `ghcr.io/kerk1v/second-brain-web` (digest pinned) | Next.js app + BFF proxy |
+| `Service/secondbrain-postgres` | — | `:5432` inside the namespace |
+| `Service/secondbrain-api` | — | `:8000`, not exposed publicly |
+| `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
+| `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es`, TLS via `acmeresolver` |
+| `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
+| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs and dev session secret |
+
+The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
+`NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
+RLS policies are enabled by migration `0001_initial`.
+
+## Test-mode authentication
+
+No Clerk credentials exist for this test deployment, so it runs explicit
+`AUTH_MODE=dev` (ADR 0009): the sign-in page accepts any email and creates a
+personal workspace on first use. The API seeds a demo user
+(`demo@secondbrain.test`) with `Personal` and `Team` workspaces so workspace
+switching can be exercised immediately.
+
+This is a public URL. Store only test data in this namespace. Production must
+run with `AUTH_MODE=clerk` and real Clerk keys; `APP_ENV=production` rejects
+dev auth.
+
+## Secrets
+
+`fleet/secondbrain-test/sealedsecret.yaml` is sealed to the in-cluster
+`sealed-secrets-controller` (namespace `kube-system`) and contains:
+
+- `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`
+- `DATABASE_URL`, `DATABASE_MIGRATION_URL`
+- `DEV_SESSION_SECRET`
+
+To rotate, seal a new SealedSecret with the controller certificate and
+`kubeseal --format yaml --cert ...`, then update the DB passwords or session
+secret accordingly. Never commit plaintext credentials.
+
+## Deploying changes
+
+```sh
+kubectl kustomize fleet/secondbrain-test > /dev/null
+git push origin main
+```
+
+CI builds images on `main` as `ghcr.io/kerk1v/second-brain-{api,web}`. Bump
+the digest pins in `api.yaml` and `web.yaml` after CI finishes, then push.
+Fleet polls the repository; to force an immediate sync:
+
+```sh
+kubectl annotate gitrepo -n kerk1v secondbrain-test \
+  fleet.cattle.io/force-sync="$(date -u +%Y%m%d%H%M%S)" --overwrite
+```
+
+Verify:
+
+```sh
+kubectl -n kerk1v get gitrepo secondbrain-test
+kubectl -n secondbrain-test get deploy,pod,pvc,svc,ingressroute,sealedsecret
+curl -I https://sb-test.kerkhoff.es/
+```
+
+## Database access and backup
+
+The database is not exposed outside the cluster. For inspection:
+
+```sh
+kubectl -n secondbrain-test exec deploy/secondbrain-postgres -- \
+  psql -U postgres -d secondbrain -c '\dt'
+```
+
+Dump:
+
+```sh
+kubectl -n secondbrain-test exec deploy/secondbrain-postgres -- \
+  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U postgres secondbrain' > secondbrain.sql
+```
+
+## Troubleshooting
+
+- `kubectl -n secondbrain-test logs deploy/secondbrain-api` and
+  `kubectl -n secondbrain-test logs deploy/secondbrain-api -c migrate` for API
+  and migration failures.
+- `kubectl -n secondbrain-test logs deploy/secondbrain-web` for BFF errors.
+- `kubectl -n secondbrain-test get sealedsecret secondbrain-secrets` shows
+  whether the controller decrypted the Secret in this namespace.

@@ -1,0 +1,93 @@
+# Next.js web app for the test deployment.
+# The BFF forwards user-scoped bearer tokens to the API; the browser never
+# talks to the API container directly.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secondbrain-web
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: web
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secondbrain
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secondbrain
+        app.kubernetes.io/component: web
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: spainip-k3s
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: web
+          image: ghcr.io/kerk1v/second-brain-web@sha256:d0f08e9e25ea9cebe5483381769317f8227d7eda70eb41b9c089b4774a5d072d
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - { name: TZ, value: Europe/Madrid }
+            - { name: API_BASE_URL, value: "http://secondbrain-api:8000" }
+            - { name: AUTH_MODE, value: dev }
+            - { name: NEXT_TELEMETRY_DISABLED, value: "1" }
+          startupProbe:
+            httpGet:
+              path: /sign-in
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /sign-in
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /sign-in
+              port: http
+            periodSeconds: 30
+            failureThreshold: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/apps/web/.next/cache
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: next-cache
+          emptyDir:
+            sizeLimit: 128Mi

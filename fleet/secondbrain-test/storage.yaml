@@ -1,0 +1,18 @@
+# PostgreSQL data volume for the test deployment.
+# retained-local-path keeps the directory on the node when the claim is
+# deleted; the keep annotation protects it when the Fleet bundle is removed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: secondbrain-postgres-data
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: database
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: retained-local-path
+  resources:
+    requests:
+      storage: 5Gi

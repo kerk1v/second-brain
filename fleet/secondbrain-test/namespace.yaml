@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: secondbrain-test
+  labels:
+    app.kubernetes.io/name: secondbrain
+  annotations:
+    # Removing the bundle must never cascade into deleting test workspace data.
+    helm.sh/resource-policy: keep

@@ -1,0 +1,20 @@
+# Public HTTPS entry point for the test deployment, using the cluster's
+# shared Traefik ACME resolver (wildcard *.kerkhoff.es resolves to this node).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: secondbrain-test
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: web
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`sb-test.kerkhoff.es`)
+      services:
+        - name: secondbrain-web
+          port: 3000
+  tls:
+    certResolver: acmeresolver

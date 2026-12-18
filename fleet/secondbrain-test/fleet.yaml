@@ -1,0 +1,5 @@
+defaultNamespace: secondbrain-test
+kustomize:
+  dir: .
+helm:
+  takeOwnership: true

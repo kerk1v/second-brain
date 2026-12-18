@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: secondbrain-pg-init
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: database
+data:
+  01-app-role.sh: |
+    #!/bin/sh
+    set -eu
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
+    CREATE ROLE secondbrain_app LOGIN PASSWORD '${APP_DB_PASSWORD}' NOSUPERUSER NOBYPASSRLS;
+    GRANT USAGE ON SCHEMA public TO secondbrain_app;
+    SQL
