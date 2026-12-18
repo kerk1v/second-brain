@@ -136,7 +136,9 @@ filenames or file contents in telemetry; attachment IDs are sufficient.
 ## Open decisions
 
 - Silo S3 endpoint, region, bucket policy and access-key provisioning
-  mechanics (bucket name and no-versioning decided in ADR 0016).
+  mechanics: documented in [silo-setup.md](silo-setup.md) (bucket
+  `secondbrain-test`, user/access key `secondbrain-test`, policy
+  `secondbrain-test-only`; no open decision remains).
 - Virus scanner implementation and deployment location; must be enabled
   before production launch.
 - Whether large text/PDF extraction feeds search (scope and privacy).

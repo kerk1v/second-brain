@@ -51,7 +51,9 @@ web publishable/secret keys). Production must not use dev auth
   [0017](decisions/0017-temporal-self-hosted-phase2.md)).
 - Attachment bucket `secondbrain-test` in Silo, private, no versioning;
   access keys as SealedSecrets (ADR
-  [0016](decisions/0016-attachments-silo-limits-scanning.md)).
+  [0016](decisions/0016-attachments-silo-limits-scanning.md)); provisioning
+  runbook and exact endpoint/secret placement in
+  [silo-setup.md](silo-setup.md).
 - Capacitor mobile wrapper builds alongside the PWA (ADR
   [0013](decisions/0013-phase2-scope-mobile-languages.md)).
 - UI ships English and Spanish locales.
@@ -95,7 +97,7 @@ Indicative groups:
 | Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
 | Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` |
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
-| S3 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
+| S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
 | Realtime | `REALTIME_PROVIDER`, provider keys |
 | Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
 | AI | `AI_PLATFORM_ENABLED` (optional kill switch), `AI_CREDENTIAL_ENCRYPTION_KEY`/KMS key reference, provider registry and price catalog config. No platform-owned provider API keys (AI is BYO per user/tenant). |

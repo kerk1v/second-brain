@@ -21,7 +21,7 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
 | `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es`, TLS via `acmeresolver` |
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
-| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs and dev session secret |
+| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs and dev session secret (S3 keys added per [docs/silo-setup.md](../../docs/silo-setup.md) when Phase 2 uploads are implemented) |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
@@ -51,6 +51,15 @@ dev auth.
 To rotate, seal a new SealedSecret with the controller certificate and
 `kubeseal --format yaml --cert ...`, then update the DB passwords or session
 secret accordingly. Never commit plaintext credentials.
+
+## Silo object storage
+
+Phase 2 attachments use the cluster's Silo S3 service. The operator must
+create the bucket `secondbrain-test`, policy `secondbrain-test-only` and
+user/access key `secondbrain-test`, then place the endpoint values in this
+bundle's API Deployment and the access/secret keys in the `secondbrain-secrets`
+SealedSecret. Full commands, policy JSON and verification are in
+[docs/silo-setup.md](../../docs/silo-setup.md).
 
 ## Deploying changes
 

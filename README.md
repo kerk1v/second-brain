@@ -74,6 +74,7 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid vector search, reranking, BYO AI providers, model/reasoning selection, usage ledger and boundaries
 - [docs/realtime.md](docs/realtime.md) — Yjs sync, presence, provider trade-offs, offline behavior
 - [docs/attachments.md](docs/attachments.md) — S3 layout, presigned uploads, quotas, lifecycle
+- [docs/silo-setup.md](docs/silo-setup.md) — Silo bucket, user/access key, policy and secret placement for the test deployment
 - [docs/jobs.md](docs/jobs.md) — background work, durable workflows, reminders, outbox pattern
 - [docs/observability.md](docs/observability.md) — OpenTelemetry traces, metrics, logs, SLOs
 - [docs/deployment.md](docs/deployment.md) — proposed runtime topology, environments, configuration
