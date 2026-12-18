@@ -1,0 +1,52 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { getAuthMode } from "@/lib/auth-mode";
+
+export const SESSION_COOKIE = "sb_session";
+
+export const API_BASE_URL =
+  process.env.API_BASE_URL ?? "http://localhost:8000";
+
+export const CLERK_JWT_TEMPLATE =
+  process.env.CLERK_JWT_TEMPLATE ?? "second-brain-api";
+
+export async function getDevToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get(SESSION_COOKIE)?.value ?? null;
+}
+
+export async function getServerToken(): Promise<string | null> {
+  if (getAuthMode() === "clerk") {
+    try {
+      const { auth } = await import("@clerk/nextjs/server");
+      const { userId, getToken } = await auth();
+      if (!userId) return null;
+      return await getToken({ template: CLERK_JWT_TEMPLATE });
+    } catch {
+      return null;
+    }
+  }
+  return getDevToken();
+}
+
+export async function isAuthenticatedServer(): Promise<boolean> {
+  return Boolean(await getServerToken());
+}
+
+export async function apiServerFetch(
+  path: string,
+  init: RequestInit = {},
+  token?: string | null,
+): Promise<Response> {
+  const bearer = token === undefined ? await getServerToken() : token;
+  return fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    cache: "no-store",
+    headers: {
+      accept: "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+      ...(init.headers ?? {}),
+    },
+  });
+}

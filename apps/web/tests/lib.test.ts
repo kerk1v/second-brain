@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  contentFromPlainText,
+  documentEndpoint,
+  documentsEndpoint,
+  queryKeys,
+  titleForDocument,
+} from "@/lib/documents";
+import type { DocumentDetail } from "@/lib/types";
+
+describe("contentFromPlainText", () => {
+  it("returns an empty BlockNote document for empty text", () => {
+    expect(contentFromPlainText("")).toEqual({ schema_version: 1, blocks: [] });
+  });
+
+  it("maps each line to a paragraph block", () => {
+    expect(contentFromPlainText("First line\n\nThird line")).toEqual({
+      schema_version: 1,
+      blocks: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "First line" }],
+        },
+        { type: "paragraph", content: [] },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Third line" }],
+        },
+      ],
+    });
+  });
+});
+
+describe("tenant-scoped query keys and endpoints", () => {
+  const userA = "user-a";
+  const userB = "user-b";
+  const tenantA = "tenant-a";
+  const tenantB = "tenant-b";
+
+  it("includes user and tenant ids in every key", () => {
+    expect(queryKeys.documents(userA, tenantA)).toEqual([
+      "documents",
+      userA,
+      tenantA,
+    ]);
+    expect(queryKeys.documents(userB, tenantA)).not.toEqual(
+      queryKeys.documents(userA, tenantA),
+    );
+    expect(queryKeys.documents(userA, tenantB)).not.toEqual(
+      queryKeys.documents(userA, tenantA),
+    );
+    expect(queryKeys.document(userA, tenantA, "doc-1")).toEqual([
+      "document",
+      userA,
+      tenantA,
+      "doc-1",
+    ]);
+  });
+
+  it("encodes ids in endpoint URLs", () => {
+    expect(documentsEndpoint("a/b")).toBe("/v1/workspaces/a%2Fb/documents");
+    expect(documentEndpoint("tenant", "doc id")).toBe(
+      "/v1/workspaces/tenant/documents/doc%20id",
+    );
+  });
+});
+
+describe("titleForDocument", () => {
+  const base: DocumentDetail = {
+    id: "1",
+    title: "",
+    version: 1,
+    content: { schema_version: 1, blocks: [] },
+    plaintext: "\n  First thought\nSecond",
+    created_by: "u",
+    updated_by: "u",
+    created_at: "2026-12-18T10:00:00Z",
+    updated_at: "2026-12-18T10:00:00Z",
+  };
+
+  it("falls back to the first non-empty line, then Untitled note", () => {
+    expect(titleForDocument(base)).toBe("First thought");
+    expect(titleForDocument({ ...base, plaintext: "  \n" })).toBe(
+      "Untitled note",
+    );
+    expect(titleForDocument({ ...base, title: "  Named  " })).toBe("Named");
+  });
+});
