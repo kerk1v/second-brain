@@ -29,7 +29,21 @@ async def test_tenant_tables_have_forced_rls_and_policies(admin_engine) -> None:
             .scalars()
             .all()
         )
-        assert set(tenant_tables) == {"memberships", "documents"}
+        assert set(tenant_tables) == {
+            "memberships",
+            "documents",
+            "spaces",
+            "tags",
+            "document_tags",
+            "document_links",
+            "document_versions",
+            "pins",
+            "attachments",
+            "user_workspace_preferences",
+            "reminders",
+            "notifications",
+            "outbox_events",
+        }
         for table in tenant_tables:
             row = (
                 await conn.execute(
@@ -108,7 +122,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0001_initial"
+    assert revision == "0002_phase2"
 
 
 async def test_fts_generated_column_indexes_title_and_body(admin_engine) -> None:

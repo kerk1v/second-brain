@@ -32,6 +32,20 @@ class Settings(BaseSettings):
     dev_seed: bool = False
     dev_demo_email: str = "demo@secondbrain.test"
 
+    s3_endpoint: str | None = None
+    s3_signing_endpoint: str | None = None
+    s3_region: str = "us-east-1"
+    s3_bucket: str | None = None
+    s3_path_style: bool = True
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: str | None = None
+    s3_presign_ttl_seconds: int = 600
+    attachment_max_bytes: int = 100 * 1024 * 1024
+    tenant_storage_quota_bytes: int = 1024 * 1024 * 1024
+    temporal_target: str | None = None
+    temporal_namespace: str = "default"
+    temporal_task_queue: str = "secondbrain"
+
     cors_origins: list[str] = []
     otel_exporter_otlp_endpoint: str | None = None
     otel_service_name: str = "second-brain-api"

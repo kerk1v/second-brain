@@ -109,3 +109,55 @@ async def auth_headers(client, email: str) -> dict[str, str]:
     assert response.status_code == 200, response.text
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+class FakeStorage:
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.deleted: list[str] = []
+        self.presigned_gets: list[dict] = []
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        self.objects[key] = (data, content_type)
+
+    def presign_put(self, key: str, content_type: str, expires: int) -> str:
+        return f"https://silo-api.test/{key}?method=put&expires={expires}"
+
+    def head_object(self, key: str):
+        item = self.objects.get(key)
+        if item is None:
+            return None
+        data, content_type = item
+        return {"size": len(data), "content_type": content_type}
+
+    def presign_get(
+        self, key: str, expires: int, *, filename: str, content_type: str, inline: bool
+    ) -> str:
+        self.presigned_gets.append(
+            {"key": key, "filename": filename, "content_type": content_type, "inline": inline}
+        )
+        return f"https://silo-api.test/{key}?method=get&expires={expires}"
+
+    def delete_object(self, key: str) -> None:
+        self.deleted.append(key)
+        self.objects.pop(key, None)
+
+    def get_object(self, key: str) -> tuple[bytes, str]:
+        return self.objects[key]
+
+    def put_object(self, key: str, data: bytes, content_type: str) -> None:
+        self.objects[key] = (data, content_type)
+
+
+class FakeScheduler:
+    def __init__(self) -> None:
+        self.scheduled: list[tuple] = []
+        self.cancelled: list[str | None] = []
+
+    async def schedule_reminder(self, tenant_id, reminder_id, remind_at):
+        workflow_id = f"reminder-{reminder_id}"
+        self.scheduled.append((tenant_id, reminder_id, remind_at, workflow_id))
+        return workflow_id
+
+    async def cancel_reminder(self, workflow_id):
+        self.cancelled.append(workflow_id)

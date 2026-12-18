@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.attachments.router import router as attachments_router
+from app.attachments.storage import S3Storage
 from app.auth.clerk import ClerkVerifier
 from app.auth.router import router as dev_auth_router
 from app.auth.seed import seed_dev_data
@@ -13,9 +16,19 @@ from app.db import create_db_engine
 from app.documents.router import router as documents_router
 from app.errors import RequestIdMiddleware, install_exception_handlers
 from app.health import router as health_router
+from app.notifications.router import router as notifications_router
+from app.now.router import router as now_router
 from app.observability import configure_observability, shutdown_observability
+from app.preferences.router import router as preferences_router
+from app.reminders.router import router as reminders_router
+from app.reminders.scheduler import NullScheduler, TemporalScheduler
+from app.search.router import router as search_router
+from app.spaces.router import router as spaces_router
+from app.tags.router import router as tags_router
 from app.webhooks.clerk import router as webhooks_router
 from app.workspaces.router import router as workspaces_router
+
+logger = logging.getLogger("second_brain.main")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,6 +53,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    if settings.temporal_target:
+        app.state.scheduler = TemporalScheduler(
+            settings.temporal_target,
+            namespace=settings.temporal_namespace,
+            task_queue=settings.temporal_task_queue,
+        )
+    else:
+        app.state.scheduler = NullScheduler()
+    if (
+        settings.s3_endpoint
+        and settings.s3_bucket
+        and settings.s3_access_key_id
+        and settings.s3_secret_access_key
+    ):
+        app.state.s3_storage = S3Storage(settings)
+    else:
+        app.state.s3_storage = None
     if settings.auth_mode == "clerk":
         app.state.clerk_verifier = ClerkVerifier(
             issuer=settings.clerk_issuer or "",
@@ -63,6 +93,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dev_auth_router)
     app.include_router(workspaces_router)
     app.include_router(documents_router)
+    app.include_router(spaces_router)
+    app.include_router(tags_router)
+    app.include_router(now_router)
+    app.include_router(search_router)
+    app.include_router(attachments_router)
+    app.include_router(preferences_router)
+    app.include_router(reminders_router)
+    app.include_router(notifications_router)
     app.include_router(webhooks_router)
     return app
 
