@@ -21,6 +21,8 @@ from app.notifications.router import router as notifications_router
 from app.now.router import router as now_router
 from app.observability import configure_observability, shutdown_observability
 from app.preferences.router import router as preferences_router
+from app.realtime.router import service_router as realtime_service_router
+from app.realtime.router import user_router as realtime_user_router
 from app.reminders.router import router as reminders_router
 from app.reminders.scheduler import NullScheduler, TemporalScheduler
 from app.search.router import router as search_router
@@ -94,6 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dev_auth_router)
     app.include_router(workspaces_router)
     app.include_router(documents_router)
+    app.include_router(realtime_user_router)
+    app.include_router(realtime_service_router)
     app.include_router(spaces_router)
     app.include_router(tags_router)
     app.include_router(now_router)

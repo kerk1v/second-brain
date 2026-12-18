@@ -230,3 +230,15 @@ outbox_events = Table(
     Column("published_at", DateTime(timezone=True), nullable=True),
     Column("attempts", Integer, nullable=False, server_default="0"),
 )
+
+realtime_snapshots = Table(
+    "realtime_snapshots",
+    metadata,
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("snapshot_id", Text, nullable=False),
+    Column("document_id", UUID(as_uuid=True), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("content_hash", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("tenant_id", "snapshot_id", name="realtime_snapshots_pkey"),
+)

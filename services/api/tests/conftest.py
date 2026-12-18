@@ -118,6 +118,9 @@ def settings() -> Settings:
         dev_allow_signup=True,
         dev_seed=False,
         otel_exporter_otlp_endpoint=None,
+        realtime_url="wss://realtime.test/realtime",
+        realtime_secret="test-realtime-secret-not-for-production",
+        realtime_ttl_seconds=900,
     )
 
 

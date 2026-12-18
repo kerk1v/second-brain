@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     temporal_target: str | None = None
     temporal_namespace: str = "default"
     temporal_task_queue: str = "secondbrain"
+    realtime_url: str | None = None
+    realtime_secret: str | None = None
+    realtime_ttl_seconds: int = 900
 
     cors_origins: list[str] = []
     otel_exporter_otlp_endpoint: str | None = None

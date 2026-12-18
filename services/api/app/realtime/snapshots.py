@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.documents.content import content_hash
+from app.documents.plaintext import extract_plaintext
+from app.documents.service import snapshot_version, sync_wiki_links
+from app.errors import ProblemException
+from app.models import documents, realtime_snapshots
+from app.tenancy import tenant_transaction
+
+
+async def persist_realtime_snapshot(
+    engine: AsyncEngine,
+    *,
+    tenant_id: uuid.UUID,
+    document_id: uuid.UUID,
+    blocks: list[dict[str, Any]],
+    snapshot_id: str,
+    actor_user_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    content = {"schema_version": 1, "blocks": blocks}
+    plaintext = extract_plaintext(content)
+    service_session = actor_user_id or uuid.UUID(int=0)
+    async with tenant_transaction(engine, tenant_id, service_session) as conn:
+        existing_version = (
+            await conn.execute(
+                select(realtime_snapshots.c.version).where(
+                    realtime_snapshots.c.tenant_id == tenant_id,
+                    realtime_snapshots.c.snapshot_id == snapshot_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_version is not None:
+            return {"status": "duplicate", "version": int(existing_version)}
+
+        doc = (
+            (
+                await conn.execute(
+                    select(documents)
+                    .where(
+                        documents.c.id == document_id,
+                        documents.c.tenant_id == tenant_id,
+                        documents.c.deleted_at.is_(None),
+                    )
+                    .with_for_update()
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if doc is None:
+            raise ProblemException(404, "document-not-found", "Document not found")
+
+        new_hash = content_hash(doc["title"], content)
+        if new_hash == doc["content_hash"]:
+            await conn.execute(
+                insert(realtime_snapshots).values(
+                    tenant_id=tenant_id,
+                    snapshot_id=snapshot_id,
+                    document_id=document_id,
+                    version=doc["version"],
+                    content_hash=new_hash,
+                )
+            )
+            return {"status": "unchanged", "version": int(doc["version"])}
+
+        new_version = int(doc["version"]) + 1
+        author = actor_user_id or doc["updated_by"]
+        await conn.execute(
+            update(documents)
+            .where(
+                documents.c.id == document_id,
+                documents.c.tenant_id == tenant_id,
+            )
+            .values(
+                content=content,
+                plaintext=plaintext,
+                content_hash=new_hash,
+                version=new_version,
+                updated_by=author,
+                updated_at=func.now(),
+            )
+        )
+        await snapshot_version(
+            conn,
+            tenant_id=tenant_id,
+            document_id=document_id,
+            version=new_version,
+            title=doc["title"],
+            content=content,
+            plaintext=plaintext,
+            digest=new_hash,
+            user_id=author,
+            source="realtime",
+        )
+        await sync_wiki_links(
+            conn,
+            tenant_id=tenant_id,
+            document_id=document_id,
+            plaintext=plaintext,
+        )
+        await conn.execute(
+            insert(realtime_snapshots).values(
+                tenant_id=tenant_id,
+                snapshot_id=snapshot_id,
+                document_id=document_id,
+                version=new_version,
+                content_hash=new_hash,
+            )
+        )
+        return {
+            "status": "updated",
+            "version": new_version,
+            "content_hash": new_hash,
+        }
