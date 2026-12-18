@@ -1,7 +1,8 @@
 # Testing
 
-**Status:** proposed test strategy. No test suite exists yet because no code
-exists. The TDD and commit rules in [AGENTS.md](../AGENTS.md) are binding from
+**Status:** test strategy and implemented suites for Phases 1–3 (backend
+pytest, web Vitest, realtime Vitest; live verification on the test
+deployment). The TDD and commit rules in [AGENTS.md](../AGENTS.md) are binding from
 the first implementation commit.
 
 ## TDD workflow
@@ -158,7 +159,7 @@ never appear in captured traces, metrics or logs.
   synchronization.
 - Tests clean up containers, temp objects and local stores.
 
-## Commands (Phase 1)
+## Commands (Phases 1–3)
 
 These commands exist now; Playwright and worker suites arrive in later phases.
 
@@ -169,6 +170,8 @@ These commands exist now; Playwright and worker suites arrive in later phases.
 | Frontend unit | `pnpm --filter web test` |
 | Typecheck/lint | `pnpm --filter web typecheck && pnpm --filter web lint` |
 | Frontend build | `pnpm --filter web build` |
+| Realtime tests | `pnpm --filter realtime test` |
+| Realtime typecheck/build | `pnpm --filter realtime typecheck && pnpm --filter realtime build` |
 | Fleet bundle render | `kubectl kustomize fleet/secondbrain-test > /dev/null` |
 | Docs links | `lychee` or equivalent link checker (not yet wired into CI) |
 
@@ -185,11 +188,13 @@ Every push and pull request runs `.github/workflows/ci.yml`:
    including schema-guard, RLS/isolation, authorization and webhook tests.
 2. Web: `pnpm install --frozen-lockfile`, lint, typecheck, Vitest tests
    (including axe accessibility checks) and production build.
-3. Fleet: `kubectl kustomize fleet/secondbrain-test` renders and no plaintext
+3. Realtime: `pnpm install --frozen-lockfile`, typecheck, Vitest tests and the
+   esbuild bundle build.
+4. Fleet: `kubectl kustomize fleet/secondbrain-test` renders and no plaintext
    `Secret` is committed.
 
 Image builds (`.github/workflows/images.yml`) run on `main` when
-`services/api/**` or `apps/web/**` changes. The end-to-end Playwright smoke
+`services/api/**`, `services/realtime/**` or `apps/web/**` changes. The end-to-end Playwright smoke
 suite is still a proposal for later phases; API/UI CRUD was verified manually
 against the test deployment.
 

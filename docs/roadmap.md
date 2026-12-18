@@ -1,7 +1,8 @@
 # Roadmap
 
-**Status:** Phase 1 implementation in progress (approved 2026-12-18).
-Phase 2 and later remain design-only until explicitly approved.
+**Status:** Phases 1, 2 and 3 are implemented and deployed to the test
+cluster (2026-12-18). Phase 4 and later remain design-only until explicitly
+approved.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
@@ -98,7 +99,7 @@ Temporal, and workspace export. Remaining caveats: virus scanning is deferred
 per ADR 0016; Capacitor native projects are configured but not built here (no
 mobile SDK); real Clerk credentials are still absent so test uses dev auth.
 
-## Phase 3 — Realtime, collaboration and offline editing (decisions recorded, implementation not started)
+## Phase 3 — Realtime, collaboration and offline editing (implemented)
 
 Phase 3 decisions: ADRs [0020](decisions/0020-realtime-provider-self-hosted.md)
 (self-hosted Yjs server in k3s), [0021](decisions/0021-phase3-collaboration-presence-offline.md)
@@ -117,6 +118,20 @@ new notes) and [0022](decisions/0022-s3-hardening-deferred-phase6.md)
 
 Exit criteria: two users edit one note concurrently and offline, merge
 correctly, and snapshots persist with isolation and authorization tests.
+
+Status: implemented and verified on the test deployment (backend 75 tests,
+realtime 9 tests, web 40 tests). The realtime server is the self-hosted
+Hocuspocus v4 package in `services/realtime`, deployed as
+`secondbrain-realtime` and reachable at `wss://sb-test.kerkhoff.es/realtime`.
+Room tokens are minted by the API, read-only for viewers; Yjs state and
+BlockNote snapshots are stored in tenant-scoped, RLS-forced tables.
+`realtime_document_states` keeps the CRDT state so offline clients merge
+without duplicating blocks. Verified live: token issuance, server-side load
+seeding, two-client sync, presence propagation and debounced snapshot to
+version history. Remaining caveats: a formal load test at target concurrency
+has not been run; Playwright offline-browser automation is still absent (the
+offline cache/draft behavior is covered by Vitest and the live WebSocket flow
+by a manual script); integration tests are not committed.
 
 ## Phase 4 — Search depth and graph
 

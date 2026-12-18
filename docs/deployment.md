@@ -1,8 +1,8 @@
 # Deployment
 
-**Status:** Phase 1 is implemented and runs on the k3s test cluster. Production
-infrastructure (staging/production namespaces, workers, S3 bucket, secret
-manager automation, backups/PITR) remains proposed design.
+**Status:** Phases 1–3 are implemented and run on the k3s test cluster.
+Production infrastructure (staging/production namespaces, secret manager
+automation, backups/PITR) remains proposed design.
 
 ## Environments
 
@@ -22,19 +22,21 @@ No production data is copied to local or staging environments.
 | Namespace | `secondbrain-test` (declared in the app bundle with keep annotation) |
 | Fleet workspace | `kerk1v`; GitRepo `secondbrain-test` registered in `spainip/infra` |
 | Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
-| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
-| Images | `ghcr.io/kerk1v/second-brain-api` and `ghcr.io/kerk1v/second-brain-web`, digest pinned |
+| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
+| Images | `ghcr.io/kerk1v/second-brain-api`, `ghcr.io/kerk1v/second-brain-web` and `ghcr.io/kerk1v/second-brain-realtime`, digest pinned |
 | Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data` |
-| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`) |
+| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`) |
 | Object storage | Silo bucket `secondbrain-test` (private, no versioning), policy `secondbrain-test-only`, user `secondbrain-test` |
 | Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
 | Migrations | API init container runs `alembic upgrade head` as the `postgres` owner; API uses `secondbrain_app` (`NOBYPASSRLS`) |
 
 Local development: `infra/compose/docker-compose.yml` runs PostgreSQL 16 +
-pgvector, the API and the web app. CI (`.github/workflows/ci.yml`) runs backend
-lint/tests against a pgvector service container, web lint/typecheck/tests/build,
-and Fleet bundle validation. `.github/workflows/images.yml` builds and pushes
-images on changes under `services/api/**` or `apps/web/**`.
+pgvector, the API, the realtime server, the web app and Temporal. CI
+(`.github/workflows/ci.yml`) runs backend lint/tests against a pgvector
+service container, web lint/typecheck/tests/build, realtime
+typecheck/tests/bundle, and Fleet bundle validation.
+`.github/workflows/images.yml` builds and pushes images on changes under
+`services/api/**`, `services/realtime/**` or `apps/web/**`.
 
 Operational details, secret rotation and backup commands are in
 [fleet/secondbrain-test/README.md](../fleet/secondbrain-test/README.md).
@@ -62,6 +64,27 @@ web publishable/secret keys). Production must not use dev auth
   generated with `pnpm --filter web cap:add:android` / `cap:add:ios`.
 - UI ships English and Spanish locales with a complete catalog parity test.
 
+## Phase 3 deployment (implemented in `secondbrain-test`)
+
+- `Deployment/secondbrain-realtime` runs `ghcr.io/kerk1v/second-brain-realtime`
+  (Hocuspocus v4 + BlockNote server-util, non-root, read-only rootfs) on port
+  1234 with `API_BASE_URL=http://secondbrain-api:8000`,
+  `REALTIME_DEBOUNCE_MS=4000`, `REALTIME_MAX_DEBOUNCE_MS=10000` and
+  `REALTIME_SECRET` from `secondbrain-secrets` (sealed into
+  `sealedsecret.yaml`).
+- `IngressRoute/secondbrain-test` routes `Host(sb-test.kerkhoff.es) &&
+  PathPrefix(/realtime)` to `secondbrain-realtime:1234` before the web route,
+  so browsers connect to `wss://sb-test.kerkhoff.es/realtime`. TLS uses the
+  shared `acmeresolver`.
+- The API receives `REALTIME_URL=wss://sb-test.kerkhoff.es/realtime`,
+  `REALTIME_TTL_SECONDS=900` and the same `REALTIME_SECRET` for signing
+  room tokens and verifying HMAC snapshot callbacks.
+- Migration `0003_phase3` adds `realtime_snapshots` and
+  `realtime_document_states` (forced RLS). The API init container applies it
+  on rollout.
+- No new PVC or external service is needed; room state is persisted in
+  Postgres through the API.
+
 ## Production topology (proposed)
 
 - **Web:** Next.js container, at least two replicas behind TLS.
@@ -75,8 +98,8 @@ web publishable/secret keys). Production must not use dev auth
   rules.
 - **Search engine (optional):** self-hosted or managed Meilisearch/Typesense
   in a private network.
-- **Realtime:** Liveblocks (SaaS) or PartyKit deployment (Cloudflare or
-  self-hosted) per ADR.
+- **Realtime:** self-hosted Hocuspocus/Yjs container(s) behind TLS WebSocket
+  routing (ADR [0020](decisions/0020-realtime-provider-self-hosted.md)).
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
 - **Observability:** OpenTelemetry collector plus backend.
 - **External:** Clerk for auth. AI providers are not bundled or provisioned by
@@ -102,7 +125,7 @@ Indicative groups:
 | Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` |
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
-| Realtime | `REALTIME_PROVIDER`, provider keys |
+| Realtime | `REALTIME_URL` (public `wss://` URL given to clients), `REALTIME_SECRET` (shared HS256 token signing key and HMAC snapshot-callback key), `REALTIME_TTL_SECONDS` (default 900); realtime server also uses `API_BASE_URL`, `PORT`, `REALTIME_DEBOUNCE_MS`, `REALTIME_MAX_DEBOUNCE_MS` |
 | Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
 | AI | `AI_PLATFORM_ENABLED` (optional kill switch), `AI_CREDENTIAL_ENCRYPTION_KEY`/KMS key reference, provider registry and price catalog config. No platform-owned provider API keys (AI is BYO per user/tenant). |
 | Jobs | job-system connection/config per chosen system |

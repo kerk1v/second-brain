@@ -4,18 +4,19 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 2 implemented.** Phase 1 foundations and Phase 2 (BlockNote
+**Status: Phase 3 implemented.** Phase 1 foundations, Phase 2 (BlockNote
 editor with debounced save/version history, quick capture/Inbox, Now view and
 Focus Mode, spaces/tags/wiki links/backlinks, attachments through Silo S3 with
 previews and deferred scanning, PostgreSQL FTS search, PWA + Capacitor
 configuration, English/Spanish UI, in-app reminders with quiet hours, and a
-self-hosted Temporal worker) are implemented and deployed to
+self-hosted Temporal worker) and Phase 3 (self-hosted Hocuspocus/Yjs realtime
+server, live collaborative BlockNote editing with presence and Focus Mode
+hiding, debounced and explicit snapshots persisted as versions, offline
+editing of the recent ~20 notes through IndexedDB with automatic merge, and
+offline-created drafts synced on reconnect) are implemented and deployed to
 https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
-in this environment). Phase 3 (Yjs realtime/offline editing) decisions are recorded in ADRs
-[0020](docs/decisions/0020-realtime-provider-self-hosted.md) through
-[0022](docs/decisions/0022-s3-hardening-deferred-phase6.md) but implementation
-has not started; graph, search depth and bring-your-own AI remain design-only
-until approved.
+in this environment). Graph view, search depth and bring-your-own AI remain
+design-only until approved.
 
 ## Design goals
 

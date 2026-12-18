@@ -1,8 +1,10 @@
 # Realtime and sync
 
-**Status:** Phase 3 decisions recorded (ADRs [0020](decisions/0020-realtime-provider-self-hosted.md)
-and [0021](decisions/0021-phase3-collaboration-presence-offline.md)); Phase 3
-implementation has not started.
+**Status:** Phase 3 implemented and verified on the test deployment. Decision
+records: ADRs [0020](decisions/0020-realtime-provider-self-hosted.md) and
+[0021](decisions/0021-phase3-collaboration-presence-offline.md). The
+sections below keep the original design rationale; concrete implementation
+details are in [Implementation (Phase 3)](#implementation-phase-3).
 
 Live collaboration and cross-device synchronization use **Yjs** CRDTs with a
 **self-hosted Yjs realtime server in k3s** (ADR 0020). Single-user editing
@@ -139,11 +141,63 @@ Postgres, and operational burden. Record the decision in an ADR.
 - Load test for expected concurrent rooms before launch; verify provider
   limits.
 
+## Implementation (Phase 3)
+
+- **Server:** `services/realtime`, a pnpm workspace package using Hocuspocus
+  v4 with `@blocknote/server-util` and `yjs`, bundled by esbuild to
+  `dist/server.mjs` and shipped as `ghcr.io/kerk1v/second-brain-realtime`
+  (non-root, read-only rootfs). Environment: `PORT` (default 1234),
+  `API_BASE_URL` (`http://secondbrain-api:8000`), `REALTIME_SECRET`
+  (shared HS256 signing key), `REALTIME_DEBOUNCE_MS` (4000),
+  `REALTIME_MAX_DEBOUNCE_MS` (10000).
+- **Routing:** `wss://sb-test.kerkhoff.es/realtime` via the web
+  `IngressRoute` (`Host` + `PathPrefix(/realtime)` route to
+  `secondbrain-realtime:1234`); Hocuspocus accepts the WebSocket upgrade on
+  that path. The API tells clients the public URL through `REALTIME_URL`.
+- **Rooms and tokens:** room name `tenant:<tenant_id>:doc:<document_id>`.
+  The API mints HS256 tokens (issuer `second-brain-api`, audience
+  `second-brain-realtime`, claims `sub`, `tenant_id`, `document_id`, `room`,
+  `readonly`, `name`, `color`, TTL `REALTIME_TTL_SECONDS` default 900) from
+  `POST /v1/workspaces/{tenant}/documents/{doc}/realtime-token` after normal
+  membership checks; viewers get `readonly: true`. The server verifies
+  signature, issuer/audience, expiry and that the token room matches the
+  WebSocket room, then applies `readOnly` and rejects stateless snapshots
+  from read-only connections.
+- **Fragment and seeding:** BlockNote state lives in the Yjs fragment
+  `document-store`. On load the server applies persisted Yjs state from
+  `realtime_document_states` when present, otherwise seeds from the current
+  snapshot/document blocks. If the live realtime server is not configured
+  in the web app (token endpoint unavailable), the editor falls back to the
+  Phase 2 debounced-save path.
+- **Snapshots:** `onStoreDocument` (4 s debounce, 10 s max) and explicit
+  Save / final page hide convert the Yjs fragment to BlockNote blocks and
+  `POST /v1/realtime/snapshot` with an HMAC-SHA256
+  `x-realtime-signature` and service token; the API stores the block JSON as
+  a new `document_versions` row with source `realtime` (hash dedupe skips
+  unchanged content) and upserts the Yjs state bytes so reconnects merge
+  without duplicating blocks. A stateless `{"type":"snapshot"}` message forces
+  a store and returns `{"type":"snapshot-ack","status":...}`.
+- **Service endpoints:** `POST /v1/realtime/snapshot`, and
+  `GET /v1/realtime/documents/{tenant}/{doc}` (service token
+  `x-realtime-token`) for server-side loading; document version reads through
+  the normal API.
+- **Client:** `apps/web/src/components/collaborative-surface.tsx` uses
+  `HocuspocusProvider` + `y-indexeddb` + BlockNote `withCollaboration`,
+  broadcasts awareness `user` (id, name, color), shows presence and maps
+  socket status to synced/connecting/offline labels in English and Spanish.
+  Focus Mode hides presence and cursors; viewers do not render cursors.
+- **Offline:** `src/lib/offline-cache.ts` tracks the most recent 20 opened
+  notes per user/workspace (LRU, evicts IndexedDB stores beyond the cap);
+  `src/lib/offline-drafts.ts` and `/app/[workspace]/draft/[draftId]` hold
+  offline-created notes in localStorage and sync them on reconnect.
+- **Database:** migration `0003_phase3` adds `realtime_snapshots` and
+  `realtime_document_states`, both tenant-scoped with forced RLS and runtime
+  grants.
+- **Ops:** deployment and secret wiring are in
+  [deployment.md](deployment.md); tests in [testing.md](testing.md).
+
 ## Open decisions
 
-- Exact Yjs server implementation (PartyKit self-hosted vs
-  Hocuspocus/y-websocket) and the BlockNote Yjs binding for the pinned
-  version — settle at the start of Phase 3.
-- WebSocket routing details on the cluster (subdomain vs path via Traefik).
-- Version retention for live snapshots follows unlimited retention (ADR 0004);
-  no additional open decision.
+- A formal load test at expected concurrent rooms before launch has not
+  been run. Version retention for live snapshots follows unlimited retention
+  (ADR 0004); no additional open decision.

@@ -1,6 +1,6 @@
 # Editor (BlockNote)
 
-**Status:** proposed design. No editor integration exists yet.
+**Status:** implemented (Phase 2 BlockNote editor; Phase 3 collaborative Yjs editing in [realtime.md](realtime.md)). The notes below describe the BlockNote wrapper and fallback behavior.
 
 The document editor is built on **BlockNote**, a block-based editor for React.
 The canonical saved representation is BlockNote's JSON document stored in

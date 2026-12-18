@@ -1,6 +1,6 @@
-# secondbrain-test — Phase 1 and Phase 2 test deployment
+# secondbrain-test — Phase 1–3 test deployment
 
-Runs Second Brain Phase 1 and Phase 2 on the `spainip-k3s` cluster in the
+Runs Second Brain Phases 1–3 on the `spainip-k3s` cluster in the
 `secondbrain-test` namespace, in the `kerk1v` Fleet workspace.
 
 Public URL: **https://sb-test.kerkhoff.es**
@@ -19,18 +19,21 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `Deployment/secondbrain-temporal` | `temporalio/auto-setup:1.29.7` (digest pinned) | Self-hosted Temporal server; init container creates `temporal`/`temporal_visibility` DBs |
 | `Deployment/secondbrain-temporal-ui` | `temporalio/ui:2.61.0` (digest pinned) | Temporal UI, internal service only (not in Ingress) |
 | `Deployment/secondbrain-web` | `ghcr.io/kerk1v/second-brain-web` (digest pinned) | Next.js app + BFF proxy |
+| `Deployment/secondbrain-realtime` | `ghcr.io/kerk1v/second-brain-realtime` (digest pinned) | Self-hosted Hocuspocus/Yjs realtime server (Phase 3) |
 | `Service/secondbrain-postgres` | — | `:5432` inside the namespace |
 | `Service/secondbrain-api` | — | `:8000`, not exposed publicly |
 | `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
+| `Service/secondbrain-realtime` | — | `:1234`, exposed only through the `/realtime` WebSocket route |
 | `Service/secondbrain-temporal` | — | `:7233` inside the namespace |
 | `Service/secondbrain-temporal-ui` | — | `:8080` inside the namespace |
-| `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es`, TLS via `acmeresolver` |
+| `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es` (web) and `/realtime` (WebSocket to realtime), TLS via `acmeresolver` |
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
-| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret and Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` |
+| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET` |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
-RLS policies are enabled by migrations `0001_initial` and `0002_phase2`.
+RLS policies are enabled by migrations `0001_initial`, `0002_phase2` and
+`0003_phase3`.
 
 ## Test-mode authentication
 
@@ -53,6 +56,9 @@ dev auth.
 - `DATABASE_URL`, `DATABASE_MIGRATION_URL`
 - `DEV_SESSION_SECRET`
 - `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
+- `REALTIME_SECRET` — shared HS256 key for realtime room tokens (API signs,
+  realtime server verifies) and HMAC-SHA256 key for snapshot callbacks
+  (realtime server signs, API verifies)
 
 To rotate, seal a new SealedSecret with the controller certificate and
 `kubeseal --format yaml --cert ...`, then update the DB passwords or session
@@ -75,8 +81,9 @@ kubectl kustomize fleet/secondbrain-test > /dev/null
 git push origin main
 ```
 
-CI builds images on `main` as `ghcr.io/kerk1v/second-brain-{api,web}`. Bump
-the digest pins in `api.yaml`, `worker.yaml` (API image) and `web.yaml` after
+CI builds images on `main` as
+`ghcr.io/kerk1v/second-brain-{api,web,realtime}`. Bump the digest pins in
+`api.yaml`, `worker.yaml` (API image), `web.yaml` and `realtime.yaml` after
 CI finishes, then push.
 Fleet polls the repository; to force an immediate sync:
 
@@ -115,5 +122,7 @@ kubectl -n secondbrain-test exec deploy/secondbrain-postgres -- \
   `kubectl -n secondbrain-test logs deploy/secondbrain-api -c migrate` for API
   and migration failures.
 - `kubectl -n secondbrain-test logs deploy/secondbrain-web` for BFF errors.
+- `kubectl -n secondbrain-test logs deploy/secondbrain-realtime` for WebSocket
+  auth, room sync and snapshot errors.
 - `kubectl -n secondbrain-test get sealedsecret secondbrain-secrets` shows
   whether the controller decrypted the Secret in this namespace.

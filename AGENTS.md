@@ -5,13 +5,16 @@ repository. It applies to the whole repository.
 
 ## Project status
 
-**Phase 1 and Phase 2 are implemented and deployed to the test cluster.**
-The repository contains the Python API, Temporal worker, Next.js app, local
+**Phases 1, 2 and 3 are implemented and deployed to the test cluster.**
+The repository contains the Python API, Temporal worker, Next.js app,
+self-hosted Hocuspocus/Yjs realtime server (`services/realtime`), local
 Compose stack, CI and the `secondbrain-test` Fleet bundle. Phase 2 delivered
 the BlockNote editor, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links,
 attachments, FTS search, PWA + Capacitor configuration, English/Spanish i18n,
-in-app reminders and quiet hours. Do not implement Phase 3+ realtime/Yjs,
-graph view, search depth or AI features until explicitly approved.
+in-app reminders and quiet hours. Phase 3 delivered live collaborative editing,
+presence, snapshots and offline editing/drafts (ADRs 0020 and 0021). Do not
+implement Phase 4+ graph view, search depth or AI features until explicitly
+approved.
 
 When implementation of a phase does begin, the rules below are binding from
 the first commit.
