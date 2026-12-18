@@ -15,6 +15,7 @@ from app.config import Settings, get_settings
 from app.db import create_db_engine
 from app.documents.router import router as documents_router
 from app.errors import RequestIdMiddleware, install_exception_handlers
+from app.exports.router import router as exports_router
 from app.health import router as health_router
 from app.notifications.router import router as notifications_router
 from app.now.router import router as now_router
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(preferences_router)
     app.include_router(reminders_router)
     app.include_router(notifications_router)
+    app.include_router(exports_router)
     app.include_router(webhooks_router)
     return app
 
