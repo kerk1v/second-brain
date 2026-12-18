@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.ids import new_uuid7
+from app.models import documents, memberships, tenants, users
+
+
+async def seed_user(
+    engine: AsyncEngine,
+    email: str,
+    *,
+    display_name: str = "Test User",
+    clerk_user_id: str | None = None,
+) -> uuid.UUID:
+    user_id = new_uuid7()
+    async with engine.begin() as conn:
+        await conn.execute(
+            users.insert().values(
+                id=user_id,
+                clerk_user_id=clerk_user_id or f"clerk:{email}",
+                email=email,
+                display_name=display_name,
+            )
+        )
+    return user_id
+
+
+async def seed_tenant(
+    engine: AsyncEngine,
+    *,
+    name: str = "Workspace",
+    slug: str | None = None,
+    clerk_org_id: str | None = None,
+) -> uuid.UUID:
+    tenant_id = new_uuid7()
+    slug = slug or f"ws-{tenant_id.hex[:10]}"
+    async with engine.begin() as conn:
+        await conn.execute(
+            tenants.insert().values(
+                id=tenant_id,
+                slug=slug,
+                name=name,
+                clerk_org_id=clerk_org_id,
+                settings={},
+            )
+        )
+    return tenant_id
+
+
+async def seed_membership(
+    engine: AsyncEngine,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    role: str = "owner",
+    status: str = "active",
+) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(
+            memberships.insert().values(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                role=role,
+                status=status,
+            )
+        )
+
+
+DEFAULT_CONTENT: dict[str, Any] = {
+    "schema_version": 1,
+    "blocks": [{"type": "paragraph", "content": [{"type": "text", "text": "Hello world"}]}],
+}
+
+
+async def seed_document(
+    engine: AsyncEngine,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    title: str = "Seed note",
+    content: dict[str, Any] | None = None,
+    plaintext: str | None = None,
+    version: int = 1,
+) -> uuid.UUID:
+    doc_id = new_uuid7()
+    content = content or DEFAULT_CONTENT
+    plaintext = plaintext if plaintext is not None else "Hello world"
+    async with engine.begin() as conn:
+        await conn.execute(
+            documents.insert().values(
+                id=doc_id,
+                tenant_id=tenant_id,
+                title=title,
+                content=content,
+                plaintext=plaintext,
+                version=version,
+                created_by=user_id,
+                updated_by=user_id,
+            )
+        )
+    return doc_id
+
+
+async def auth_headers(client, email: str) -> dict[str, str]:
+    response = await client.post("/v1/dev/session", json={"email": email})
+    assert response.status_code == 200, response.text
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
