@@ -1,0 +1,40 @@
+# Open questions
+
+**Status:** unresolved decisions. Do not implement a choice silently. When a
+decision is accepted, write an ADR (see [decisions/README.md](decisions/README.md)),
+mark it **Decided** here and link the ADR.
+
+| ID | Question | Options | Proposal so far | Decide by |
+| --- | --- | --- | --- | --- |
+| Q1 | Python web framework | FastAPI, Litestar, Flask/Django | FastAPI | Phase 1 |
+| Q2 | Persistence tooling | SQLAlchemy 2 + Alembic, raw SQL + migrations | SQLAlchemy async + Alembic | Phase 1 |
+| Q3 | Job system | Temporal, Inngest | Temporal (durable workflows/timers, Python) | Phase 1 |
+| Q4 | Realtime provider | Liveblocks, PartyKit (cloud or self-hosted) | Undecided; evaluate cost, residency, revocation | Phase 3 |
+| Q5 | Mobile approach | PWA only, PWA + Capacitor, Expo | PWA first, Capacitor wrapper when native needed | Phase 2 (start), phase 6 (wrapper) |
+| Q6 | Graph rendering library | react-force-graph, Cytoscape.js | react-force-graph for local exploration | Phase 4 |
+| Q7 | External search engine | Meilisearch, Typesense, Postgres FTS only | Postgres FTS first; evaluate engine in phase 4 | Phase 4 |
+| Q8 | Embedding provider/model and dimension | Depends on evaluation | Undecided | Phase 4 |
+| Q9 | Reranker provider/model | Provider rerank or none | Undecided; feature optional | Phase 4 |
+| Q10 | AI orchestration split | Next.js BFF runs Vercel AI SDK tool loop; Python runs retrieval/tools; hybrid | Undecided; retrieval must stay tenant-scoped in Python | Phase 5 |
+| Q11 | Multilingual FTS | `simple` config, per-document language, generated columns | Undecided; must handle mixed-language notes predictably | Phase 2 |
+| Q12 | Version history granularity/retention | Every save, time-based snapshots, bounded count/age | Bound by count/age; granularity TBD | Phase 2 |
+| Q13 | Repository license | MIT, Apache-2.0, AGPL, CC BY-SA for docs + software license later | Undecided | Before phase 1 code is published |
+| Q14 | Hosting and Silo specifics | Existing cluster details, bucket names, versioning policy, domains | Follow existing Silo deployment conventions | Phase 1 |
+| Q15 | Managed vs self-hosted PostgreSQL | Managed with pgvector/PITR, self-hosted | Undecided; verify pooler with transaction-local `SET LOCAL` | Phase 1 |
+| Q16 | Email/push providers | Provider choice, or in-app only initially | In-app reminders first | Phase 1/2 |
+| Q17 | Observability backend and tenant attribute | Self-hosted or SaaS; raw vs hashed `tenant_id` | Undecided | Phase 1 |
+| Q18 | Billing and plans | Whether billing exists, quota tiers for storage/AI | No billing in v1; operator-configurable quotas | Before launch |
+| Q19 | Viewer and member permissions details | Can viewers use AI? Can members export own content? | Owner/admin export; viewer AI read-only TBD | Phase 2 |
+| Q20 | End-to-end encryption stance | None (server can read for search/AI), optional encrypted notebooks later | No E2EE; document trade-off clearly | Phase 1 |
+| Q21 | Client cache/state library | TanStack Query, SWR, custom store, none beyond RSC | Undecided; must support optimistic/offline and tenant-scoped keys | Phase 1/2 |
+| Q22 | Cross-workspace sharing/collaboration | None in v1, explicit guest access later | Out of scope; would need a grant model | Later |
+| Q23 | Data retention periods | Deleted-content grace window, audit retention, telemetry retention, backup retention | Values required before launch | Phase 1/6 |
+| Q24 | Attachment scanning implementation | ClamAV worker, external scanning service | Undecided | Phase 2 |
+| Q25 | Notification channels and quiet hours defaults | In-app only first; email/push later | In-app first, opt-in others | Phase 2 |
+| Q26 | AI provider data terms | Which providers meet no-training/retention requirements | Provider must meet terms to be eligible | Phase 5 |
+
+When an item is resolved:
+
+1. Write an ADR under `docs/decisions/`.
+2. Update the row with **Decided** and a link to the ADR.
+3. Update the affected design documents.

@@ -1,0 +1,165 @@
+# Security and privacy
+
+**Status:** proposed design. Nothing is implemented.
+
+## Authentication
+
+- **Clerk** handles sign-in, sessions, organizations and invitations.
+- The web app holds the Clerk session; the Python API accepts only
+  short-lived, audience-scoped JWTs minted for API access. Issuer, audience,
+  signature and expiry are verified against cached JWKS.
+- Clerk webhooks are verified by signature, deduplicated by event ID and
+  applied idempotently to mirror users, organizations and memberships.
+- Membership is re-resolved from Postgres on every request; token claims
+  alone never authorize access.
+- Session revocation and membership changes take effect on the next API
+  request; realtime tokens are short-lived and revoked where the provider
+  supports it.
+- Multi-factor authentication and session lifetime policies are configured
+  in Clerk; their settings are verified before launch.
+
+## Authorization
+
+- Deny by default. Every endpoint and job handler checks a permission for the
+  authenticated user's membership in the active tenant.
+- Role matrix and tenant rules are in [multi-tenancy.md](multi-tenancy.md).
+- Internal service calls use a dedicated service identity with least
+  privilege and still enter tenant context.
+- Client-supplied tenant identifiers, document IDs for AI context, storage
+  keys and search filters are never trusted as authorization.
+
+## Tenant isolation
+
+Isolation is enforced in the database (forced RLS, composite constraints), in
+applications (repositories, authorization), and at every external boundary
+(S3 prefixes, search engine filters, realtime rooms, jobs, AI retrieval,
+caches, telemetry). The full design and required tests are in
+[multi-tenancy.md](multi-tenancy.md). Any cross-tenant data exposure is a
+shipping-blocking defect and a security incident.
+
+## Data classification
+
+| Class | Examples | Handling |
+| --- | --- | --- |
+| Workspace content | Note titles, BlockNote JSON, plaintext, chunks, attachment bytes, extracted text | Encrypted in transit and at rest; accessible only to workspace members per role; included in export/delete; never logged or sent to analytics. |
+| Account data | Clerk user ID, email, display name, memberships | Minimal mirror in Postgres; access restricted; exported/deleted with account rules. |
+| Operational metadata | IDs, timestamps, sizes, sync state, usage counts | Internal; access controlled; can appear in telemetry without content. |
+| Security/audit | Audit events, IP hashes | Append-only; restricted access; retention policy required. |
+| Secrets | Provider keys, DB URLs, signing keys | Secret store only; never committed, logged or sent to browsers. |
+
+## Encryption and cryptography
+
+- TLS for all network traffic, including internal service calls where the
+  platform supports it.
+- Encryption at rest via PostgreSQL storage and Silo/S3 capabilities; verify
+  and document actual guarantees before launch.
+- End-to-end encryption is **not supported**: server-side full-text search,
+  embeddings and AI require the service to read content. This trade-off must
+  be stated plainly in user-facing privacy documentation. A future
+  client-only encrypted notebook would be a separate feature with no search
+  or AI.
+- Hashing (for example deduplication or IP hashing) uses standard
+  cryptographic hash functions; no custom cryptography.
+
+## Secrets management
+
+- Secrets live in the runtime secret store and are injected as environment
+  variables at deploy time.
+- `.env.example` contains placeholders only. `.gitignore` excludes `.env*`
+  except the example.
+- Rotate database, S3, realtime, job-system and AI provider credentials on a
+  documented schedule and immediately on suspected compromise.
+- The web browser receives no long-lived service credentials; only the Clerk
+  session, short-lived presigned URLs and scoped realtime tokens.
+
+## Application security
+
+- **Input validation:** Pydantic models and size limits on every endpoint;
+  document JSON validated against the versioned BlockNote schema before save.
+- **SQL:** parameterized queries only; dynamic query fragments come from
+  allowlists; FTS query building is injection-safe.
+- **XSS:** note content rendered through the editor schema; raw HTML blocks
+  are sanitized on render and save; markdown links restricted to safe
+  schemes; user-uploaded SVG/HTML served from a sandboxed origin or with
+  strict sandbox headers.
+- **CSRF/CORS:** same-site cookies and Clerk session handling; API accepts
+  bearer tokens from the BFF; CORS limited to the app origin.
+- **Headers:** HSTS, frame-ancestors, nosniff, referrer policy and a tuned CSP
+  including websocket origins for realtime.
+- **SSRF:** link previews and URL fetching are not enabled in v1; if added,
+  they require an allowlist, private-IP blocking and timeouts.
+- **Rate limiting:** per user and per tenant for writes, search, uploads and
+  AI; quotas on storage and tokens.
+- **Dependencies:** lockfiles committed; automated vulnerability scanning;
+  review before upgrading major versions.
+- **Errors:** stable problem-details responses; no SQL, stack traces, provider
+  responses or other-tenant identifiers.
+- **Prompt injection:** retrieved notes are treated as untrusted data, not
+  instructions; tools are restricted and read-only unless the user confirms a
+  write; answers cite sources.
+- **Abuse:** upload scanning before serving, quarantine for infected files,
+  limits on attachment size/count, AI quota enforcement, audit of anomalous
+  admin actions.
+
+## Threat model summary
+
+| Threat | Primary mitigations |
+| --- | --- |
+| Cross-tenant read/write | Forced RLS, composite FKs, membership checks, tenant-scoped tokens for realtime/jobs/AI, isolation test suite |
+| Stolen session or token | Short-lived credentials, HTTPS, httpOnly cookies via Clerk, token TTL, revocation |
+| Malicious attachment | Allowlist, content inspection, virus scan, quarantine, sandboxed preview, CSP |
+| XSS via note content or SVG | Schema validation, sanitization, sandboxed serving, CSP |
+| Prompt injection via notes | Untrusted-data framing, limited/read-only tools, confirmation for writes, citations |
+| AI provider retaining data | Provider contract verification (no training, retention limits), workspace opt-in, feature-level toggles |
+| Exhausted AI/storage quota | Per-tenant quotas, rate limits, alerts |
+| Compromised subprocessor | Least-privilege keys, scoped data sent, incident process, provider review |
+| Support/operator access | Audited, time-bounded, no routine content access; break-glass procedure documented before launch |
+| Backup or export leak | Encrypted storage, restricted access, export link expiry and deletion |
+| Incomplete tenant deletion | Purge workflow covers Postgres, S3, search, vectors, realtime, jobs, caches; verification step and audit |
+
+## Privacy and compliance
+
+- **Data export:** a workspace owner/admin can request a bundle containing
+  documents (JSON and Markdown), metadata, attachment manifest and files.
+  Delivery is via a short-lived link; the bundle expires and is deleted.
+  Whether regular members can export their own content is an open decision.
+- **Deletion:** soft delete with grace window; owner-initiated workspace
+  deletion triggers a purge across all stores, audited on completion.
+- **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
+  platform, observability backend, AI providers (only when enabled). Each
+  requires a documented purpose, data categories and data-processing terms
+  before production.
+- **AI provider terms:** must prohibit training on submitted data and define
+  retention; verify in contract. Workspaces can disable AI entirely.
+- **Analytics:** minimal, aggregate, no note content; opt-in where required.
+- **Residency:** data location depends on hosting, Clerk, realtime, jobs and
+  AI providers; decide and document before launch.
+- **Retention:** define periods for deleted content grace window, audit
+  events, telemetry, backups and exports. Open decision.
+- **User rights:** support access, correction, export and deletion requests
+  through documented operator procedures.
+
+## Audit logging
+
+Security-relevant events are written to the append-only `audit_events` table
+with actor, tenant, action, target and timestamp: role/membership changes,
+invitations, workspace export, workspace deletion, suspension, admin
+attachment download, attachment quarantine, AI feature toggles and operator
+actions. Audit logs exclude note content and file bytes.
+
+## Incident response
+
+- A security contact and private vulnerability-reporting channel are published
+  before any public launch.
+- Suspected cross-tenant exposure is handled as a high-severity incident:
+  contain, assess affected tenants, notify per legal requirements, and add a
+  regression test.
+- Break-glass operator access is logged and reviewed.
+
+## Open decisions
+
+- Data residency and hosting regions.
+- Retention periods for deleted content, audit events, telemetry and backups.
+- Subprocessor list and AI providers.
+- Whether members can export only their own content.
+- Security contact, disclosure policy and launch compliance scope.

@@ -1,0 +1,156 @@
+# Testing
+
+**Status:** proposed test strategy. No test suite exists yet because no code
+exists. The TDD and commit rules in [AGENTS.md](../AGENTS.md) are binding from
+the first implementation commit.
+
+## TDD workflow
+
+1. Write a test that describes the behavior and fails for the right reason.
+2. Write the smallest implementation that makes it pass.
+3. Refactor with tests green.
+4. Commit test and implementation together with the detailed commit message
+   required by [AGENTS.md](../AGENTS.md).
+
+Bug fixes start with a regression test. Tests assert behavior and boundaries
+(including tenant boundaries), not internal implementation details. Do not
+mock the database when the behavior depends on PostgreSQL features (RLS,
+JSONB, FTS, pgvector); use a real PostgreSQL container.
+
+## Test layers
+
+| Layer | Tooling (proposed) | Scope |
+| --- | --- | --- |
+| Backend unit | pytest | Domain rules, validators, plaintext/link extractors, chunking, permission matrix, query builders |
+| Backend integration | pytest + FastAPI TestClient + Testcontainers PostgreSQL (pgvector) | Repositories, RLS, transactions, migrations, API endpoints, presigned URL flows against local S3 |
+| Provider adapters | pytest with fake HTTP servers / stubs | Embedding, reranker, AI, realtime, search-engine and job adapters; contract behavior and failure modes |
+| Frontend component | Vitest + Testing Library + axe | Components, save-state machine, keyboard interactions, capture, command palette, graph list fallback |
+| End-to-end | Playwright | Real browser against web + API + Postgres: sign-in stub/real test org, capture, edit, upload, search, graph navigation, workspace switching, offline/reconnect |
+| Workflows/jobs | Job-system test harness with time skipping | Reminder scheduling, retries, idempotency, outbox relay, purge |
+| Performance/load | k6 or equivalent | API latency, search latency, realtime rooms, job throughput |
+| Docs checks | Markdown link checker | Relative links and anchors remain valid |
+
+External services are replaced with deterministic fakes in the default suite.
+Tests requiring real credentials are opt-in and never required for pull
+requests.
+
+## Required permanent suites
+
+### Tenant isolation suite
+
+This suite gates every change touching data access, auth, storage, search,
+realtime, jobs or AI:
+
+- Seed tenants A and B with users in each. For every endpoint and job handler,
+  authenticate as A and try B's IDs (documents, spaces, tags, attachments,
+  chunks, graph nodes, reminders, exports) and assert denial or empty result.
+- RLS check: for every tenant-owned table, queries without `app.tenant_id`
+  return zero rows or fail, and with tenant A context return only A's rows.
+- Schema introspection test: any table with `tenant_id` must have RLS enabled
+  and forced and a policy; a new tenant-owned table without a policy fails
+  CI.
+- Missing or forged tenant parameters/headers are ignored or rejected.
+- Stale token after membership removal is rejected.
+- Composite foreign key attempts across tenants fail.
+- Presigned S3 URLs cannot cross tenant prefixes; realtime tokens reject
+  cross-tenant rooms; vector neighbors and search results never include
+  another tenant; job payloads cannot act on another tenant.
+
+### Authorization matrix suite
+
+For every role (`owner`, `admin`, `member`, `viewer`) and every capability in
+the matrix, a test asserts allowed or denied. Last-owner rules are tested.
+
+### Accessibility and ADHD UX suite
+
+- Axe checks on every page and key dialog with no serious/critical
+  violations.
+- Keyboard-only capture, edit, save, search and workspace switch flows.
+- Focus trap and restore in modals, command palette and slash menu.
+- `prefers-reduced-motion` disables animations; high contrast settings apply.
+- Save indicator announces state via `aria-live`.
+- Graph connections reachable through list view without canvas.
+- Performance measurements for the capture path and save state visible within
+  budget (automated where practical, otherwise benchmarked per release).
+
+### Save, offline and sync suite
+
+- State machine tests for `editing` → `saving` → `saved`, `offline — queued`,
+  `failed — retry`.
+- Offline edit then reconnect merges without data loss (Yjs path) or shows a
+  resolvable conflict (non-Yjs path).
+- Snapshot idempotency, schema validation rejection and version creation.
+- Workspace switch never shows cached data from another tenant.
+
+### Data pipeline suite
+
+- FTS ranking/filter/deleted-row behavior and injection-safe query building.
+- Chunk hash skip, re-embed on model change, partial provider failure.
+- Hybrid retrieval fallback to FTS when embeddings/reranker are unavailable.
+- Search projection sync, reindex and deletion.
+- Outbox relay crash windows and handler idempotency.
+- Export completeness and tenant purge across Postgres, S3, search, vectors,
+  realtime and jobs.
+
+### Observability redaction suite
+
+Seed notes with unique marker text; exercise edit, search and AI flows; assert
+marker text, titles, queries and prompts never appear in captured traces,
+metrics or logs.
+
+### Migration suite
+
+- Upgrade from the previous schema snapshot to head.
+- Migration adds tenant-owned tables with RLS and policies in the same
+  migration.
+- Migration job runs as owner; application role remains non-owner and cannot
+  bypass RLS.
+
+## Test data and determinism
+
+- Factories build tenants, users, memberships, documents and attachments with
+  fixed seeds; no real user data in fixtures.
+- Deterministic clocks and UUID injection for time-sensitive tests.
+- No sleeps for timing; use fake timers, job-system time skipping or explicit
+  synchronization.
+- Tests clean up containers, temp objects and local stores.
+
+## Proposed commands
+
+These commands will exist after phase 1 scaffolding; they do not exist today.
+
+| Purpose | Proposed command |
+| --- | --- |
+| Backend tests | `uv run pytest services/api services/worker` |
+| Frontend unit | `pnpm --filter web test` |
+| End-to-end | `pnpm --filter web exec playwright test` |
+| Tenant isolation gate | backend test marker `-m tenant_isolation` |
+| Typecheck/lint | `pnpm lint && pnpm typecheck`, `uv run ruff check` |
+| Docs links | `lychee` or equivalent link checker |
+
+## CI gates (proposed)
+
+Every pull request must pass:
+
+1. Lockfile install, lint, typecheck.
+2. Backend unit + integration tests including tenant isolation and migration
+   suites against PostgreSQL + pgvector.
+3. Frontend unit/component tests and accessibility checks.
+4. End-to-end smoke suite.
+5. Build of web and API/worker images (once implementation exists).
+6. Docs link check when docs change.
+
+Flaky tests are fixed or quarantined with a tracked issue; do not add retries
+to hide flakiness. Coverage is a guide, not a substitute for the required
+suites; a proposed starting threshold is 80% line coverage on domain/service
+modules, excluding generated code.
+
+## Definition of done for a change
+
+- Failing test written first and now passing (or documented reason it is
+  docs/infra only).
+- Tenant isolation and authorization tests added where relevant.
+- Accessibility/ADHD acceptance checklist checked for UI changes.
+- Observability added without content leaks.
+- Docs updated in the same chunk.
+- Detailed commit created per [AGENTS.md](../AGENTS.md).
