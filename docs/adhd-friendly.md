@@ -62,8 +62,11 @@ effort. This document defines product requirements, not medical advice.
 
 - Reminders are created only by the user, with explicit date/time and
   timezone. They can be snoozed, dismissed silently, or edited.
-- **Quiet hours** and a per-workspace notification toggle; no notifications
-  during focus sessions unless the user opts in.
+- **Quiet hours** default to **22:00–08:00 in the user's local timezone**,
+  editable or removable per user (ADR
+  [0019](decisions/0019-notifications-quiet-hours.md)); plus a per-workspace
+  notification toggle. No notifications during focus sessions unless the user
+  opts in. Phase 2 delivers in-app notifications only; email/push are later.
 - Optional task checkboxes and simple due dates inside documents. Overdue
   items are shown neutrally, never in red shaming counters.
 - A "pick up where you left off" card summarizes recent activity the user

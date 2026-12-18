@@ -1,10 +1,11 @@
 # Background jobs
 
-**Status:** proposed design. No job runner is configured yet.
+**Status:** Temporal accepted (ADR [0008](decisions/0008-job-system.md)); self-hosted Temporal server + worker in `secondbrain-test` are planned for Phase 2 (ADR [0017](decisions/0017-temporal-self-hosted-phase2.md)). No worker code exists yet.
 
 Durable background work covers indexing, embeddings, attachment processing,
-imports/exports, reminders, tenant deletion and maintenance. The system is
-**Inngest or Temporal**; the choice is an open decision.
+imports/exports, reminders, tenant deletion and maintenance. The job system
+is **Temporal** (decided in ADR 0008); Phase 2 deploys it self-hosted in the
+test namespace (ADR [0017](decisions/0017-temporal-self-hosted-phase2.md)).
 
 ## Options
 
@@ -17,10 +18,11 @@ imports/exports, reminders, tenant deletion and maintenance. The system is
 | Operations | Server + workers to run (cloud or self-hosted) | Cloud or self-hosted; verify operational footprint |
 | Next.js integration | Via API/worker services | Native event integration with Next.js |
 
-**Proposal:** Temporal, because durable per-tenant workflows, long-running
-imports/exports, cancellation, and reliable timers for reminders are central,
-and the backend is Python. Confirm against deployment constraints and cost in
-phase 1; record an ADR either way.
+**Decision (ADR [0008](decisions/0008-job-system.md), deployment in ADR
+[0017](decisions/0017-temporal-self-hosted-phase2.md)):** self-hosted Temporal
+in the cluster, with the Python worker as a separate Deployment and Postgres
+persistence for the Temporal server. The comparison table is kept for history.
+The Temporal UI stays internal (not publicly exposed).
 
 ## Transactional outbox
 
@@ -119,7 +121,7 @@ the database.
 
 ## Open decisions
 
-- Temporal vs Inngest (including self-hosted vs cloud).
-- Email/push providers and notification delivery infrastructure.
+- Email/push providers and notification delivery infrastructure (Phase 2 is
+  in-app only, ADR [0019](decisions/0019-notifications-quiet-hours.md)).
 - Retention for workflow histories and outbox rows.
 - Whether the outbox relay runs as a worker process or job-system workflow.

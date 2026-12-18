@@ -28,7 +28,7 @@ flowchart LR
   API --> PG[(PostgreSQL + pgvector + FTS)]
   API --> S3[(S3 bucket via Silo)]
   API -->|optional projection| SEARCH[(Meilisearch or Typesense)]
-  API --> JOBS[Job system: Inngest or Temporal]
+  API --> JOBS[Job system: Temporal]
   JOBS --> WORKER[Python workers]
   WORKER --> PG
   WORKER --> S3
@@ -185,6 +185,6 @@ docs/                  Design documentation (exists now)
 
 ## Open decisions affecting architecture
 
-See [open-questions.md](open-questions.md) for the full list: Python web
-framework, realtime provider, job system, split of AI orchestration between
-Next.js and Python, search engine timing, mobile approach and hosting.
+See [open-questions.md](open-questions.md) for the full list: realtime provider,
+split of AI orchestration between Next.js and Python, search engine timing and
+hosting details for later phases.

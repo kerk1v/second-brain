@@ -124,10 +124,9 @@ create policy documents_tenant_isolation on documents
 Notes on this snippet:
 
 - `unique (tenant_id, id)` is required as the target of composite FKs.
-- The search configuration is shown as `'simple'` for illustration;
-  language-aware FTS configuration for multilingual notes is an open decision.
-- A generated `tsvector` column works for the base document; if per-document
-  language configuration is needed, it is set by the application instead.
+- The search configuration is `'simple'` for every document (ADR
+  [0015](decisions/0015-fts-language-simple.md)): no stemming and no
+  per-document language selector in Phase 2.
 - Vector indexes with RLS: filtering happens in the query, and pgvector's
   planner behavior with filters should be checked on the pinned version
   during implementation (candidate lists can be prefiltered or over-fetched).

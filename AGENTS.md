@@ -5,15 +5,15 @@ repository. It applies to the whole repository.
 
 ## Project status
 
-**Phase 1 implementation is approved and in progress.** The repository now
-contains application code for Phase 1 (monorepo scaffold, Python API,
-Next.js shell, local Compose stack, CI and the `secondbrain-test` Fleet
-bundle). Later phases from [docs/roadmap.md](docs/roadmap.md) remain
-design-only until explicitly approved; do not implement Phase 2+ editor,
-attachments, realtime, search depth or AI features yet.
+**Phase 1 is implemented and deployed to the test cluster. Phase 2 decisions
+are recorded (ADRs 0013–0019) but Phase 2 implementation has not started.**
+The repository contains application code for Phase 1 (monorepo scaffold,
+Python API, Next.js shell, local Compose stack, CI and the `secondbrain-test`
+Fleet bundle). Do not implement Phase 2 editor, capture, attachments, realtime,
+search depth or AI features until explicitly approved.
 
-When implementation does begin, the rules below are binding from the first
-commit.
+When implementation of a phase does begin, the rules below are binding from
+the first commit.
 
 ## Hard rules
 

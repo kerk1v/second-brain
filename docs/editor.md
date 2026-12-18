@@ -77,9 +77,14 @@ never shown as a blocking modal.
 
 ### Versions
 
-- Each persisted snapshot creates a `document_versions` row (or updates the
-  current version with periodic snapshots; exact granularity is an open
-  decision).
+- Each persisted snapshot creates a `document_versions` row when the
+  canonical title/content hash differs from the latest stored version.
+- **Granularity (ADR
+  [0014](decisions/0014-version-granularity.md)):** debounced save (800 ms
+  after the last change, flushed on blur, route change and `pagehide`) and
+  session end; explicit manual saves also snapshot. Unchanged saves do not
+  create rows or increment `version`. Periodic time-based snapshots are not
+  used.
 - Version history lists time, author and source (`autosave`, `manual`,
   `restore`, `import`).
 - Restoring an old version creates a **new** version with the old content;
@@ -91,14 +96,15 @@ never shown as a blocking modal.
 
 ## Offline behavior
 
-- The editor initializes from cached content and queues operations locally
-  (IndexedDB) when the network is unavailable.
-- With Yjs, offline changes merge on reconnect using CRDT semantics; the
-  snapshot then persists the merged document.
-- Without a Yjs provider, offline edits are queued as optimistic updates and
-  retried with optimistic concurrency; on conflict the user sees both versions.
-- Offline mode is visible; nothing claims "saved" until the server confirms.
-  `queued offline` is distinct from `saved`.
+- **Phase 2 scope (ADR
+  [0013](decisions/0013-phase2-scope-mobile-languages.md)):** offline support
+  covers quick capture only (queued visibly). Opening or editing existing
+  notes offline is not part of Phase 2.
+- In Phase 3, with Yjs, the editor will initialize from cached content,
+  queue changes locally (IndexedDB) and merge on reconnect using CRDT
+  semantics; the snapshot then persists the merged document.
+- Offline state is always visible; nothing claims `saved` until the server
+  confirms. `queued offline` is distinct from `saved`.
 
 ## Collaboration
 
@@ -173,6 +179,5 @@ never shown as a blocking modal.
 ## Open decisions
 
 - Realtime provider and Yjs binding specifics.
-- Snapshot granularity.
 - Commenting/mentions scope beyond wiki links.
 - BlockNote version and custom block schema freeze.

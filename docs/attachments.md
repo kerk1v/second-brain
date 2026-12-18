@@ -1,16 +1,19 @@
 # Attachments
 
-**Status:** proposed design. No bucket or upload code exists yet.
+**Status:** Phase 2 decisions recorded (ADR [0016](decisions/0016-attachments-silo-limits-scanning.md)); no bucket or upload code exists yet.
 
-Attachments are stored in a **new S3 bucket in the existing Silo deployment**.
-PostgreSQL stores metadata only. Verify Silo's S3 endpoint, region, auth
-model and bucket creation process during implementation.
+Attachments will be stored in a **new S3 bucket in the existing Silo deployment**.
+PostgreSQL stores metadata only. The Silo S3 endpoint, region and access-key
+provisioning mechanics are verified during implementation.
 
 ## Bucket and key layout
 
-- One private bucket per environment (for example `second-brain-prod`,
-  `second-brain-staging`, `second-brain-dev`); exact names follow the Silo
-  naming convention.
+- One private bucket per environment named `secondbrain-<environment>`
+  (Phase 2 test bucket: **`secondbrain-test`**; later `secondbrain-staging`,
+  `secondbrain-prod`).
+- **Object versioning is off** in `secondbrain-test` (ADR 0016): deleted
+  objects are removed immediately. Lifecycle rules abort incomplete multipart
+  uploads and expire export bundles.
 - No public access. Block public ACLs and public bucket policies.
 - Object keys are tenant-prefixed and never derived solely from a filename:
 
@@ -34,12 +37,21 @@ tenant/<tenant_id>/exports/<export_id>/bundle.zip
 3. Client uploads directly to S3 (multipart for large files when supported),
    reporting progress in the editor.
 4. Client calls confirm with the expected checksum/size.
-5. API verifies the object exists, size matches, and marks status
-   `uploaded` → `scanning`; an outbox event triggers scanning and preview
-   generation workers.
-6. When scanning passes, status becomes `ready`; the editor replaces the
-   placeholder with the rendered attachment. Failure sets `quarantined` or
-   `failed` and gives a retry/remove action.
+5. API verifies the object exists, size matches, checks MIME/content
+   inspection, and marks status `uploaded` → `ready`. An outbox event
+   triggers preview generation for raster images.
+6. The editor replaces the placeholder with the rendered attachment. Failure
+   sets `failed` and gives a retry/remove action.
+
+### Scanning (Phase 2 decision)
+
+Virus scanning is **deferred in Phase 2** (ADR 0016); the `scanning` and
+`quarantined` statuses remain reserved in the schema. Compensating controls:
+strict MIME allowlist (no executables, archives or HTML), content-type
+inspection, sandboxed/attachment delivery for active types (SVG and anything
+not in the safe raster/image/PDF display path), short-lived presigned
+URLs and test-only use of the public test namespace. Scanning must be enabled
+before production launch (the scanner implementation is still to be chosen).
 
 Incomplete uploads are cleaned by lifecycle rules and a periodic job.
 
@@ -57,12 +69,12 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
 
 ## Limits and quotas
 
-Proposed defaults, configurable per tenant by operators:
+Decided defaults (ADR 0016), configurable per tenant by operators:
 
-| Limit | Proposed default |
+| Limit | Default |
 | --- | --- |
-| Max single attachment | 100 MB (lower for certain types) |
-| Allowed types | Common images, PDF, text/markdown, office documents; explicit allowlist |
+| Max single attachment | 100 MB (lower for certain types where justified) |
+| Allowed types | Explicit allowlist: common images (`image/png`, `image/jpeg`, `image/gif`, `image/webp`), PDF, text/markdown/plain text, Office documents (docx, xlsx, pptx, odt, ods, odp); no executables, archives or HTML |
 | Workspace storage quota | Configurable per plan/tenant |
 | Presigned URL TTL | 5–15 minutes |
 | Upload rate limit | Per user and per tenant |
@@ -89,9 +101,12 @@ sizes and concurrency are capped.
 - Least-privilege S3 credentials for the API and workers; separate roles for
   read/write where practical. The web app never holds bucket credentials.
 - Presigned URLs are scoped to one object and short TTL; no wildcard keys.
-- Virus scanning runs before an attachment is marked `ready`; quarantined
-  files are never served. Choose scanner (for example ClamAV in a worker) in
-  an ADR.
+- **Virus scanning is deferred in Phase 2** (ADR 0016): uploads are confirmed
+  as `ready` without a scan. Compensating controls are strict MIME allowlist,
+  content inspection, sandboxed/attachment delivery for active types and
+  test-only data in the public test namespace. Scanning must be enabled
+  before production launch; the scanner implementation is a follow-up
+  decision.
 - MIME type is validated by content inspection, not only the client-supplied
   header.
 - SHA-256 checksum recorded on confirm; optional deduplication within a
@@ -112,13 +127,17 @@ filenames or file contents in telemetry; attachment IDs are sufficient.
 - Tenant isolation: URL for tenant A cannot be used to read tenant B's
   object; keys are tenant-prefixed and asserted.
 - Quota, size and MIME validation tests, including mismatched content type.
-- Scan pass/fail/quarantine transitions; quarantined download denied.
+- Scan pass/fail/quarantine transitions (scanner is a later-phase
+  implementation; states remain reserved).
+- Sandboxed/attachment delivery headers for SVG and other active types.
 - Lifecycle purge tests for deleted attachments and tenant purge.
 - Inline-rendering security test for SVG/HTML attachments.
 
 ## Open decisions
 
-- Silo S3 specifics: endpoint, region, credentials, bucket policy, versioning.
-- Virus scanner implementation and deployment location.
+- Silo S3 endpoint, region, bucket policy and access-key provisioning
+  mechanics (bucket name and no-versioning decided in ADR 0016).
+- Virus scanner implementation and deployment location; must be enabled
+  before production launch.
 - Whether large text/PDF extraction feeds search (scope and privacy).
 - Deduplication policy and whether exports include originals for all roles.

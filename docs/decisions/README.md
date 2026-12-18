@@ -71,3 +71,10 @@ operational checks).
 - [0010 — Self-hosted PostgreSQL with pgvector for the test cluster](0010-self-hosted-postgresql-pgvector.md) — Accepted
 - [0011 — Observability: OpenTelemetry with self-hosted OTLP backend](0011-observability-opentelemetry.md) — Accepted
 - [0012 — Client cache and state: TanStack Query](0012-client-cache-state.md) — Accepted
+- [0013 — Phase 2 scope, mobile, languages and offline boundary](0013-phase2-scope-mobile-languages.md) — Accepted
+- [0014 — Document version granularity: debounced save and session end](0014-version-granularity.md) — Accepted
+- [0015 — Full-text search uses the `simple` configuration](0015-fts-language-simple.md) — Accepted
+- [0016 — Attachments: Silo bucket, limits and deferred scanning](0016-attachments-silo-limits-scanning.md) — Accepted
+- [0017 — Deploy self-hosted Temporal in Phase 2](0017-temporal-self-hosted-phase2.md) — Accepted
+- [0018 — Viewer and member permissions](0018-viewer-member-permissions.md) — Accepted
+- [0019 — Notifications: in-app only and default quiet hours](0019-notifications-quiet-hours.md) — Accepted

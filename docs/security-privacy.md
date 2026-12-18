@@ -110,9 +110,11 @@ shipping-blocking defect and a security incident.
 - **Prompt injection:** retrieved notes are treated as untrusted data, not
   instructions; tools are restricted and read-only unless the user confirms a
   write; answers cite sources.
-- **Abuse:** upload scanning before serving, quarantine for infected files,
-  limits on attachment size/count, AI quota enforcement, audit of anomalous
-  admin actions.
+- **Abuse:** strict MIME allowlist and content inspection, size/rate limits,
+  sandboxed delivery for active types, AI quota enforcement, audit of
+  anomalous admin actions. Virus scanning is deferred in Phase 2 (ADR
+  [0016](decisions/0016-attachments-silo-limits-scanning.md)) and must be
+  enabled before production launch.
 
 ## Threat model summary
 
@@ -120,7 +122,7 @@ shipping-blocking defect and a security incident.
 | --- | --- |
 | Cross-tenant read/write | Forced RLS, composite FKs, membership checks, tenant-scoped tokens for realtime/jobs/AI, isolation test suite |
 | Stolen session or token | Short-lived credentials, HTTPS, httpOnly cookies via Clerk, token TTL, revocation |
-| Malicious attachment | Allowlist, content inspection, virus scan, quarantine, sandboxed preview, CSP |
+| Malicious attachment | Strict MIME allowlist, content inspection, sandboxed delivery and CSP for active types, size/rate limits; virus scan + quarantine required before production (deferred in Phase 2, ADR 0016) |
 | XSS via note content or SVG | Schema validation, sanitization, sandboxed serving, CSP |
 | Prompt injection via notes | Untrusted-data framing, limited/read-only tools, confirmation for writes, citations |
 | Stolen or misused BYO AI provider credential | Envelope encryption at rest, write-only API, least-privilege server-side decrypt, role checks, masked hints, rotation/deletion, no logging or export, isolation tests |
@@ -133,10 +135,13 @@ shipping-blocking defect and a security incident.
 
 ## Privacy and compliance
 
-- **Data export:** a workspace owner/admin can request a bundle containing
-  documents (JSON and Markdown), metadata, attachment manifest and files.
+- **Data export:** a workspace owner/admin can request a workspace bundle
+  containing documents (JSON and Markdown), metadata, attachment manifest and
+  files. Members may export content they created (documents they authored and
+  attachments they uploaded) plus their own account/usage data (ADR
+  [0018](decisions/0018-viewer-member-permissions.md)); viewers cannot export.
   Delivery is via a short-lived link; the bundle expires and is deleted.
-  Whether regular members can export their own content is an open decision.
+  Exports exclude provider credentials and other tenants' data.
 - **Deletion:** soft delete with grace window; owner-initiated workspace
   deletion triggers a purge across all stores, audited on completion.
 - **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
@@ -187,6 +192,8 @@ Audit logs exclude note content, file bytes and credential values.
 
 - Data residency and hosting regions.
 - Subprocessor list (BYO AI providers are user/tenant-selected, not bundled).
-- Whether members can export only their own content.
 - Security contact, disclosure policy and launch compliance scope.
 - Credential-encryption key management and rotation details.
+- Attachment virus scanner implementation (deferred in Phase 2; required
+  before production; see ADR
+  [0016](decisions/0016-attachments-silo-limits-scanning.md)).

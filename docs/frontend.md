@@ -100,10 +100,10 @@ reachable from every screen.
 
 - Service worker caches the app shell and static assets; data caching is
   explicit and tenant-scoped.
-- Notes opened recently are available read-only offline; editing offline
-  uses local persistence and queues changes for sync (see [realtime.md](realtime.md)
-  and [editor.md](editor.md)).
-- Quick capture works offline and shows a visible queue state.
+- **Offline scope in Phase 2 (ADR
+  [0013](decisions/0013-phase2-scope-mobile-languages.md)):** quick capture
+  works offline and shows a visible queue state. Opening or editing existing
+  notes offline arrives with Yjs in Phase 3.
 - Web Share Target and app shortcuts let mobile users capture from the OS
   share sheet and home screen once the PWA is installed.
 - Push notifications (if added later) are opt-in, respect quiet hours and
@@ -111,15 +111,23 @@ reachable from every screen.
 
 ## Mobile strategy
 
-Proposed path:
+**Decided (ADR [0013](decisions/0013-phase2-scope-mobile-languages.md)):**
 
-1. **PWA first.** Installable, offline capture, share target, responsive
-   layout. One codebase, fastest feedback.
-2. **Capacitor wrapper later** if native capabilities are needed (native share
-   extensions, better background sync, filesystem, reliable notifications).
-   The wrapper embeds the web app; it does not fork the UI.
-3. **Expo / React Native** only if a native-only experience is justified and
-   the cost of a second UI codebase is accepted. This is an open decision.
+1. **PWA first, then Capacitor in Phase 2.** Installable PWA with offline
+   capture queue, share target, responsive layout. Capacitor wraps the same
+   web app for Android/iOS in Phase 2; it does not fork the UI.
+2. **No Expo / React Native app.** A second native UI codebase is not
+   justified now.
+3. Native capabilities are limited to wrapping, share target and app
+   lifecycle needed for capture; push notifications are not part of Phase 2.
+
+## Languages
+
+Phase 2 ships **English and Spanish** (ADR
+[0013](decisions/0013-phase2-scope-mobile-languages.md)): add i18n
+scaffolding and keep both catalogs complete for every shipped UI string.
+Missing translations are a defect; strings without translation are not
+shipped.
 
 ## AI settings UI (bring-your-own)
 
@@ -180,8 +188,8 @@ Playwright, accessibility and keyboard flows included; see
 
 ## Open decisions
 
-- Client cache/state library.
-- Mobile: PWA + Capacitor vs Expo.
 - Realtime provider client library (Liveblocks vs PartyKit/Yjs).
 - AI orchestration split between Next.js route handlers and the Python API.
 - Provider registry expansion/custom endpoints and price catalog maintenance.
+- i18n library choice and translation catalog format (implementation detail
+  for Phase 2).

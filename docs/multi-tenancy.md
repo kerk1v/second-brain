@@ -27,12 +27,12 @@ workspace plus a shared one) and switches between them in the UI.
 | --- | --- | --- | --- | --- |
 | Read documents and attachments | yes | yes | yes | yes |
 | Create/edit documents, upload attachments | yes | yes | yes | no |
-| Use AI features and reminders | yes (allowed credentials) | yes (allowed credentials) | yes (allowed credentials) | read-only summaries only (open question) |
+| Use AI features and reminders | yes (allowed credentials) | yes (allowed credentials) | yes (allowed credentials) | no (read-only; no AI, no reminders) |
 | Configure tenant AI provider credentials, policy and budgets | yes | yes | no | no |
 | Manage tags, spaces, links | yes | yes | yes | no |
 | Invite/remove members, change roles | yes | yes (except owners) | no | no |
 | Workspace settings, billing/quota overrides | yes | limited | no | no |
-| Export workspace data | yes | yes | own data (open question) | no |
+| Export workspace data | yes | yes | own content only (documents they authored, attachments they uploaded, own account/usage data) | no |
 | Delete workspace | yes | no | no | no |
 
 Rules:

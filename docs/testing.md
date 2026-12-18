@@ -64,6 +64,9 @@ realtime, jobs or AI:
 
 For every role (`owner`, `admin`, `member`, `viewer`) and every capability in
 the matrix, a test asserts allowed or denied. Last-owner rules are tested.
+Export tests cover member own-content export, member denial of workspace
+export, viewer denial of export, writes, reminders and AI (ADR
+[0018](decisions/0018-viewer-member-permissions.md)).
 
 ### Accessibility and ADHD UX suite
 

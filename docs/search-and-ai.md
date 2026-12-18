@@ -48,9 +48,11 @@ explicitly opted into semantic indexing.
 - Results are constrained by `tenant_id` and RLS, exclude soft-deleted rows,
   and are ordered by rank then recency.
 - Snippets come from `ts_headline` with bounded length.
-- Multi-language handling (per-document language configuration vs `simple`)
-  is an open decision; the default must still work predictably for mixed
-  languages.
+- **Full-text search language (ADR
+  [0015](decisions/0015-fts-language-simple.md)):** Phase 2 uses the `simple`
+  text search configuration for every document (no stemming, no per-document
+  language selector, no auto-detection), which behaves predictably for
+  mixed-language notes. Revisit language-aware search later.
 - Filters: tags, space, updated date range, attachment presence. All filters
   are applied inside the tenant-scoped query.
 
@@ -276,6 +278,5 @@ confirming user action. Suggestions are shown as previews.
 - Embedding model/dimension per provider and reranker capability defaults.
 - AI orchestration split between Next.js BFF and Python (Q10).
 - Meilisearch vs Typesense, and whether to enable in phase 4 or later.
-- Multilingual FTS strategy.
 - AI extraction for graph relations (scope).
 - Price catalog maintenance process/currency and default budget values.

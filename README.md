@@ -10,7 +10,9 @@ forced row-level security, CI and a k3s test deployment) is implemented and
 tested. The test deployment runs at https://sb-test.kerkhoff.es with
 test-mode sign-in (no Clerk credentials exist in this environment).
 Later phases (BlockNote editor, capture, attachments, realtime, search depth,
-AI) remain design-only until approved.
+AI) remain design-only until approved; Phase 2 decisions are recorded in ADRs
+[0013](docs/decisions/0013-phase2-scope-mobile-languages.md) through
+[0019](docs/decisions/0019-notifications-quiet-hours.md).
 
 ## Design goals
 

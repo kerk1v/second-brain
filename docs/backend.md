@@ -17,11 +17,11 @@ client of this API; it never reads or writes the database directly.
 | Package manager | uv |
 | Tests | pytest, pytest-asyncio, Testcontainers (PostgreSQL + pgvector) |
 | HTTP client | httpx |
-| Job integration | Temporal SDK or Inngest SDK (open decision) |
+| Job integration | Temporal SDK |
 | Observability | OpenTelemetry Python SDK |
 
-Framework and job choices are proposals; they are listed in
-[open-questions.md](open-questions.md).
+Framework (FastAPI) and job system (Temporal) are decided in ADRs 0006 and
+0008; remaining open choices are listed in [open-questions.md](open-questions.md).
 
 ## Service layout (planned)
 

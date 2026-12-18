@@ -54,17 +54,36 @@ Remaining before calling the phase fully done in production terms: real Clerk
 credentials and live webhook verification, Playwright smoke suite, and user
 acceptance of the test deployment.
 
-## Phase 2 — Editor, capture and attachments MVP
+## Phase 2 — Editor, capture and attachments MVP (decisions recorded, implementation not started)
 
-- BlockNote editor integrated with save states, versions and conflict
-  handling for single-user editing.
-- Quick capture (keyboard, PWA shortcut/share target) landing in Inbox.
+Decisions recorded in ADRs
+[0013](decisions/0013-phase2-scope-mobile-languages.md),
+[0014](decisions/0014-version-granularity.md),
+[0015](decisions/0015-fts-language-simple.md),
+[0016](decisions/0016-attachments-silo-limits-scanning.md),
+[0017](decisions/0017-temporal-self-hosted-phase2.md),
+[0018](decisions/0018-viewer-member-permissions.md) and
+[0019](decisions/0019-notifications-quiet-hours.md). Scope is the full Phase 2
+roadmap below; mobile is PWA + Capacitor; UI languages are English and
+Spanish; offline is capture-queue only; versioning is debounced save + session
+end; FTS uses `simple`; attachments use bucket `secondbrain-test` with no
+versioning, 100 MB limit and deferred virus scanning; Temporal is
+self-hosted in `secondbrain-test`; viewers are read-only with no AI and
+members can export their own content; notifications are in-app only with
+quiet hours default 22:00–08:00.
+
+- BlockNote editor integrated with save states, versions (debounced save +
+  session end, hash dedupe) and conflict handling for single-user editing.
+- Quick capture (keyboard, PWA shortcut/share target) landing in Inbox,
+  including offline capture queue (no offline note editing until Phase 3).
 - Now view with pinned notes, resume/recent, Focus Mode shell.
 - Spaces/tags basics, wiki links and backlinks extraction.
-- Attachment upload/download via presigned S3, quota checks, scanning and
-  previews.
-- PostgreSQL FTS search with snippets and filters.
-- PWA shell, offline capture queue and clear offline states.
+- Attachment upload/download via presigned S3 (`secondbrain-test` bucket),
+  quota checks, 100 MB/allowlist limits, previews; virus scanning deferred
+  with compensating controls (enable before production).
+- PostgreSQL FTS search with snippets and filters using the `simple` config.
+- PWA shell + Capacitor wrapper; offline capture queue and clear offline states.
+- English and Spanish UI with i18n scaffolding.
 - Accessibility baseline: keyboard-first flows, reduced motion, contrast,
   axe tests.
 

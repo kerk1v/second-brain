@@ -44,6 +44,18 @@ provided (`AUTH_MODE=clerk` plus Clerk issuer/audience/JWKS/webhook and
 web publishable/secret keys). Production must not use dev auth
 (`APP_ENV=production` rejects it).
 
+## Phase 2 deployment decisions (not yet implemented)
+
+- Self-hosted Temporal server, UI (internal only) and Python worker in
+  `secondbrain-test` (ADR
+  [0017](decisions/0017-temporal-self-hosted-phase2.md)).
+- Attachment bucket `secondbrain-test` in Silo, private, no versioning;
+  access keys as SealedSecrets (ADR
+  [0016](decisions/0016-attachments-silo-limits-scanning.md)).
+- Capacitor mobile wrapper builds alongside the PWA (ADR
+  [0013](decisions/0013-phase2-scope-mobile-languages.md)).
+- UI ships English and Spanish locales.
+
 ## Production topology (proposed)
 
 - **Web:** Next.js container, at least two replicas behind TLS.

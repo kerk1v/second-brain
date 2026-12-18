@@ -80,4 +80,9 @@
   See [ADR 0003](decisions/0003-saas-subscription-tiers.md).
 - **Over-quota state** — workspace exceeding its tier limits; new writes or
   uploads are rejected until upgraded, without deleting existing data.
+- **Quiet hours** — per-user window with default 22:00–08:00 local timezone
+  during which notifications are deferred or silent; editable/removable.
+- **i18n** — internationalization; Phase 2 ships English and Spanish catalogs.
+- **Debounced save** — save after typing pauses (800 ms proposed), flushed on
+  blur, route change and pagehide; version snapshots use content-hash dedupe.
 - **ADR** — architecture decision record in `docs/decisions/`.
