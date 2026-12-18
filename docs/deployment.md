@@ -1,0 +1,133 @@
+# Deployment
+
+**Status:** proposed design. No infrastructure, container image or pipeline
+exists yet.
+
+## Environments
+
+| Environment | Purpose | Notes |
+| --- | --- | --- |
+| Local | Development and tests | Docker Compose: PostgreSQL + pgvector, local S3-compatible endpoint or Silo dev bucket, optional search engine, optional realtime, web, API, worker. |
+| Staging | Pre-production verification | Same topology as production, separate credentials and data. |
+| Production | Real tenants | Managed/secrets-backed config, backups, monitoring. |
+
+No production data is copied to local or staging environments.
+
+## Production topology (proposed)
+
+- **Web:** Next.js container, at least two replicas behind TLS.
+- **API:** Python API container, at least two replicas, stateless.
+- **Worker:** Python worker container(s) for jobs, content processing and
+  scheduled work.
+- **PostgreSQL:** 16+ with `pgvector` extension enabled, managed or
+  self-hosted with verified backup/restore. Separate owner/migration and
+  runtime roles; runtime roles subject to forced RLS.
+- **S3:** new private bucket in the existing Silo deployment, with lifecycle
+  rules.
+- **Search engine (optional):** self-hosted or managed Meilisearch/Typesense
+  in a private network.
+- **Realtime:** Liveblocks (SaaS) or PartyKit deployment (Cloudflare or
+  self-hosted) per ADR.
+- **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
+- **Observability:** OpenTelemetry collector plus backend.
+- **External:** Clerk for auth; AI providers only when enabled.
+
+Placement details (existing Kubernetes/cluster, registry, ingress, DNS) must
+be confirmed against the current Silo and cluster setup before phase 1
+deployment work.
+
+## Configuration
+
+All configuration comes from environment variables validated at startup.
+`.env.example` in implementation phases will contain placeholders only.
+
+Indicative groups:
+
+| Area | Variables (examples) |
+| --- | --- |
+| Core | `APP_ENV`, `APP_BASE_URL`, `API_BASE_URL` |
+| Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
+| Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` |
+| API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
+| S3 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
+| Realtime | `REALTIME_PROVIDER`, provider keys |
+| Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
+| AI | `AI_ENABLED`, `AI_CHAT_PROVIDER/MODEL`, `EMBEDDING_PROVIDER/MODEL`, `RERANK_PROVIDER/MODEL`, provider keys |
+| Jobs | job-system connection/config per chosen system |
+| Observability | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, sampling settings |
+
+Rules:
+
+- Secrets live in the runtime secret store, injected at deploy time; never
+  committed or baked into images.
+- Web app receives only public configuration and server-side secrets needed
+  by the BFF; no database or S3 credentials.
+- Feature flags allow disabling external systems (search, AI, realtime)
+  without code changes.
+- Per-tenant limits have global defaults and optional overrides.
+
+## Release and migrations
+
+- Build immutable images tagged by commit; deploy API and workers from the
+  same revision; web from the same revision.
+- Run Alembic migrations as a one-off job before rolling out the new API.
+- Use expand/contract migrations: add nullable columns/new tables first,
+  deploy code, backfill, remove old fields in a later release.
+- Never run destructive migrations in the same release as the code that
+  stops using the old shape.
+- Schema/RLS changes include isolation tests and are reviewed by a second
+  person when possible.
+- Rollback: redeploy previous image; forward-fix migrations because database
+  rollbacks are risky. Document per-migration rollback notes.
+
+## Backups and disaster recovery
+
+- PostgreSQL: automated backups plus point-in-time recovery where the hosting
+  supports it. Verify restores on a schedule, not only backup jobs.
+- S3: bucket policy/versioning aligned with Silo capabilities; tenant data
+  deletion must still purge all versions or mark them for expiry.
+- Job system and realtime state are derivable; Postgres and S3 are the
+  recovery priorities.
+- Proposed initial targets (confirm with hosting): RPO ≤ 15 minutes for
+  Postgres via PITR, RTO ≤ 4 hours. Record final values in an ADR.
+- Tenant export is an owner feature, not a substitute for backups.
+
+## Scaling and reliability
+
+- Web, API and workers are stateless and horizontally scalable.
+- Database connections pooled; verify transaction-scoped `SET LOCAL` behavior
+  with the chosen pooler.
+- Separate heavy embedding/vector work from interactive API load via queues
+  and rate limits.
+- Per-tenant concurrency and quota limits protect shared capacity.
+- Read replicas only if needed and only with RLS preserved; avoid complexity
+  until measurements justify it.
+
+## Networking and security
+
+- TLS everywhere; database, search engine and internal services on private
+  networks.
+- Outbound allowlist for Clerk, S3/Silo, realtime, job system and AI
+  providers.
+- Inbound only web and BFF on HTTPS; webhook endpoints verify signatures
+  (Clerk, realtime, job system).
+- Security headers (CSP, HSTS, frame ancestors) set at the web edge; calibrate
+  CSP for BlockNote and realtime websockets.
+- No directory listing or public bucket access.
+
+## Cost guardrails
+
+- AI disabled by default until configured and budgeted; per-tenant token
+  quotas and global alerts.
+- Embedding jobs batched and skip unchanged chunks.
+- Optional search engine enabled only when the baseline FTS is insufficient
+  or the feature is budgeted.
+- Export bundles expire and are deleted.
+
+## Open decisions
+
+- Hosting platform details and registry/ingress setup.
+- Managed vs self-hosted PostgreSQL and job system.
+- Silo bucket provisioning details and versioning policy.
+- Domains, TLS/cert management and email/push providers.
+- Final RPO/RTO targets.
