@@ -72,7 +72,6 @@ spec:
             - { name: POSTGRES_SEEDS, value: secondbrain-postgres }
             - { name: DBNAME, value: temporal }
             - { name: VISIBILITY_DBNAME, value: temporal_visibility }
-            - { name: DYNAMIC_CONFIG_FILE_PATH, value: config/dynamicconfig/development-sql.yaml }
             - name: POSTGRES_PWD
               valueFrom:
                 secretKeyRef:
