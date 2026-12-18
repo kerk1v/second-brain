@@ -25,7 +25,7 @@ mark it **Decided** here and link the ADR.
 | Q17 | Observability backend and tenant attribute | Self-hosted or SaaS; raw vs hashed `tenant_id` | Undecided | Phase 1 |
 | Q18 | Billing and plans | Whether billing exists, quota tiers for storage/AI | No billing in v1; operator-configurable quotas | Before launch |
 | Q19 | Viewer and member permissions details | Can viewers use AI? Can members export own content? | Owner/admin export; viewer AI read-only TBD | Phase 2 |
-| Q20 | End-to-end encryption stance | None (server can read for search/AI), optional encrypted notebooks later | No E2EE; document trade-off clearly | Phase 1 |
+| Q20 | End-to-end encryption stance | None (server can read for search/AI), optional encrypted notebooks later | **Decided: no E2EE** — [ADR 0002](decisions/0002-no-end-to-end-encryption.md) | Resolved |
 | Q21 | Client cache/state library | TanStack Query, SWR, custom store, none beyond RSC | Undecided; must support optimistic/offline and tenant-scoped keys | Phase 1/2 |
 | Q22 | Cross-workspace sharing/collaboration | None in v1, explicit guest access later | Out of scope; would need a grant model | Later |
 | Q23 | Data retention periods | Deleted-content grace window, audit retention, telemetry retention, backup retention | Values required before launch | Phase 1/6 |

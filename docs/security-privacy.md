@@ -53,11 +53,12 @@ shipping-blocking defect and a security incident.
   platform supports it.
 - Encryption at rest via PostgreSQL storage and Silo/S3 capabilities; verify
   and document actual guarantees before launch.
-- End-to-end encryption is **not supported**: server-side full-text search,
-  embeddings and AI require the service to read content. This trade-off must
-  be stated plainly in user-facing privacy documentation. A future
-  client-only encrypted notebook would be a separate feature with no search
-  or AI.
+- **Decided (ADR [0002](decisions/0002-no-end-to-end-encryption.md)):** no
+  end-to-end encryption. Server-side full-text search, embeddings, previews
+  and AI require the service to read content; TLS in transit and encryption
+  at rest still apply. This trade-off must be stated plainly in user-facing
+  privacy documentation. A future client-only encrypted notebook would be a
+  separate feature with no search or AI.
 - Hashing (for example deduplication or IP hashing) uses standard
   cryptographic hash functions; no custom cryptography.
 

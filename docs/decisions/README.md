@@ -59,5 +59,5 @@ operational checks).
 
 ## Current records
 
-None yet. Phase 0 records the proposed design in the design docs; ADRs begin
-as decisions in `open-questions.md` are accepted.
+- [0001 — MIT License](0001-mit-license.md) — Accepted
+- [0002 — No end-to-end encryption](0002-no-end-to-end-encryption.md) — Accepted

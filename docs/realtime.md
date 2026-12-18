@@ -97,9 +97,10 @@ Postgres, and operational burden. Record the decision in an ADR.
   supports revocation (verify in evaluation). Worst-case exposure is bounded
   by token TTL.
 - No cross-tenant presence, discovery or room listing.
-- Realtime traffic is encrypted in transit. End-to-end encryption is out of
-  scope because server-side search, embeddings and AI require reading
-  content; state this in the privacy documentation.
+- Realtime traffic is encrypted in transit. End-to-end encryption is not
+  supported (decided in [ADR 0002](decisions/0002-no-end-to-end-encryption.md))
+  because server-side search, embeddings and AI require reading content;
+  state this in the privacy documentation.
 - Payload size and update rate limits prevent abuse; oversized documents are
   rejected with a clear error.
 
