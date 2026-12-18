@@ -98,4 +98,5 @@ in code during implementation.
 
 ## License
 
-Not yet chosen. See [docs/open-questions.md](docs/open-questions.md).
+MIT. See [LICENSE](LICENSE) and ADR
+[0001](docs/decisions/0001-mit-license.md).
