@@ -44,6 +44,7 @@ async def test_tenant_tables_have_forced_rls_and_policies(admin_engine) -> None:
             "notifications",
             "outbox_events",
             "realtime_snapshots",
+            "realtime_document_states",
         }
         for table in tenant_tables:
             row = (

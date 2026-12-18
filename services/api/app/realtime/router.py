@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -14,7 +16,7 @@ from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
 from app.documents.schemas import DocumentContent
 from app.errors import ProblemException
-from app.models import documents
+from app.models import documents, realtime_document_states
 from app.realtime.snapshots import persist_realtime_snapshot
 from app.realtime.tokens import (
     create_realtime_token,
@@ -60,10 +62,19 @@ class ServiceSnapshotRequest(BaseModel):
     document_id: uuid.UUID
     snapshot_id: str = Field(min_length=1, max_length=100)
     blocks: list[dict[str, Any]] = Field(max_length=10000)
+    state: str | None = Field(default=None, max_length=5_000_000)
 
     def validated_blocks(self) -> list[dict[str, Any]]:
         content = DocumentContent.model_validate({"schema_version": 1, "blocks": self.blocks})
         return content.model_dump(mode="json")["blocks"]
+
+    def state_bytes(self) -> bytes | None:
+        if self.state is None:
+            return None
+        try:
+            return base64.b64decode(self.state, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Invalid Yjs state encoding") from exc
 
 
 @user_router.post("/realtime-token", response_model=RealtimeTokenResponse)
@@ -175,6 +186,7 @@ async def service_snapshot(request: Request) -> dict[str, Any]:
     try:
         payload = ServiceSnapshotRequest.model_validate_json(raw_body)
         blocks = payload.validated_blocks()
+        state_bytes = payload.state_bytes()
     except (ValidationError, json.JSONDecodeError, ValueError) as exc:
         raise ProblemException(422, "validation-error", "Invalid snapshot payload") from exc
     engine = get_engine(request)
@@ -184,6 +196,7 @@ async def service_snapshot(request: Request) -> dict[str, Any]:
         document_id=payload.document_id,
         blocks=blocks,
         snapshot_id=payload.snapshot_id,
+        state_bytes=state_bytes,
     )
 
 
@@ -210,8 +223,24 @@ async def service_load_document(
             .mappings()
             .first()
         )
+        state_row = (
+            await conn.execute(
+                select(realtime_document_states.c.state).where(
+                    realtime_document_states.c.tenant_id == tenant_id,
+                    realtime_document_states.c.document_id == document_id,
+                )
+            )
+        ).scalar_one_or_none()
     if row is None:
         raise ProblemException(404, "document-not-found", "Document not found")
     content = row["content"] if isinstance(row["content"], dict) else {}
     blocks = content.get("blocks") if isinstance(content.get("blocks"), list) else []
-    return {"document_id": str(document_id), "title": row["title"], "blocks": blocks}
+    state_b64 = (
+        base64.b64encode(bytes(state_row)).decode("ascii") if state_row is not None else None
+    )
+    return {
+        "document_id": str(document_id),
+        "title": row["title"],
+        "blocks": blocks,
+        "state": state_b64,
+    }

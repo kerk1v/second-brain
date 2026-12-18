@@ -35,25 +35,40 @@ def upgrade() -> None:
         "CREATE INDEX realtime_snapshots_document_idx "
         "ON realtime_snapshots (tenant_id, document_id)"
     )
-    op.execute("ALTER TABLE realtime_snapshots ENABLE ROW LEVEL SECURITY")
-    op.execute("ALTER TABLE realtime_snapshots FORCE ROW LEVEL SECURITY")
     op.execute(
         """
-        CREATE POLICY realtime_snapshots_tenant_isolation ON realtime_snapshots
-        USING (
-          tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
-        )
-        WITH CHECK (
-          tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+        CREATE TABLE realtime_document_states (
+          tenant_id uuid NOT NULL REFERENCES tenants(id),
+          document_id uuid NOT NULL,
+          state bytea NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (tenant_id, document_id),
+          FOREIGN KEY (tenant_id, document_id) REFERENCES documents (tenant_id, id)
+            ON DELETE CASCADE
         )
         """
     )
+    for table in ("realtime_snapshots", "realtime_document_states"):
+        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+        op.execute(
+            f"""
+            CREATE POLICY {table}_tenant_isolation ON {table}
+            USING (
+              tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+            )
+            WITH CHECK (
+              tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+            )
+            """
+        )
     op.execute(
         """
         DO $$
         BEGIN
           IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'secondbrain_app') THEN
-            GRANT SELECT, INSERT, UPDATE, DELETE ON realtime_snapshots
+            GRANT SELECT, INSERT, UPDATE, DELETE
+              ON realtime_snapshots, realtime_document_states
               TO secondbrain_app;
           END IF;
         END $$;
@@ -62,4 +77,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS realtime_document_states")
     op.execute("DROP TABLE IF EXISTS realtime_snapshots")

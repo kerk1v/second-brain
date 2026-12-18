@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -377,3 +378,66 @@ async def test_realtime_service_endpoints_503_when_unconfigured(
             load = await client.get(f"/v1/realtime/documents/{uuid.uuid4()}/{uuid.uuid4()}")
             assert load.status_code == 503
     _ = admin_engine
+
+
+async def test_service_snapshot_persists_and_loads_yjs_state(
+    client, admin_engine, settings
+) -> None:
+    ids = await _setup(client, admin_engine)
+    tenant_id = ids["tenant_id"]
+    doc_id = ids["doc_id"]
+    secret = settings.realtime_secret or ""
+    state_bytes = b"\x01\x02\x03yjs-state"
+    payload = {
+        "tenant_id": str(tenant_id),
+        "document_id": doc_id,
+        "snapshot_id": "snap-state-1",
+        "blocks": _blocks("With state"),
+        "state": base64.b64encode(state_bytes).decode(),
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    saved = await client.post(
+        "/v1/realtime/snapshot",
+        content=raw,
+        headers={"x-realtime-signature": _sign(secret, raw)},
+    )
+    assert saved.status_code == 200, saved.text
+
+    loaded = await client.get(
+        f"/v1/realtime/documents/{tenant_id}/{doc_id}",
+        headers={"x-realtime-token": secret},
+    )
+    assert loaded.status_code == 200
+    body = loaded.json()
+    assert body["state"] == base64.b64encode(state_bytes).decode()
+    assert body["blocks"][0]["content"][0]["text"] == "With state"
+
+    # Updating state with same blocks still updates stored state.
+    new_state = b"\x04\x05state-v2"
+    payload2 = {
+        **payload,
+        "snapshot_id": "snap-state-2",
+        "state": base64.b64encode(new_state).decode(),
+    }
+    raw2 = json.dumps(payload2, separators=(",", ":")).encode()
+    second = await client.post(
+        "/v1/realtime/snapshot",
+        content=raw2,
+        headers={"x-realtime-signature": _sign(secret, raw2)},
+    )
+    assert second.status_code == 200
+    assert second.json()["status"] == "unchanged"
+    loaded2 = await client.get(
+        f"/v1/realtime/documents/{tenant_id}/{doc_id}",
+        headers={"x-realtime-token": secret},
+    )
+    assert loaded2.json()["state"] == base64.b64encode(new_state).decode()
+
+    bad_state = {**payload, "snapshot_id": "snap-state-3", "state": "not-base64!!"}
+    raw_bad = json.dumps(bad_state, separators=(",", ":")).encode()
+    rejected = await client.post(
+        "/v1/realtime/snapshot",
+        content=raw_bad,
+        headers={"x-realtime-signature": _sign(secret, raw_bad)},
+    )
+    assert rejected.status_code == 422

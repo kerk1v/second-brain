@@ -4,13 +4,14 @@ import uuid
 from typing import Any
 
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.documents.content import content_hash
 from app.documents.plaintext import extract_plaintext
 from app.documents.service import snapshot_version, sync_wiki_links
 from app.errors import ProblemException
-from app.models import documents, realtime_snapshots
+from app.models import documents, realtime_document_states, realtime_snapshots
 from app.tenancy import tenant_transaction
 
 
@@ -22,6 +23,7 @@ async def persist_realtime_snapshot(
     blocks: list[dict[str, Any]],
     snapshot_id: str,
     actor_user_id: uuid.UUID | None = None,
+    state_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     content = {"schema_version": 1, "blocks": blocks}
     plaintext = extract_plaintext(content)
@@ -57,6 +59,8 @@ async def persist_realtime_snapshot(
             raise ProblemException(404, "document-not-found", "Document not found")
 
         new_hash = content_hash(doc["title"], content)
+        if state_bytes is not None:
+            await _upsert_state(conn, tenant_id, document_id, state_bytes)
         if new_hash == doc["content_hash"]:
             await conn.execute(
                 insert(realtime_snapshots).values(
@@ -118,3 +122,20 @@ async def persist_realtime_snapshot(
             "version": new_version,
             "content_hash": new_hash,
         }
+
+
+async def _upsert_state(conn, tenant_id: uuid.UUID, document_id: uuid.UUID, state: bytes) -> None:
+    stmt = (
+        pg_insert(realtime_document_states)
+        .values(
+            tenant_id=tenant_id,
+            document_id=document_id,
+            state=state,
+            updated_at=func.now(),
+        )
+        .on_conflict_do_update(
+            index_elements=["tenant_id", "document_id"],
+            set_={"state": state, "updated_at": func.now()},
+        )
+    )
+    await conn.execute(stmt)
