@@ -96,6 +96,14 @@ has an accepted ADR in `docs/decisions/`. Open choices are listed in
 [docs/open-questions.md](docs/open-questions.md); do not resolve one silently
 in code during implementation.
 
+## Business model and retention
+
+Second Brain is offered as SaaS with subscription tiers (ADR
+[0003](docs/decisions/0003-saas-subscription-tiers.md)). Workspace data is
+retained indefinitely while the workspace exists; data volume depends on the
+subscription tier and price, and user-initiated deletion still applies (ADR
+[0004](docs/decisions/0004-unlimited-data-retention.md)).
+
 ## License
 
 MIT. See [LICENSE](LICENSE) and ADR

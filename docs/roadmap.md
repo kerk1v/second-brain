@@ -107,6 +107,10 @@ require explicit confirmation; isolation and redaction suites pass.
 - Tenant export and purge workflows verified across all stores.
 - Backups, restore drill, SLO dashboards and alerts.
 - Load, security and dependency review; cost guardrails verified.
+- Subscription tiers, entitlements, quota enforcement and billing provider
+  integration ready before public launch (ADRs [0003](decisions/0003-saas-subscription-tiers.md),
+  [0004](decisions/0004-unlimited-data-retention.md)); over-quota policy
+  documented.
 - Privacy policy, subprocessor list and support procedures before public
   onboarding.
 

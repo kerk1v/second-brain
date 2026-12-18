@@ -61,3 +61,5 @@ operational checks).
 
 - [0001 — MIT License](0001-mit-license.md) — Accepted
 - [0002 — No end-to-end encryption](0002-no-end-to-end-encryption.md) — Accepted
+- [0003 — SaaS with subscription tiers](0003-saas-subscription-tiers.md) — Accepted
+- [0004 — Unlimited data retention with tier-based volume limits](0004-unlimited-data-retention.md) — Accepted

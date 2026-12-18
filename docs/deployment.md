@@ -124,6 +124,22 @@ Rules:
   or the feature is budgeted.
 - Export bundles expire and are deleted.
 
+## SaaS subscription tiers
+
+- Business model is SaaS with subscription tiers (ADR
+  [0003](decisions/0003-saas-subscription-tiers.md)); exact plans, prices,
+  limits and billing provider are defined before public launch.
+- Each tenant has a tier and derived entitlements: storage/data volume
+  (notes, versions, attachments), AI usage quotas and optional features.
+- Quotas are enforced server-side by the API and workers. Over-quota rejects
+  new writes, uploads or AI calls with a clear message and never deletes
+  retained data (ADR
+  [0004](decisions/0004-unlimited-data-retention.md)).
+- Tier changes from billing provider webhooks or operator overrides are
+  idempotent, authorized and audited.
+- Per-tenant usage accounting supports quota display, billing alerts and
+  capacity planning; telemetry stores aggregates, not content.
+
 ## Open decisions
 
 - Hosting platform details and registry/ingress setup.

@@ -84,7 +84,10 @@ never shown as a blocking modal.
   `restore`, `import`).
 - Restoring an old version creates a **new** version with the old content;
   history is never rewritten.
-- Retention: bounded by count and/or age; final values are an open decision.
+- Retention: retained indefinitely while the workspace exists; no automatic
+  count/age pruning (ADR [0004](decisions/0004-unlimited-data-retention.md)).
+  Subscription tier storage limits apply (ADR
+  [0003](decisions/0003-saas-subscription-tiers.md)).
 
 ## Offline behavior
 
@@ -161,6 +164,6 @@ never shown as a blocking modal.
 ## Open decisions
 
 - Realtime provider and Yjs binding specifics.
-- Snapshot granularity and version retention.
+- Snapshot granularity.
 - Commenting/mentions scope beyond wiki links.
 - BlockNote version and custom block schema freeze.

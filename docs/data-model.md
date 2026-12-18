@@ -39,7 +39,7 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 | --- | --- | --- |
 | `spaces` | `id`, `tenant_id`, `name`, `icon`, `position`, `created_at`, `deleted_at` | Optional organization (folder-like). A note may live in the inbox with no space. |
 | `documents` | `id`, `tenant_id`, `space_id nullable`, `title`, `content jsonb`, `plaintext text`, `search_vector tsvector`, `language`, `version int`, `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at` | Canonical note. `content` holds the BlockNote document JSON; `plaintext` is extracted for search, previews and embedding. |
-| `document_versions` | `id`, `tenant_id`, `document_id`, `version`, `content jsonb`, `title`, `created_by`, `created_at`, `source` | Immutable snapshots for history and conflict recovery. Retention policy is an open decision. |
+| `document_versions` | `id`, `tenant_id`, `document_id`, `version`, `content jsonb`, `title`, `created_by`, `created_at`, `source` | Immutable snapshots for history and conflict recovery. Retained indefinitely while the workspace exists (ADR 0004). |
 | `tags` | `id`, `tenant_id`, `name`, `color`, unique `(tenant_id, lower(name))` | Flat tags; hierarchy is out of scope for phase 1. |
 | `document_tags` | `(tenant_id, document_id, tag_id)` PK | Composite FKs include `tenant_id`. |
 | `document_links` | `id`, `tenant_id`, `source_document_id`, `target_document_id nullable`, `target_title`, `link_type`, `created_at` | Mentions and internal links extracted from blocks. Enables backlinks and the graph. |
@@ -152,14 +152,21 @@ Notes on this snippet:
 
 ## Retention and deletion
 
-- Document versions: retain a bounded history (count and/or age); exact
-  policy is an open decision.
-- Soft-deleted rows are purged after a workspace-configurable grace window.
-- Tenant deletion removes Postgres rows, S3 objects, search index entries,
-  chunks/embeddings, realtime documents, job data and cached AI context.
-- Audit events have their own retention policy and are excluded from the
-  purge path only as required for security/legal reasons; finalize before
-  launch.
+- **Unlimited retention (ADR [0004](decisions/0004-unlimited-data-retention.md)):**
+  while a workspace exists, documents, versions, attachments, links, chunks,
+  embeddings, tags and audit events are retained indefinitely. There is no
+  automatic age- or count-based pruning.
+- **Volume limits by subscription tier (ADR
+  [0003](decisions/0003-saas-subscription-tiers.md)):** storage/attachment and
+  AI usage quotas derive from the tenant's tier and are enforced server-side.
+  Over-quota rejects new writes/uploads without deleting retained data.
+- User-initiated soft deletes are purged after a short grace window; purge
+  removes Postgres rows, S3 objects, search index entries, chunks/embeddings,
+  realtime documents, job data and cached AI context.
+- Tenant deletion removes all tenant data across the same stores and is
+  audited on completion.
+- Audit events are retained with the workspace and removed with tenant
+  deletion unless a documented legal-hold exception applies.
 
 ## Migration rules
 

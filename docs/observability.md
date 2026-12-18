@@ -66,7 +66,9 @@ for operations and is not a compliance record.
 - Head sampling for high-volume spans; tail sampling keeps all errors and
   slow traces where the backend supports it.
 - Trace and log retention set per environment; production follows the
-  privacy policy.
+  privacy policy. Workspace content retention is unlimited (ADR
+  [0004](decisions/0004-unlimited-data-retention.md)); telemetry retention
+  is operational and never deletes workspace data.
 - Telemetry backend access is restricted and audited; dashboards do not show
   content by design.
 - Per-tenant operational dashboards use aggregated metrics; support staff

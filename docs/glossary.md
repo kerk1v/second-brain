@@ -55,4 +55,9 @@
 - **Liveblocks / PartyKit** — candidate realtime providers for Yjs rooms.
 - **Temporal / Inngest** — candidate job/workflow systems.
 - **Vercel AI SDK** — TypeScript streaming/AI SDK used in the Next.js BFF.
+- **SaaS / subscription tier** — hosted product sold in tiers; each tenant
+  has a tier that determines data volume limits (and optionally AI quotas).
+  See [ADR 0003](decisions/0003-saas-subscription-tiers.md).
+- **Over-quota state** — workspace exceeding its tier limits; new writes or
+  uploads are rejected until upgraded, without deleting existing data.
 - **ADR** — architecture decision record in `docs/decisions/`.

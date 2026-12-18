@@ -44,7 +44,7 @@ shipping-blocking defect and a security incident.
 | Workspace content | Note titles, BlockNote JSON, plaintext, chunks, attachment bytes, extracted text | Encrypted in transit and at rest; accessible only to workspace members per role; included in export/delete; never logged or sent to analytics. |
 | Account data | Clerk user ID, email, display name, memberships | Minimal mirror in Postgres; access restricted; exported/deleted with account rules. |
 | Operational metadata | IDs, timestamps, sizes, sync state, usage counts | Internal; access controlled; can appear in telemetry without content. |
-| Security/audit | Audit events, IP hashes | Append-only; restricted access; retention policy required. |
+| Security/audit | Audit events, IP hashes | Append-only; restricted access; retained with the workspace (ADR 0004); removed on tenant deletion unless legal hold applies. |
 | Secrets | Provider keys, DB URLs, signing keys | Secret store only; never committed, logged or sent to browsers. |
 
 ## Encryption and cryptography
@@ -135,8 +135,13 @@ shipping-blocking defect and a security incident.
 - **Analytics:** minimal, aggregate, no note content; opt-in where required.
 - **Residency:** data location depends on hosting, Clerk, realtime, jobs and
   AI providers; decide and document before launch.
-- **Retention:** define periods for deleted content grace window, audit
-  events, telemetry, backups and exports. Open decision.
+- **Retention:** **Decided (ADR
+  [0004](decisions/0004-unlimited-data-retention.md)):** workspace content
+  (documents, versions, attachments, chunks, audit events) is retained
+  indefinitely while the workspace exists; there is no automatic age- or
+  count-based pruning. Data volume follows the subscription tier (ADR
+  [0003](decisions/0003-saas-subscription-tiers.md)). User-initiated deletion
+  and export rights still apply.
 - **User rights:** support access, correction, export and deletion requests
   through documented operator procedures.
 
@@ -160,7 +165,6 @@ actions. Audit logs exclude note content and file bytes.
 ## Open decisions
 
 - Data residency and hosting regions.
-- Retention periods for deleted content, audit events, telemetry and backups.
 - Subprocessor list and AI providers.
 - Whether members can export only their own content.
 - Security contact, disclosure policy and launch compliance scope.
