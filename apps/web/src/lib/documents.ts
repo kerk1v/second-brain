@@ -1,4 +1,4 @@
-import type { DocumentContent, DocumentDetail } from "@/lib/types";
+import type { DocumentContent } from "@/lib/types";
 
 export function contentFromPlainText(text: string): DocumentContent {
   if (text.length === 0) {
@@ -19,19 +19,45 @@ export const queryKeys = {
     ["documents", userId, tenantId] as const,
   document: (userId: string, tenantId: string, documentId: string) =>
     ["document", userId, tenantId, documentId] as const,
+  versions: (userId: string, tenantId: string, documentId: string) =>
+    ["versions", userId, tenantId, documentId] as const,
+  backlinks: (userId: string, tenantId: string, documentId: string) =>
+    ["backlinks", userId, tenantId, documentId] as const,
+  attachments: (userId: string, tenantId: string, documentId: string) =>
+    ["attachments", userId, tenantId, documentId] as const,
+  now: (userId: string, tenantId: string) =>
+    ["now", userId, tenantId] as const,
+  spaces: (userId: string, tenantId: string) =>
+    ["spaces", userId, tenantId] as const,
+  tags: (userId: string, tenantId: string) =>
+    ["tags", userId, tenantId] as const,
+  search: (userId: string, tenantId: string, params: string) =>
+    ["search", userId, tenantId, params] as const,
+  preferences: (userId: string, tenantId: string) =>
+    ["preferences", userId, tenantId] as const,
+  reminders: (userId: string, tenantId: string) =>
+    ["reminders", userId, tenantId] as const,
+  notifications: (userId: string, tenantId: string) =>
+    ["notifications", userId, tenantId] as const,
 };
 
+export function workspaceEndpoint(tenantId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(tenantId)}`;
+}
+
 export function documentsEndpoint(tenantId: string): string {
-  return `/v1/workspaces/${encodeURIComponent(tenantId)}/documents`;
+  return `${workspaceEndpoint(tenantId)}/documents`;
 }
 
 export function documentEndpoint(tenantId: string, documentId: string): string {
   return `${documentsEndpoint(tenantId)}/${encodeURIComponent(documentId)}`;
 }
 
-export function titleForDocument(doc: DocumentDetail): string {
+export function titleForDocument(doc: { title: string; plaintext?: string }): string {
   const title = doc.title.trim();
   if (title) return title;
-  const firstLine = doc.plaintext.split("\n").find((line) => line.trim());
+  const firstLine = (doc.plaintext ?? "")
+    .split("\n")
+    .find((line) => line.trim());
   return firstLine?.trim() || "Untitled note";
 }

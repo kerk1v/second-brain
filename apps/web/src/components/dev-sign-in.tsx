@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
 
 interface DevSignInProps {
   allowSignup: boolean;
@@ -13,6 +14,7 @@ interface DevSignInProps {
 
 export function DevSignIn({ allowSignup, demoEmail }: DevSignInProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [email, setEmail] = useState(demoEmail ?? "");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +35,13 @@ export function DevSignIn({ allowSignup, demoEmail }: DevSignInProps) {
       });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);
-        setError(problem?.detail ?? "Sign-in failed. Try again.");
+        setError(problem?.detail ?? t("auth.failed"));
         return;
       }
       router.replace("/app");
       router.refresh();
     } catch {
-      setError("Could not reach the server. Try again.");
+      setError(t("auth.unreachable"));
     } finally {
       setPending(false);
     }
@@ -48,14 +50,14 @@ export function DevSignIn({ allowSignup, demoEmail }: DevSignInProps) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-semibold">Second Brain</h1>
+        <h1 className="text-2xl font-semibold">{t("common.appName")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Test deployment sign-in. Choose any email to continue.
+          {t("auth.devSubtitle")}
         </p>
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
+          <CardTitle>{t("auth.signInTitle")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -77,7 +79,8 @@ export function DevSignIn({ allowSignup, demoEmail }: DevSignInProps) {
             {allowSignup ? (
               <div className="flex flex-col gap-2">
                 <label htmlFor="display-name" className="text-sm font-medium">
-                  Display name <span className="text-muted-foreground">(optional)</span>
+                  {t("auth.displayName")}{" "}
+                <span className="text-muted-foreground">{t("common.optional")}</span>
                 </label>
                 <Input
                   id="display-name"
@@ -95,7 +98,7 @@ export function DevSignIn({ allowSignup, demoEmail }: DevSignInProps) {
               </p>
             ) : null}
             <Button type="submit" disabled={pending}>
-              {pending ? "Signing in..." : "Continue"}
+              {pending ? t("auth.signingIn") : t("auth.continue")}
             </Button>
           </form>
         </CardContent>

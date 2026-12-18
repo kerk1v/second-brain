@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { SignIn } from "@clerk/nextjs";
+import { ClerkSignIn } from "@/components/clerk-sign-in";
 import { DevSignIn } from "@/components/dev-sign-in";
 import { getAuthMode } from "@/lib/auth-mode";
 import { apiServerFetch, isAuthenticatedServer } from "@/lib/server";
@@ -18,17 +18,7 @@ export default async function SignInPage() {
   }
   const authMode = getAuthMode();
   if (authMode === "clerk") {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Second Brain</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Sign in to continue.
-          </p>
-        </div>
-        <SignIn routing="hash" />
-      </main>
-    );
+    return <ClerkSignIn />;
   }
   let options: DevOptions = {
     enabled: true,

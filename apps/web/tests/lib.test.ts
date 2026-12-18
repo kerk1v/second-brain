@@ -76,6 +76,10 @@ describe("titleForDocument", () => {
     updated_by: "u",
     created_at: "2026-12-18T10:00:00Z",
     updated_at: "2026-12-18T10:00:00Z",
+    content_hash: "hash",
+    tags: [],
+    space_id: null,
+    inbox: true,
   };
 
   it("falls back to the first non-empty line, then Untitled note", () => {

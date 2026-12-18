@@ -1,0 +1,23 @@
+{
+  "name": "Second Brain",
+  "short_name": "Second Brain",
+  "description": "A calm, multi-user knowledge workspace.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf9f7",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Capture", "short_name": "Capture", "url": "/capture", "description": "Quick capture a thought"},
+    {"name": "Now", "short_name": "Now", "url": "/app", "description": "Open Now view"}
+  ],
+  "share_target": {
+    "action": "/capture",
+    "method": "GET",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
+}

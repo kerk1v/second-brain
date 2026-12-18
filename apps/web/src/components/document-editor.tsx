@@ -1,20 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AttachmentsPanel } from "@/components/attachments-panel";
+import { BacklinksPanel } from "@/components/backlinks-panel";
+import { VersionsPanel } from "@/components/versions-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
-  contentFromPlainText,
   documentEndpoint,
   queryKeys,
+  workspaceEndpoint,
 } from "@/lib/documents";
-import type { DocumentDetail, Workspace } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
+import type {
+  DocumentDetail,
+  NowResponse,
+  Space,
+  Workspace,
+} from "@/lib/types";
+
+const BlockNoteSurface = dynamic(
+  () => import("@/components/blocknote-surface"),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-muted-foreground">Loading...</p>,
+  },
+);
 
 type SaveState = "clean" | "unsaved" | "saving" | "saved" | "failed";
 
@@ -31,100 +48,171 @@ export function DocumentEditor({
 }: DocumentEditorProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const detailKey = queryKeys.document(userId, workspace.id, documentId);
+  const { t } = useI18n();
   const canWrite = workspace.role !== "viewer";
+  const detailKey = queryKeys.document(userId, workspace.id, documentId);
+  const endpoint = documentEndpoint(workspace.id, documentId);
 
   const documentQuery = useQuery({
     queryKey: detailKey,
-    queryFn: () =>
-      apiFetch<DocumentDetail>(documentEndpoint(workspace.id, documentId)),
+    queryFn: () => apiFetch<DocumentDetail>(endpoint),
+  });
+  const spacesQuery = useQuery({
+    queryKey: queryKeys.spaces(userId, workspace.id),
+    queryFn: () => apiFetch<Space[]>(`${workspaceEndpoint(workspace.id)}/spaces`),
+  });
+  const nowQuery = useQuery({
+    queryKey: queryKeys.now(userId, workspace.id),
+    queryFn: () => apiFetch<NowResponse>(`${workspaceEndpoint(workspace.id)}/now`),
   });
 
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [blocks, setBlocks] = useState<Array<Record<string, unknown>>>([]);
+  const [tagsText, setTagsText] = useState("");
+  const [spaceId, setSpaceId] = useState("");
   const [version, setVersion] = useState(1);
   const [saveState, setSaveState] = useState<SaveState>("clean");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
+  const [ready, setReady] = useState(false);
   const hydrated = useRef(false);
+  const savingRef = useRef(false);
+  const dirtyDuringSave = useRef(false);
+
+  const latest = useRef({
+    title,
+    blocks,
+    tagsText,
+    spaceId,
+    version,
+    saveState,
+    documentId,
+  });
+  useEffect(() => {
+    latest.current = {
+      title,
+      blocks,
+      tagsText,
+      spaceId,
+      version,
+      saveState,
+      documentId,
+    };
+  }, [title, blocks, tagsText, spaceId, version, saveState, documentId]);
+
+  const hydrate = useCallback((doc: DocumentDetail) => {
+    setTitle(doc.title);
+    setBlocks(doc.content.blocks ?? []);
+    setTagsText(doc.tags.map((tag) => tag.name).join(", "));
+    setSpaceId(doc.space_id ?? "");
+    setVersion(doc.version);
+    setSaveState("clean");
+    setErrorMessage(null);
+    setConflict(false);
+    hydrated.current = true;
+    setReady(true);
+    setEditorKey((key) => key + 1);
+  }, []);
 
   useEffect(() => {
     if (documentQuery.data && !hydrated.current) {
-      hydrated.current = true;
-      setTitle(documentQuery.data.title);
-      setBody(documentQuery.data.plaintext);
-      setVersion(documentQuery.data.version);
-      setSaveState("clean");
+      hydrate(documentQuery.data);
     }
-  }, [documentQuery.data]);
+  }, [documentQuery.data, hydrate]);
 
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<DocumentDetail>(documentEndpoint(workspace.id, documentId), {
-        method: "PATCH",
-        body: JSON.stringify({
-          title,
-          content: contentFromPlainText(body),
-          expected_version: version,
-        }),
-      }),
-    onMutate: () => {
+  const performSave = useCallback(
+    async (source: "autosave" | "manual" | "session_end") => {
+      if (!canWrite || savingRef.current) return;
+      const snapshot = latest.current;
+      savingRef.current = true;
+      dirtyDuringSave.current = false;
       setSaveState("saving");
       setErrorMessage(null);
       setConflict(false);
-    },
-    onSuccess: async (updated) => {
-      setVersion(updated.version);
-      setSaveState("saved");
-      queryClient.setQueryData(detailKey, updated);
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.documents(userId, workspace.id),
-      });
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) {
-        setConflict(true);
+      try {
+        const tagNames = snapshot.tagsText
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean);
+        const updated = await apiFetch<DocumentDetail>(endpoint, {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: snapshot.title,
+            content: { schema_version: 1, blocks: snapshot.blocks },
+            expected_version: snapshot.version,
+            tag_names: tagNames,
+            space_id: snapshot.spaceId || null,
+            save_source: source,
+          }),
+        });
+        latest.current.version = updated.version;
+        setVersion(updated.version);
+        setTagsText(updated.tags.map((tag) => tag.name).join(", "));
+        queryClient.setQueryData(detailKey, updated);
+        setSaveState(dirtyDuringSave.current ? "unsaved" : "saved");
+        await queryClient.invalidateQueries({
+          queryKey: ["documents", userId, workspace.id],
+        });
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.now(userId, workspace.id),
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          setConflict(true);
+          setSaveState("failed");
+          setErrorMessage(t("docs.conflict"));
+          return;
+        }
         setSaveState("failed");
         setErrorMessage(
-          "This note was changed somewhere else. Reload the latest version to continue.",
+          err instanceof ApiError ? err.problem.detail : t("docs.retrySave"),
         );
-        return;
+      } finally {
+        savingRef.current = false;
       }
-      setSaveState("failed");
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.problem.detail
-          : "Could not save. Your text is still here — try again.",
-      );
     },
-  });
+    [canWrite, detailKey, endpoint, queryClient, t, userId, workspace.id],
+  );
 
-  const deleteMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<void>(documentEndpoint(workspace.id, documentId), {
-        method: "DELETE",
-      }),
-    onSuccess: async () => {
-      queryClient.removeQueries({ queryKey: detailKey });
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.documents(userId, workspace.id),
-      });
-      router.push(`/app/${workspace.id}`);
-    },
-    onError: (error) => {
-      setErrorMessage(
-        error instanceof ApiError
-          ? error.problem.detail
-          : "Could not delete. Try again.",
-      );
-    },
-  });
+  const performSaveRef = useRef(performSave);
+  useEffect(() => {
+    performSaveRef.current = performSave;
+  }, [performSave]);
+
+  useEffect(() => {
+    if (!hydrated.current || !canWrite || saveState !== "unsaved") return;
+    const timer = setTimeout(() => {
+      void performSaveRef.current("autosave");
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [title, blocks, tagsText, spaceId, saveState, canWrite]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (hydrated.current && latest.current.saveState === "unsaved") {
+        void performSaveRef.current("session_end");
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush();
+    };
+  }, []);
 
   function markDirty() {
-    if (saveState !== "saving") {
-      setSaveState("unsaved");
+    if (savingRef.current || saveState === "saving") {
+      dirtyDuringSave.current = true;
+      return;
     }
+    setSaveState("unsaved");
   }
 
   function reloadLatest() {
@@ -135,18 +223,51 @@ export function DocumentEditor({
     void documentQuery.refetch();
   }
 
+  function onRestored(doc: DocumentDetail) {
+    hydrate(doc);
+  }
+
+  const deleteMutation = useMutation({
+    mutationFn: () => apiFetch<void>(endpoint, { method: "DELETE" }),
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: detailKey });
+      await queryClient.invalidateQueries({
+        queryKey: ["documents", userId, workspace.id],
+      });
+      router.push(`/app/${workspace.id}`);
+    },
+    onError: (error) => {
+      setErrorMessage(
+        error instanceof ApiError ? error.problem.detail : t("docs.retryDelete"),
+      );
+    },
+  });
+
+  const pinMutation = useMutation({
+    mutationFn: (shouldPin: boolean) =>
+      apiFetch<void>(
+        `${workspaceEndpoint(workspace.id)}/documents/${documentId}/pin`,
+        { method: shouldPin ? "PUT" : "DELETE" },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.now(userId, workspace.id),
+      });
+    },
+  });
+
   const statusLabel: Record<SaveState, string> = {
-    clean: "No changes",
-    unsaved: "Unsaved changes",
-    saving: "Saving...",
-    saved: "Saved",
-    failed: "Save failed",
+    clean: t("docs.noChanges"),
+    unsaved: t("docs.unsaved"),
+    saving: t("common.saving"),
+    saved: t("docs.saved"),
+    failed: t("docs.saveFailed"),
   };
 
   if (documentQuery.isLoading) {
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Loading note...
+        {t("docs.loadNote")}
       </p>
     );
   }
@@ -157,33 +278,52 @@ export function DocumentEditor({
         <p role="alert" className="text-sm text-destructive">
           {documentQuery.error instanceof ApiError
             ? documentQuery.error.problem.detail
-            : "Could not load this note."}
+            : t("docs.couldNotLoadNote")}
         </p>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => documentQuery.refetch()}>
-            Retry
+            {t("common.retry")}
           </Button>
           <Link
-            href={`/app/${workspace.id}`}
+            href={`/app/${workspace.id}/notes`}
             className="inline-flex h-10 items-center rounded-md px-4 text-sm font-medium hover:bg-muted"
           >
-            Back to notes
+            {t("docs.backToNotes")}
           </Link>
         </div>
       </div>
     );
   }
 
+  const pinned = Array.isArray(nowQuery.data?.pinned)
+    ? nowQuery.data.pinned.some((item) => item.id === documentId)
+    : false;
+  const pinError = pinMutation.error
+    ? pinMutation.error instanceof ApiError
+      ? pinMutation.error.problem.detail
+      : t("now.pinFailed")
+    : null;
+
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4"
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+          latest.current.saveState === "unsaved"
+        ) {
+          void performSaveRef.current("autosave");
+        }
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
-          href={`/app/${workspace.id}`}
+          href={`/app/${workspace.id}/notes`}
           className="text-sm text-muted-foreground hover:text-foreground"
         >
-          All notes
+          {t("docs.allNotes")}
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             role="status"
             aria-live="polite"
@@ -193,14 +333,31 @@ export function DocumentEditor({
           </span>
           {canWrite ? (
             <Button
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending || saveState === "saving"}
+              variant="outline"
+              size="sm"
+              onClick={() => pinMutation.mutate(!pinned)}
+              disabled={pinMutation.isPending}
+              aria-pressed={pinned}
             >
-              {saveMutation.isPending ? "Saving..." : "Save"}
+              {pinned ? t("editor.unpin") : t("editor.pin")}
+            </Button>
+          ) : null}
+          {canWrite ? (
+            <Button
+              onClick={() => void performSave("manual")}
+              disabled={saveState === "saving"}
+            >
+              {saveState === "saving" ? t("common.saving") : t("common.save")}
             </Button>
           ) : null}
         </div>
       </div>
+
+      {pinError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {pinError}
+        </p>
+      ) : null}
 
       {errorMessage ? (
         <div
@@ -210,81 +367,121 @@ export function DocumentEditor({
           <span>{errorMessage}</span>
           {conflict ? (
             <Button size="sm" variant="outline" onClick={reloadLatest}>
-              Reload latest
+              {t("docs.reloadLatest")}
             </Button>
           ) : (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
+              onClick={() => void performSave("manual")}
+              disabled={saveState === "saving"}
             >
-              Retry
+              {t("common.retry")}
             </Button>
           )}
         </div>
       ) : null}
 
-      <Card>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="doc-title" className="text-sm font-medium">
-              Title
-            </label>
-            <Input
-              id="doc-title"
-              value={title}
-              readOnly={!canWrite}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                markDirty();
-              }}
-              placeholder="Untitled note"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="doc-body" className="text-sm font-medium">
-              Content
-            </label>
-            <Textarea
-              id="doc-body"
-              value={body}
-              readOnly={!canWrite}
-              rows={18}
-              onChange={(event) => {
-                setBody(event.target.value);
-                markDirty();
-              }}
-              placeholder="Write a thought..."
-            />
-          </div>
-          {!canWrite ? (
-            <p className="text-sm text-muted-foreground">
-              You have view-only access in this workspace.
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="doc-title" className="text-sm font-medium">
+                {t("docs.titleLabel")}
+              </label>
+              <Input
+                id="doc-title"
+                value={title}
+                readOnly={!canWrite}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  markDirty();
+                }}
+                placeholder={t("docs.titlePlaceholder")}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">{t("docs.contentLabel")}</span>
+              {ready ? (
+                <BlockNoteSurface
+                  key={`${documentId}-${editorKey}`}
+                  initialBlocks={blocks}
+                  editable={canWrite}
+                  ariaLabel={t("docs.contentLabel")}
+                  onChange={(nextBlocks) => {
+                    setBlocks(nextBlocks);
+                    markDirty();
+                  }}
+                />
+              ) : null}
+            </div>
+            {!canWrite ? (
+              <p className="text-sm text-muted-foreground">
+                {t("workspace.viewOnly")}
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:flex-wrap">
+              <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+                <label htmlFor="doc-space" className="text-sm font-medium">
+                  {t("editor.spaceLabel")}
+                </label>
+                <select
+                  id="doc-space"
+                  value={spaceId}
+                  disabled={!canWrite}
+                  onChange={(event) => {
+                    setSpaceId(event.target.value);
+                    markDirty();
+                  }}
+                  className="h-10 rounded-md border border-border bg-card px-2 text-sm"
+                >
+                  <option value="">{t("editor.inboxOption")}</option>
+                  {(spacesQuery.data ?? []).map((space) => (
+                    <option key={space.id} value={space.id}>
+                      {space.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+                <label htmlFor="doc-tags" className="text-sm font-medium">
+                  {t("editor.tagsLabel")}
+                </label>
+                <Input
+                  id="doc-tags"
+                  value={tagsText}
+                  readOnly={!canWrite}
+                  onChange={(event) => {
+                    setTagsText(event.target.value);
+                    markDirty();
+                  }}
+                  placeholder={t("editor.tagsPlaceholder")}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {canWrite ? (
         <div className="flex flex-wrap items-center gap-2">
           {confirmingDelete ? (
             <>
-              <span className="text-sm">Delete this note?</span>
+              <span className="text-sm">{t("docs.confirmDelete")}</span>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={() => deleteMutation.mutate()}
                 disabled={deleteMutation.isPending}
               >
-                {deleteMutation.isPending ? "Deleting..." : "Delete"}
+                {deleteMutation.isPending ? t("docs.deleting") : t("common.delete")}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setConfirmingDelete(false)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
             </>
           ) : (
@@ -293,11 +490,33 @@ export function DocumentEditor({
               size="sm"
               onClick={() => setConfirmingDelete(true)}
             >
-              Delete note
+              {t("docs.deleteNote")}
             </Button>
           )}
         </div>
       ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <AttachmentsPanel
+          userId={userId}
+          workspace={workspace}
+          documentId={documentId}
+        />
+        <div className="flex flex-col gap-4">
+          <VersionsPanel
+            userId={userId}
+            workspace={workspace}
+            documentId={documentId}
+            currentVersion={version}
+            onRestored={onRestored}
+          />
+          <BacklinksPanel
+            userId={userId}
+            workspace={workspace}
+            documentId={documentId}
+          />
+        </div>
+      </div>
     </div>
   );
 }

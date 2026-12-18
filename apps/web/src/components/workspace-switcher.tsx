@@ -6,6 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Workspace } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 interface WorkspaceSwitcherProps {
   workspaces: Workspace[];
@@ -14,6 +15,7 @@ interface WorkspaceSwitcherProps {
 
 export function WorkspaceSwitcher({ workspaces, current }: WorkspaceSwitcherProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [switching, setSwitching] = useState<string | null>(null);
 
   function switchTo(workspace: Workspace) {
@@ -35,7 +37,7 @@ export function WorkspaceSwitcher({ workspaces, current }: WorkspaceSwitcherProp
       <DropdownMenu.Trigger asChild>
         <Button
           variant="outline"
-          aria-label={`Switch workspace, current: ${current.name}`}
+          aria-label={t("workspace.switchAria", { name: current.name })}
           disabled={switching !== null}
         >
           <span className="max-w-[14rem] truncate">{current.name}</span>
@@ -59,7 +61,7 @@ export function WorkspaceSwitcher({ workspaces, current }: WorkspaceSwitcherProp
             >
               <span className="truncate">{workspace.name}</span>
               {workspace.id === current.id ? (
-                <Check aria-label="Current workspace" className="h-4 w-4" />
+                <Check aria-label={t("workspace.current")} className="h-4 w-4" />
               ) : null}
             </DropdownMenu.Item>
           ))}

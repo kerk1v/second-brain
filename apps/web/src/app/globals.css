@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../../node_modules/@blocknote/shadcn/dist";
 
 @theme inline {
   --color-background: var(--background);

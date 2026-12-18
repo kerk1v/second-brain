@@ -50,3 +50,13 @@ export async function apiServerFetch(
     },
   });
 }
+
+export async function getMeServer(): Promise<import("@/lib/types").MeResponse | null> {
+  try {
+    const response = await apiServerFetch("/v1/me");
+    if (!response.ok) return null;
+    return (await response.json()) as import("@/lib/types").MeResponse;
+  } catch {
+    return null;
+  }
+}

@@ -7,7 +7,8 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { documentsEndpoint, queryKeys, titleForDocument } from "@/lib/documents";
+import { documentsEndpoint, queryKeys } from "@/lib/documents";
+import { useI18n } from "@/lib/i18n";
 import type {
   DocumentDetail,
   DocumentListResponse,
@@ -17,37 +18,64 @@ import type {
 interface DocumentsPanelProps {
   userId: string;
   workspace: Workspace;
+  scope?: "all" | "inbox";
+  spaceId?: string | null;
+  titleKey?: "docs.title" | "inbox.title";
+  subtitleKey?: "docs.subtitle" | "inbox.subtitle";
+  emptyKey?: "docs.empty" | "inbox.empty";
+  showCreate?: boolean;
 }
 
-function formatTime(value: string): string {
+function formatTime(value: string, locale: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  try {
+    return date.toLocaleString(locale === "es" ? "es-ES" : "en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return value;
+  }
 }
 
-export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
+export function DocumentsPanel({
+  userId,
+  workspace,
+  scope = "all",
+  spaceId = null,
+  titleKey = "docs.title",
+  subtitleKey = "docs.subtitle",
+  emptyKey = "docs.empty",
+  showCreate = true,
+}: DocumentsPanelProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t, locale } = useI18n();
   const canWrite = workspace.role !== "viewer";
+  const params = new URLSearchParams();
+  if (scope === "inbox") params.set("scope", "inbox");
+  if (spaceId) params.set("space_id", spaceId);
+  const queryString = params.toString();
+  const endpoint = `${documentsEndpoint(workspace.id)}${queryString ? `?${queryString}` : ""}`;
 
   const documentsQuery = useQuery({
-    queryKey: queryKeys.documents(userId, workspace.id),
-    queryFn: () =>
-      apiFetch<DocumentListResponse>(documentsEndpoint(workspace.id)),
+    queryKey: [...queryKeys.documents(userId, workspace.id), queryString],
+    queryFn: () => apiFetch<DocumentListResponse>(endpoint),
   });
 
   const createMutation = useMutation({
     mutationFn: () =>
       apiFetch<DocumentDetail>(documentsEndpoint(workspace.id), {
         method: "POST",
-        body: JSON.stringify({ title: "" }),
+        body: JSON.stringify({
+          title: "",
+          space_id: spaceId || undefined,
+        }),
       }),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({
-        queryKey: queryKeys.documents(userId, workspace.id),
+        queryKey: ["documents", userId, workspace.id],
       });
       router.push(`/app/${workspace.id}/doc/${created.id}`);
     },
@@ -56,31 +84,29 @@ export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
   const createError = createMutation.error
     ? createMutation.error instanceof ApiError
       ? createMutation.error.problem.detail
-      : "Could not create the note. Try again."
+      : t("docs.createFailed")
     : null;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{workspace.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Notes in this workspace. Start with one thing.
-          </p>
+          <h1 className="text-2xl font-semibold">{t(titleKey)}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t(subtitleKey)}</p>
         </div>
-        <Button
-          onClick={() => createMutation.mutate()}
-          disabled={!canWrite || createMutation.isPending}
-        >
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {createMutation.isPending ? "Creating..." : "New note"}
-        </Button>
+        {showCreate ? (
+          <Button
+            onClick={() => createMutation.mutate()}
+            disabled={!canWrite || createMutation.isPending}
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {createMutation.isPending ? t("docs.creating") : t("docs.newNote")}
+          </Button>
+        ) : null}
       </div>
 
       {!canWrite ? (
-        <p className="text-sm text-muted-foreground">
-          You have view-only access in this workspace.
-        </p>
+        <p className="text-sm text-muted-foreground">{t("workspace.viewOnly")}</p>
       ) : null}
 
       {createError ? (
@@ -91,12 +117,12 @@ export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Notes</CardTitle>
+          <CardTitle>{t(titleKey)}</CardTitle>
         </CardHeader>
         <CardContent>
           {documentsQuery.isLoading ? (
             <p className="text-sm text-muted-foreground" role="status">
-              Loading notes...
+              {t("docs.loading")}
             </p>
           ) : null}
 
@@ -105,22 +131,20 @@ export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
               <p role="alert" className="text-sm text-destructive">
                 {documentsQuery.error instanceof ApiError
                   ? documentsQuery.error.problem.detail
-                  : "Could not load notes."}
+                  : t("docs.loadFailed")}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => documentsQuery.refetch()}
               >
-                Retry
+                {t("common.retry")}
               </Button>
             </div>
           ) : null}
 
           {documentsQuery.data && documentsQuery.data.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No notes yet. Create the first one.
-            </p>
+            <p className="text-sm text-muted-foreground">{t(emptyKey)}</p>
           ) : null}
 
           {documentsQuery.data && documentsQuery.data.items.length > 0 ? (
@@ -132,10 +156,10 @@ export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
                     className="flex flex-col gap-1 rounded-sm px-2 py-3 hover:bg-muted focus-visible:bg-muted"
                   >
                     <span className="font-medium">
-                      {doc.title.trim() || "Untitled note"}
+                      {doc.title.trim() || t("docs.untitled")}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      Updated {formatTime(doc.updated_at)}
+                      {t("docs.updated", { when: formatTime(doc.updated_at, locale) })}
                     </span>
                   </Link>
                 </li>
@@ -147,5 +171,3 @@ export function DocumentsPanel({ userId, workspace }: DocumentsPanelProps) {
     </div>
   );
 }
-
-export { titleForDocument };
