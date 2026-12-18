@@ -1,11 +1,28 @@
 # Realtime and sync
 
-**Status:** proposed design. No realtime integration exists yet.
+**Status:** Phase 3 decisions recorded (ADRs [0020](decisions/0020-realtime-provider-self-hosted.md)
+and [0021](decisions/0021-phase3-collaboration-presence-offline.md)); Phase 3
+implementation has not started.
 
 Live collaboration and cross-device synchronization use **Yjs** CRDTs with a
-realtime provider: **Liveblocks** or **PartyKit**. The provider choice is an
-open decision to make before phase 3. Single-user editing must not depend on a
-realtime provider being configured.
+**self-hosted Yjs realtime server in k3s** (ADR 0020). Single-user editing
+must not depend on a realtime provider being configured; the Phase 2
+debounced-save path remains the fallback.
+
+## Phase 3 decisions (ADR 0021)
+
+- **Collaboration on all notes by default**: every note opens in a Yjs room
+  for members; viewers join read-only.
+- **Presence**: collaborator names/avatars and cursors are shown for members
+  by default; Focus Mode hides presence for that user; viewers do not
+  broadcast cursors.
+- **Snapshots**: live state is snapshotted to Postgres after 3–5 s idle
+  (approximately 4 s) and when the last client disconnects; unchanged content
+  hashes are skipped; explicit Save also snapshots.
+- **Offline scope**: the last ~20 opened notes per user/workspace are cached
+  in IndexedDB for offline editing; new notes can be created offline with
+  local draft IDs and sync on reconnect. Notes beyond the recent cache are
+  not available offline automatically.
 
 ## Why Yjs
 
@@ -124,7 +141,9 @@ Postgres, and operational burden. Record the decision in an ADR.
 
 ## Open decisions
 
-- Liveblocks vs PartyKit (and self-hosted PartyKit feasibility).
-- Snapshot interval and version retention.
-- Collaboration scope for v1: live presence in phase 3 vs single-user
-  debounced saves first.
+- Exact Yjs server implementation (PartyKit self-hosted vs
+  Hocuspocus/y-websocket) and the BlockNote Yjs binding for the pinned
+  version — settle at the start of Phase 3.
+- WebSocket routing details on the cluster (subdomain vs path via Traefik).
+- Version retention for live snapshots follows unlimited retention (ADR 0004);
+  no additional open decision.

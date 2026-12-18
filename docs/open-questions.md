@@ -11,7 +11,7 @@ link the ADR.
 | Q1 | Python web framework | FastAPI, Litestar, Flask/Django | **Decided: FastAPI** — [ADR 0006](decisions/0006-python-web-framework.md) | Resolved |
 | Q2 | Persistence tooling | SQLAlchemy 2 + Alembic, raw SQL + migrations | **Decided: SQLAlchemy 2 async + Alembic** — [ADR 0007](decisions/0007-persistence-tooling.md) | Resolved |
 | Q3 | Job system | Temporal, Inngest | **Decided: Temporal** — [ADR 0008](decisions/0008-job-system.md); self-hosted Temporal server + worker in `secondbrain-test` in Phase 2 — [ADR 0017](decisions/0017-temporal-self-hosted-phase2.md) | Resolved |
-| Q4 | Realtime provider | Liveblocks, PartyKit (cloud or self-hosted) | Undecided; evaluate cost, residency, revocation | Phase 3 |
+| Q4 | Realtime provider | Liveblocks, PartyKit (cloud or self-hosted), self-hosted Yjs server in k3s | **Decided: self-hosted Yjs server in k3s (PartyKit self-hosted or Hocuspocus/y-websocket; implementation detail settled in Phase 3)** — [ADR 0020](decisions/0020-realtime-provider-self-hosted.md) | Resolved |
 | Q5 | Mobile approach | PWA only, PWA + Capacitor, Expo | **Decided: PWA + Capacitor wrapper now** (no Expo) — [ADR 0013](decisions/0013-phase2-scope-mobile-languages.md) | Resolved |
 | Q6 | Graph rendering library | react-force-graph, Cytoscape.js | react-force-graph for local exploration | Phase 4 |
 | Q7 | External search engine | Meilisearch, Typesense, Postgres FTS only | Postgres FTS first; evaluate engine in phase 4 | Phase 4 |
@@ -46,6 +46,11 @@ link the ADR.
 | Q36 | Retention for fetched social items vs learned profile (post-launch) | Short raw-item retention vs keep all while enabled | Undecided; privacy policy must state it | Post-launch planning |
 | Q37 | Ranking with AI embeddings (post-launch) | Deterministic features only vs optional BYO embeddings | Deterministic first proposed; BYO embeddings optional | Post-launch planning |
 | Q38 | Workspace policy for daily dashboard (post-launch) | Allow/disable per user vs workspace admin control | Undecided | Post-launch planning |
+| Q39 | Phase 3 collaboration default | All notes live, opt-in per note, only when 2+ members open | **Decided: all notes live by default; viewers read-only; debounced save fallback retained** — [ADR 0021](decisions/0021-phase3-collaboration-presence-offline.md) | Resolved |
+| Q40 | Phase 3 presence default | Names + cursors, avatars only, off by default | **Decided: names + cursors for members; Focus Mode hides; viewers do not broadcast cursors** — [ADR 0021](decisions/0021-phase3-collaboration-presence-offline.md) | Resolved |
+| Q41 | Phase 3 snapshot cadence | 3-5 s idle + disconnect, 10-15 s, explicit save + disconnect | **Decided: 3-5 s idle (approx. 4 s) + disconnect, content-hash dedupe, explicit Save also snapshots** — [ADR 0021](decisions/0021-phase3-collaboration-presence-offline.md) | Resolved |
+| Q42 | Phase 3 offline scope | Recent ~20 notes + new notes, all notes, manual per-note | **Decided: recent ~20 notes per user/workspace cached in IndexedDB plus offline-created new notes synced on reconnect** — [ADR 0021](decisions/0021-phase3-collaboration-presence-offline.md) | Resolved |
+| Q43 | Presigned-URL hardening timing | Include in Phase 3, defer to Phase 6 | **Decided: deferred to Phase 6** — [ADR 0022](decisions/0022-s3-hardening-deferred-phase6.md) | Resolved |
 
 When an item is resolved:
 

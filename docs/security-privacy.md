@@ -197,3 +197,7 @@ Audit logs exclude note content, file bytes and credential values.
 - Attachment virus scanner implementation (deferred in Phase 2; required
   before production; see ADR
   [0016](decisions/0016-attachments-silo-limits-scanning.md)).
+- Presigned URL residual-risk hardening (delete object on failed confirm,
+  shorter download TTL, scrub query strings from storage/proxy logs) is
+  deferred to Phase 6 (ADR
+  [0022](decisions/0022-s3-hardening-deferred-phase6.md)).

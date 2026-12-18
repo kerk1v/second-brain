@@ -78,3 +78,6 @@ operational checks).
 - [0017 — Deploy self-hosted Temporal in Phase 2](0017-temporal-self-hosted-phase2.md) — Accepted
 - [0018 — Viewer and member permissions](0018-viewer-member-permissions.md) — Accepted
 - [0019 — Notifications: in-app only and default quiet hours](0019-notifications-quiet-hours.md) — Accepted
+- [0020 — Realtime provider: self-hosted Yjs server in k3s](0020-realtime-provider-self-hosted.md) — Accepted
+- [0021 — Phase 3 collaboration scope, presence, snapshot cadence and offline scope](0021-phase3-collaboration-presence-offline.md) — Accepted
+- [0022 — Presigned-URL hardening deferred to Phase 6](0022-s3-hardening-deferred-phase6.md) — Accepted

@@ -98,9 +98,16 @@ Temporal, and workspace export. Remaining caveats: virus scanning is deferred
 per ADR 0016; Capacitor native projects are configured but not built here (no
 mobile SDK); real Clerk credentials are still absent so test uses dev auth.
 
-## Phase 3 — Realtime, collaboration and offline editing
+## Phase 3 — Realtime, collaboration and offline editing (decisions recorded, implementation not started)
 
-- Decide realtime provider (Liveblocks vs PartyKit) via ADR.
+Phase 3 decisions: ADRs [0020](decisions/0020-realtime-provider-self-hosted.md)
+(self-hosted Yjs server in k3s), [0021](decisions/0021-phase3-collaboration-presence-offline.md)
+(all notes live by default; names + cursors presence with Focus Mode hiding;
+3–5 s idle + disconnect snapshots with hash dedupe; recent ~20 notes + offline
+new notes) and [0022](decisions/0022-s3-hardening-deferred-phase6.md)
+(presigned-URL hardening deferred to Phase 6).
+
+- Decide realtime provider: **self-hosted Yjs server in k3s** (ADR 0020).
 - Yjs rooms with tenant/document naming, API-issued short-lived tokens and
   role-aware read-only access.
 - Snapshot persistence to Postgres as versions, idempotent and validated.

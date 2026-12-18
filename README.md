@@ -11,8 +11,11 @@ previews and deferred scanning, PostgreSQL FTS search, PWA + Capacitor
 configuration, English/Spanish UI, in-app reminders with quiet hours, and a
 self-hosted Temporal worker) are implemented and deployed to
 https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
-in this environment). Phase 3 (Yjs realtime/offline editing, graph, search
-depth and bring-your-own AI) remains design-only until approved.
+in this environment). Phase 3 (Yjs realtime/offline editing) decisions are recorded in ADRs
+[0020](docs/decisions/0020-realtime-provider-self-hosted.md) through
+[0022](docs/decisions/0022-s3-hardening-deferred-phase6.md) but implementation
+has not started; graph, search depth and bring-your-own AI remain design-only
+until approved.
 
 ## Design goals
 

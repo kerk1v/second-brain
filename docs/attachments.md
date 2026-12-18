@@ -139,6 +139,9 @@ filenames or file contents in telemetry; attachment IDs are sufficient.
   mechanics: documented in [silo-setup.md](silo-setup.md) (bucket
   `secondbrain-test`, user/access key `secondbrain-test`, policy
   `secondbrain-test-only`; no open decision remains).
+- Presigned-URL hardening (delete objects on failed confirm, shorter download
+  TTL 60–300 s, log query-string scrubbing, residual-risk documentation) is
+  deferred to Phase 6 (ADR [0022](decisions/0022-s3-hardening-deferred-phase6.md)).
 - Virus scanner implementation and deployment location; must be enabled
   before production launch.
 - Whether large text/PDF extraction feeds search (scope and privacy).
