@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AttachmentsPanel } from "@/components/attachments-panel";
 import { BacklinksPanel } from "@/components/backlinks-panel";
 import { VersionsPanel } from "@/components/versions-panel";
+import { useFocusMode } from "@/components/workspace-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,10 @@ import {
   workspaceEndpoint,
 } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
+import {
+  fetchRealtimeToken,
+  type SyncStatus,
+} from "@/lib/realtime";
 import type {
   DocumentDetail,
   NowResponse,
@@ -32,6 +37,16 @@ const BlockNoteSurface = dynamic(
     loading: () => <p className="text-sm text-muted-foreground">Loading...</p>,
   },
 );
+
+const CollaborativeSurface = dynamic(
+  () => import("@/components/collaborative-surface"),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-muted-foreground">Loading...</p>,
+  },
+);
+
+import type { CollaborativeHandle } from "@/components/collaborative-surface";
 
 type SaveState = "clean" | "unsaved" | "saving" | "saved" | "failed";
 
@@ -49,6 +64,7 @@ export function DocumentEditor({
   const router = useRouter();
   const queryClient = useQueryClient();
   const { t } = useI18n();
+  const focusMode = useFocusMode();
   const canWrite = workspace.role !== "viewer";
   const detailKey = queryKeys.document(userId, workspace.id, documentId);
   const endpoint = documentEndpoint(workspace.id, documentId);
@@ -77,9 +93,21 @@ export function DocumentEditor({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [ready, setReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("connecting");
+  const collabHandleRef = useRef<CollaborativeHandle | null>(null);
   const hydrated = useRef(false);
   const savingRef = useRef(false);
   const dirtyDuringSave = useRef(false);
+
+  const realtimeQuery = useQuery({
+    queryKey: ["realtime-token", userId, workspace.id, documentId],
+    queryFn: () => fetchRealtimeToken(workspace.id, documentId),
+    retry: false,
+    staleTime: 10 * 60 * 1000,
+    enabled: ready,
+  });
+  const realtime = realtimeQuery.data ?? null;
+  const isCollaborative = Boolean(realtime);
 
   const latest = useRef({
     title,
@@ -176,23 +204,104 @@ export function DocumentEditor({
     [canWrite, detailKey, endpoint, queryClient, t, userId, workspace.id],
   );
 
+  const performMetadataSave = useCallback(async () => {
+    if (!canWrite || savingRef.current) return;
+    const snapshot = latest.current;
+    savingRef.current = true;
+    setSaveState("saving");
+    setErrorMessage(null);
+    setConflict(false);
+    try {
+      const tagNames = snapshot.tagsText
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      const payload = {
+        title: snapshot.title,
+        tag_names: tagNames,
+        space_id: snapshot.spaceId || null,
+        expected_version: snapshot.version,
+      };
+      let updated: DocumentDetail;
+      try {
+        updated = await apiFetch<DocumentDetail>(endpoint, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          err.status === 409 &&
+          typeof err.problem.current_version === "number"
+        ) {
+          payload.expected_version = err.problem.current_version;
+          latest.current.version = err.problem.current_version;
+          setVersion(err.problem.current_version);
+          updated = await apiFetch<DocumentDetail>(endpoint, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          throw err;
+        }
+      }
+      latest.current.version = updated.version;
+      setVersion(updated.version);
+      setTagsText(updated.tags.map((tag) => tag.name).join(", "));
+      queryClient.setQueryData(detailKey, updated);
+      setSaveState("saved");
+      await queryClient.invalidateQueries({
+        queryKey: ["documents", userId, workspace.id],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.now(userId, workspace.id),
+      });
+    } catch (err) {
+      setSaveState("failed");
+      setErrorMessage(
+        err instanceof ApiError ? err.problem.detail : t("docs.retrySave"),
+      );
+    } finally {
+      savingRef.current = false;
+    }
+  }, [canWrite, detailKey, endpoint, queryClient, t, userId, workspace.id]);
+
   const performSaveRef = useRef(performSave);
+  const performMetadataSaveRef = useRef(performMetadataSave);
   useEffect(() => {
     performSaveRef.current = performSave;
-  }, [performSave]);
+    performMetadataSaveRef.current = performMetadataSave;
+  }, [performSave, performMetadataSave]);
+
+  const runSaveRef = useRef<(source: "autosave" | "manual" | "session_end") => Promise<void>>(
+    async () => {},
+  );
+  useEffect(() => {
+    runSaveRef.current = async (source) => {
+      if (isCollaborative) {
+        await performMetadataSaveRef.current();
+      } else {
+        await performSaveRef.current(source);
+      }
+    };
+  }, [isCollaborative]);
 
   useEffect(() => {
     if (!hydrated.current || !canWrite || saveState !== "unsaved") return;
     const timer = setTimeout(() => {
-      void performSaveRef.current("autosave");
+      void runSaveRef.current("autosave");
     }, 800);
     return () => clearTimeout(timer);
-  }, [title, blocks, tagsText, spaceId, saveState, canWrite]);
+  }, [title, blocks, tagsText, spaceId, saveState, canWrite, isCollaborative]);
 
   useEffect(() => {
     const flush = () => {
-      if (hydrated.current && latest.current.saveState === "unsaved") {
-        void performSaveRef.current("session_end");
+      if (!hydrated.current) return;
+      if (latest.current.saveState === "unsaved") {
+        void runSaveRef.current("session_end");
+      }
+      if (isCollaborative) {
+        void collabHandleRef.current?.snapshot().catch(() => {});
       }
     };
     const onVisibility = () => {
@@ -205,7 +314,36 @@ export function DocumentEditor({
       document.removeEventListener("visibilitychange", onVisibility);
       flush();
     };
-  }, []);
+  }, [isCollaborative]);
+
+  const handleManualSave = useCallback(async () => {
+    if (!canWrite) return;
+    if (isCollaborative) {
+      setSaveState("saving");
+      setErrorMessage(null);
+      try {
+        const ack = await collabHandleRef.current?.snapshot();
+        if (ack && typeof ack.version === "number") {
+          setVersion(ack.version);
+          latest.current.version = ack.version;
+        }
+        setSaveState("saved");
+        await queryClient.invalidateQueries({ queryKey: detailKey });
+        await queryClient.invalidateQueries({
+          queryKey: ["documents", userId, workspace.id],
+        });
+      } catch {
+        setSaveState("failed");
+        setErrorMessage(t("realtime.snapshotFailed"));
+      }
+      return;
+    }
+    await performSaveRef.current("manual");
+  }, [canWrite, detailKey, isCollaborative, queryClient, t, userId, workspace.id]);
+  const handleManualSaveRef = useRef(handleManualSave);
+  useEffect(() => {
+    handleManualSaveRef.current = handleManualSave;
+  }, [handleManualSave]);
 
   function markDirty() {
     if (savingRef.current || saveState === "saving") {
@@ -312,7 +450,7 @@ export function DocumentEditor({
           !event.currentTarget.contains(event.relatedTarget as Node | null) &&
           latest.current.saveState === "unsaved"
         ) {
-          void performSaveRef.current("autosave");
+          void runSaveRef.current("autosave");
         }
       }}
     >
@@ -330,6 +468,17 @@ export function DocumentEditor({
             className="text-xs text-muted-foreground"
           >
             {statusLabel[saveState]}
+            {isCollaborative
+              ? ` · ${
+                  syncStatus === "synced"
+                    ? t("realtime.synced")
+                    : syncStatus === "offline"
+                      ? t("realtime.offline")
+                      : syncStatus === "error"
+                        ? t("realtime.error")
+                        : t("realtime.connecting")
+                }`
+              : ""}
           </span>
           {canWrite ? (
             <Button
@@ -344,7 +493,7 @@ export function DocumentEditor({
           ) : null}
           {canWrite ? (
             <Button
-              onClick={() => void performSave("manual")}
+              onClick={() => void handleManualSaveRef.current()}
               disabled={saveState === "saving"}
             >
               {saveState === "saving" ? t("common.saving") : t("common.save")}
@@ -373,7 +522,7 @@ export function DocumentEditor({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void performSave("manual")}
+              onClick={() => void handleManualSaveRef.current()}
               disabled={saveState === "saving"}
             >
               {t("common.retry")}
@@ -402,7 +551,24 @@ export function DocumentEditor({
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">{t("docs.contentLabel")}</span>
-              {ready ? (
+              {ready && realtime ? (
+                <CollaborativeSurface
+                  tenantId={workspace.id}
+                  documentId={documentId}
+                  userId={userId}
+                  realtime={realtime}
+                  editable={canWrite && !realtime.readonly}
+                  showPresence={!focusMode}
+                  ariaLabel={t("docs.contentLabel")}
+                  onChange={(nextBlocks) => {
+                    setBlocks(nextBlocks);
+                  }}
+                  onStatus={setSyncStatus}
+                  onReady={(handle) => {
+                    collabHandleRef.current = handle;
+                  }}
+                />
+              ) : ready ? (
                 <BlockNoteSurface
                   key={`${documentId}-${editorKey}`}
                   initialBlocks={blocks}

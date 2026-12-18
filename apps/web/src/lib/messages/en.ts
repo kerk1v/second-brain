@@ -170,6 +170,22 @@ export const en = {
   "settings.manageSpaces": "Spaces and tags",
   "settings.loading": "Loading...",
   "settings.loadFailed": "Could not load settings.",
+  "realtime.connecting": "Connecting…",
+  "realtime.synced": "Live",
+  "realtime.offline": "Offline",
+  "realtime.error": "Connection lost",
+  "realtime.you": "You",
+  "realtime.presence": "People here",
+  "realtime.snapshotFailed": "Could not save the live note. Try again.",
+  "drafts.title": "Offline drafts",
+  "drafts.queued": "Queued offline — will sync when online",
+  "drafts.syncNow": "Sync now",
+  "drafts.syncing": "Syncing...",
+  "drafts.syncFailed": "Sync failed. Will retry when online.",
+  "drafts.savedLocally": "Saved on this device",
+  "drafts.titleLabel": "Draft title",
+  "drafts.bodyLabel": "Draft content",
+  "drafts.notFound": "Draft not found",
 } as const;
 
 export type MessageKey = keyof typeof en;

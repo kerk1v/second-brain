@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentEditor } from "@/components/document-editor";
 import type { DocumentDetail, Workspace } from "@/lib/types";
@@ -14,6 +14,53 @@ import type { DocumentDetail, Workspace } from "@/lib/types";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+vi.mock("@/components/collaborative-surface", () => ({
+  default: function MockCollaborativeSurface({
+    onChange,
+    onReady,
+    onStatus,
+    editable,
+    ariaLabel,
+  }: {
+    onChange: (blocks: Array<Record<string, unknown>>) => void;
+    onReady?: (
+      handle: { snapshot: () => Promise<{ status: string; version?: number }> } | null,
+    ) => void;
+    onStatus: (status: string) => void;
+    editable: boolean;
+    ariaLabel: string;
+  }) {
+    const [text, setText] = useState("Hello");
+    const readyRef = useRef(onReady);
+    readyRef.current = onReady;
+    const statusRef = useRef(onStatus);
+    statusRef.current = onStatus;
+    useEffect(() => {
+      statusRef.current("synced");
+      readyRef.current?.({
+        snapshot: () => Promise.resolve({ status: "updated", version: 4 }),
+      });
+      return () => readyRef.current?.(null);
+    }, []);
+    return (
+      <textarea
+        aria-label={`collab-${ariaLabel}`}
+        readOnly={!editable}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange([
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: event.target.value }],
+            },
+          ]);
+        }}
+      />
+    );
+  },
 }));
 
 vi.mock("@/components/blocknote-surface", () => ({
@@ -333,5 +380,59 @@ describe("DocumentEditor", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete note" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pin to Now" })).not.toBeInTheDocument();
+  });
+
+  it("uses the collaborative surface when a realtime token is issued and saves metadata without content", async () => {
+    const fetchMock = makeFetch((method, url, init) => {
+      if (url.endsWith("/realtime-token") && method === "POST") {
+        return jsonResponse({
+          token: "rt-token",
+          room: `tenant:ws-1:doc:doc-1`,
+          url: "wss://realtime.test/realtime",
+          expires_in: 900,
+          readonly: false,
+          user: { id: "user-1", name: "Rita", color: "#1d4ed8" },
+        });
+      }
+      if (url.endsWith("/documents/doc-1") && method === "PATCH") {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        return jsonResponse({
+          ...baseDocument,
+          title: body.title ?? baseDocument.title,
+          version: (body.expected_version ?? 1) + 1,
+        });
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderEditor();
+
+    const collab = await screen.findByLabelText("collab-Content");
+    expect(collab).toHaveValue("Hello");
+    expect(await screen.findByText(/Live/)).toBeInTheDocument();
+
+    // Content edits go through Yjs, not the legacy content PATCH.
+    fireEvent.change(collab, { target: { value: "Live changed" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Saved/)).toBeInTheDocument();
+
+    // Metadata edits send PATCH without content and without legacy save_source.
+    const title = screen.getByLabelText("Title");
+    await user.clear(title);
+    await user.type(title, "Live title");
+    fireEvent.blur(title, { relatedTarget: null });
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(
+        (call) =>
+          String(call[0]).endsWith("/documents/doc-1") &&
+          (call[1] as RequestInit | undefined)?.method === "PATCH",
+      );
+      expect(patch).toBeTruthy();
+      const body = JSON.parse((patch?.[1] as RequestInit).body as string);
+      expect(body.title).toBe("Live title");
+      expect(body).not.toHaveProperty("content");
+      expect(body).toHaveProperty("tag_names");
+    });
   });
 });

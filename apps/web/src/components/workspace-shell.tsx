@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import type { MeResponse, Workspace } from "@/lib/types";
+
+const FocusModeContext = createContext(false);
+
+export function useFocusMode(): boolean {
+  return useContext(FocusModeContext);
+}
 
 interface WorkspaceShellProps {
   me: MeResponse;
@@ -46,9 +52,17 @@ export function WorkspaceShell({
         focusMode={focusMode}
         onToggleFocus={toggleFocus}
       />
-      <main className={focusMode ? "mx-auto max-w-3xl px-4 py-6" : "mx-auto max-w-6xl px-4 py-6"}>
-        {children}
-      </main>
+      <FocusModeContext.Provider value={focusMode}>
+        <main
+          className={
+            focusMode
+              ? "mx-auto max-w-3xl px-4 py-6"
+              : "mx-auto max-w-6xl px-4 py-6"
+          }
+        >
+          {children}
+        </main>
+      </FocusModeContext.Provider>
     </div>
   );
 }
