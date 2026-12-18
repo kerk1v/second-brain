@@ -12,6 +12,11 @@ spec:
     - websecure
   routes:
     - kind: Rule
+      match: Host(`sb-test.kerkhoff.es`) && PathPrefix(`/realtime`)
+      services:
+        - name: secondbrain-realtime
+          port: 1234
+    - kind: Rule
       match: Host(`sb-test.kerkhoff.es`)
       services:
         - name: secondbrain-web

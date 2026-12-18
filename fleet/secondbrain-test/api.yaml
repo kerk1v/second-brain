@@ -36,7 +36,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: migrate
-          image: ghcr.io/kerk1v/second-brain-api@sha256:6941a266b914a718b8caef1045b5fb2c0a1fe3df49eaaf33b1cb77c277f92d4e
+          image: ghcr.io/kerk1v/second-brain-api@sha256:9ea6208e5891d82c628a9ef74bff6d9bf57b2e0dba062b1c1bc99b35028bee78
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -59,7 +59,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: api
-          image: ghcr.io/kerk1v/second-brain-api@sha256:6941a266b914a718b8caef1045b5fb2c0a1fe3df49eaaf33b1cb77c277f92d4e
+          image: ghcr.io/kerk1v/second-brain-api@sha256:9ea6208e5891d82c628a9ef74bff6d9bf57b2e0dba062b1c1bc99b35028bee78
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -110,6 +110,13 @@ spec:
                 secretKeyRef:
                   name: secondbrain-secrets
                   key: S3_SECRET_ACCESS_KEY
+            - { name: REALTIME_URL, value: "wss://sb-test.kerkhoff.es/realtime" }
+            - { name: REALTIME_TTL_SECONDS, value: "900" }
+            - name: REALTIME_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-secrets
+                  key: REALTIME_SECRET
             - { name: TEMPORAL_TARGET, value: "secondbrain-temporal:7233" }
             - { name: TEMPORAL_NAMESPACE, value: "default" }
             - { name: TEMPORAL_TASK_QUEUE, value: "secondbrain" }

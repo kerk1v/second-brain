@@ -11,5 +11,6 @@ resources:
   - api.yaml
   - worker.yaml
   - web.yaml
+  - realtime.yaml
   - services.yaml
   - ingressroute.yaml
