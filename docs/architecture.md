@@ -14,8 +14,7 @@ The architecture optimizes for:
 - Strong tenant isolation enforced below the UI layer.
 - A small number of boring, portable data stores (PostgreSQL and S3 are the
   sources of truth).
-- Optional external services (search engine, realtime provider, AI providers)
-  that can be absent or swapped without changing the data model.
+- Optional external services (search engine, realtime provider, user/tenant-configured AI providers) that can be absent or swapped without changing the data model.
 
 ## System context
 
@@ -25,7 +24,7 @@ flowchart LR
   WEB -->|OIDC session| CLERK[Clerk auth]
   WEB -->|JWT over HTTPS| API[Python API]
   WEB -->|realtime token + sync| RT[Realtime provider: Liveblocks or PartyKit]
-  WEB -->|route handlers| AI[Vercel AI SDK streaming]
+  WEB -->|route handlers| AI[Server-side AI execution: Vercel AI SDK]
   API --> PG[(PostgreSQL + pgvector + FTS)]
   API --> S3[(S3 bucket via Silo)]
   API -->|optional projection| SEARCH[(Meilisearch or Typesense)]
@@ -34,9 +33,9 @@ flowchart LR
   WORKER --> PG
   WORKER --> S3
   WORKER --> SEARCH
-  WORKER --> EMB[Embedding / reranker providers]
   AI --> API
-  AI --> EMB
+  API -->|BYO credentials + usage| BYO[User/tenant-configured AI providers: OpenAI, Anthropic, DeepSeek, ...]
+  WORKER -->|opt-in embeddings; metered| BYO
   WEB --> OTEL[OpenTelemetry collector]
   API --> OTEL
   WORKER --> OTEL
@@ -47,15 +46,15 @@ flowchart LR
 | Component | Responsibility |
 | --- | --- |
 | Next.js web app | UI, BlockNote editor, graph view, capture flows, PWA shell. Holds the Clerk session and renders server components. |
-| Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. |
-| Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval. |
-| Python workers | Embedding, indexing, search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
-| PostgreSQL | Source of truth for tenants, users, memberships, documents, versions, links, metadata, chunks/embeddings, audit and outbox. Row-level security. |
+| Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. Provider credentials are never exposed to the browser; AI calls use user/tenant-configured providers and record usage through the API. |
+| Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, BYO provider configuration and AI usage ledger. |
+| Python workers | Indexing (non-AI), opt-in embedding jobs, search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
+| PostgreSQL | Source of truth for tenants, users, memberships, documents, versions, links, metadata, chunks/embeddings, AI provider configs/usage, audit and outbox. Row-level security. |
 | S3 bucket (Silo) | Attachment objects and generated previews, keyed by tenant. |
 | Search engine (optional) | Typo-tolerant instant search projection of Postgres data. Never the source of truth. |
 | Realtime provider | Yjs document sync, presence and cursors. Persists collaboration updates; snapshots flow back into Postgres. |
 | Clerk | Authentication and organization membership. Synced into Postgres as tenant memberships. |
-| AI providers | Embeddings, reranking and chat completion behind a provider abstraction. Optional. |
+| AI providers | Bring-your-own providers configured by a tenant admin or user: embeddings, reranking and chat completion through provider adapters. No project-owned credentials; optional and disabled until configured. |
 | Job system | Durable scheduling, retries and timers for workers. |
 | OpenTelemetry collector | Central traces, metrics and logs with content-redaction rules. |
 
@@ -72,8 +71,10 @@ flowchart LR
    cannot bypass it. Migrations use a separate owner role.
 4. **API to S3.** Presigned URLs scoped to one object and short TTL; the
    bucket is private.
-5. **API to external providers.** Only the minimum content required for the
-   feature is sent; see [security-privacy.md](security-privacy.md).
+5. **API/workers to external providers.** Only the minimum content required for
+   the feature is sent. AI provider requests use a user/tenant-configured
+   credential and are recorded in the usage ledger; see
+   [security-privacy.md](security-privacy.md).
 
 ## Primary data flows
 
@@ -87,8 +88,10 @@ flowchart LR
 4. On debounce or disconnect, a snapshot of the document is written back to
    Postgres as a new document version through the API or a signed worker
    callback. Postgres holds the canonical BlockNote JSON.
-5. Saving marks search and embedding state stale; an outbox event triggers
-   reindexing and optional embedding jobs.
+5. Saving marks search state stale; an outbox event triggers reindexing.
+   Embedding jobs run only when the workspace explicitly opted into semantic
+   search and has a usable user/tenant embedding provider; every AI call is
+   metered in the usage ledger.
 
 ### Quick capture
 
@@ -101,23 +104,33 @@ flowchart LR
 
 ### Search
 
-1. Query goes to the Python API (hybrid search endpoint).
-2. Baseline: Postgres full-text search with tenant-scoped RLS. If embeddings
-   exist, vector candidates come from pgvector and results are fused.
-3. Optional reranker reorders the shortlist.
+1. Query goes to the Python API (search endpoint).
+2. Baseline: Postgres full-text search with tenant-scoped RLS, always available
+   and with no AI calls. If semantic search is enabled by the workspace with a
+   configured BYO embedding provider and embeddings exist, vector candidates
+   come from pgvector and results are fused.
+3. If opt-in reranking is enabled and configured, it reorders the shortlist
+   and records usage.
 4. If a search engine projection is enabled, it serves instant/prefix queries
    and returns document IDs; the API hydrates results from Postgres.
 
 ### AI request
 
-1. Browser calls a Next.js route handler, which streams the answer with the
-   Vercel AI SDK.
-2. The route handler asks the Python API for tenant-scoped retrieval context
-   or delegates the whole tool loop to the API; the chosen split is an open
+1. A user explicitly triggers an AI action. Without a configured tenant or user
+   provider (and workspace permission), no AI request is made; there is no
+   project-owned AI key or fallback.
+2. The browser calls a Next.js route handler, which streams the answer with
+   the Vercel AI SDK. The route handler asks the Python API for tenant-scoped
+   retrieval context, provider/model/reasoning resolution and usage recording,
+   or delegates the whole call to the API; the chosen split is an open
    decision.
-3. Only the requesting tenant's chunks and metadata are retrieved.
-4. AI output is a suggestion. Creating or modifying notes requires an
-   explicit user action.
+3. Only the requesting tenant's permitted chunks and metadata are retrieved.
+4. The server-side AI execution path calls the selected provider with the
+   user/tenant credential (never exposed to the browser) and writes an
+   `ai_usage` row with tokens and estimated cost.
+5. AI output is a suggestion. Creating or modifying notes requires an
+   explicit user action. Prompt and response text are never stored in the
+   usage ledger.
 
 ### Attachment upload
 
@@ -160,8 +173,13 @@ docs/                  Design documentation (exists now)
   workers do embedding, indexing, scanning and notifications.
 - **The browser never talks to the database or S3 bucket directly** beyond
   short-lived presigned URLs and realtime sessions issued after authorization.
-- **AI and search engines are optional.** Core editing, capture and Postgres
-  FTS must work when external providers are unconfigured or unavailable.
+- **AI is bring-your-own, optional and sparing.** The project ships no AI
+  credentials or embedded models. Core editing, capture and Postgres FTS must
+  work when no provider is configured. AI calls require a user/tenant
+  provider configuration and explicit action/opt-in; every call is recorded in
+  the usage ledger with tokens and estimated price. See
+  [search-and-ai.md](search-and-ai.md) and
+  [ADR 0005](decisions/0005-byo-ai-usage-ledger.md).
 - **Streaming is for UX, durability is for jobs.** Long or retryable work runs
   in the job system, not in an HTTP request.
 

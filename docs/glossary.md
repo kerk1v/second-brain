@@ -54,7 +54,27 @@
   derived projection for instant/typo-tolerant search.
 - **Liveblocks / PartyKit** — candidate realtime providers for Yjs rooms.
 - **Temporal / Inngest** — candidate job/workflow systems.
-- **Vercel AI SDK** — TypeScript streaming/AI SDK used in the Next.js BFF.
+- **AI layer** — bring-your-own (BYO) providers configured by user/tenant:
+  OpenAI, Anthropic, DeepSeek and other registry providers. Model and
+  reasoning effort selectable after configuration; no project AI keys or
+  embedded models.
+- **Provider configuration (tenant/user)** — encrypted credential record and
+  defaults owned by a tenant (owner/admin managed) or a user (private).
+  Workspace-wide background AI uses tenant credentials only.
+- **Reasoning effort** — optional per-model setting (none/minimal/low/medium/
+  high mapped to provider parameters) selectable when supported; recorded on
+  requests and usage.
+- **AI usage ledger** — append-only `ai_usage` rows for every provider call:
+  tokens (input/output/cached/reasoning), provider/model/reasoning,
+  credential scope, price snapshot and estimated cost. No prompt or response
+  text.
+- **Model price catalog** — operator-maintained versioned per-provider/model
+  input/output/cached/reasoning prices used to estimate AI cost; ledger rows
+  keep the price snapshot used.
+- **AI budget** — optional soft/hard monthly cost cap per user or tenant;
+  hard budgets reject AI calls with a clear error.
+- **Vercel AI SDK** — TypeScript streaming/AI SDK used in the Next.js BFF
+  (bring-your-own provider credentials, never exposed to the browser).
 - **SaaS / subscription tier** — hosted product sold in tiers; each tenant
   has a tier that determines data volume limits (and optionally AI quotas).
   See [ADR 0003](decisions/0003-saas-subscription-tiers.md).

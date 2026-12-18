@@ -2,7 +2,7 @@
 
 A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
-opt-in AI assistance over your own notes.
+optional bring-your-own AI assistance over your own notes.
 
 **Status: design phase.** This repository currently contains documentation,
 architecture and open decisions only. No application code, database migrations
@@ -22,9 +22,12 @@ design proposal, not a committed implementation.
 4. **Own your data.** Notes are stored as portable JSON/Markdown with
    attachments in ordinary object storage. Every workspace can export and
    delete its data completely.
-5. **AI is optional and grounded.** Search and editing work with no AI
-   provider configured. AI features only read the requesting workspace's data
-   and never write without the user's confirmation.
+5. **AI is optional, bring-your-own and grounded.** The project ships no AI
+   models or provider credentials. AI is disabled until a user or tenant
+   configures a common provider (OpenAI, Anthropic, DeepSeek, ...), then model
+   and reasoning effort can be selected. AI is used sparingly, only reads the
+   requesting workspace's permitted data, never writes without the user's
+   confirmation, and every call is tallied with tokens and estimated cost.
 
 ## Proposed tech stack
 
@@ -39,7 +42,7 @@ design proposal, not a committed implementation.
 | Attachments | S3 (new bucket in the existing Silo deployment) |
 | Realtime / sync | Yjs + Liveblocks or PartyKit |
 | Graph view | react-force-graph or Cytoscape.js |
-| AI layer | Vercel AI SDK + embeddings + reranker |
+| AI layer | Vercel AI SDK + BYO providers (OpenAI, Anthropic, DeepSeek, ...), opt-in embeddings/reranker, usage ledger |
 | Auth | Clerk |
 | Jobs | Inngest or Temporal |
 | Mobile | PWA, then Capacitor; Expo only if justified |
@@ -62,7 +65,7 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/frontend.md](docs/frontend.md) — Next.js app structure, UI kit, mobile strategy
 - [docs/editor.md](docs/editor.md) — BlockNote document model, autosave, versioning, collaboration
 - [docs/graph.md](docs/graph.md) — links, backlinks and the knowledge graph
-- [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid vector search, reranking, AI features and boundaries
+- [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid vector search, reranking, BYO AI providers, model/reasoning selection, usage ledger and boundaries
 - [docs/realtime.md](docs/realtime.md) — Yjs sync, presence, provider trade-offs, offline behavior
 - [docs/attachments.md](docs/attachments.md) — S3 layout, presigned uploads, quotas, lifecycle
 - [docs/jobs.md](docs/jobs.md) — background work, durable workflows, reminders, outbox pattern

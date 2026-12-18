@@ -40,7 +40,7 @@ services/api/
     search/              FTS, vector, hybrid, rerank, optional engine projection
     graph/
     realtime/            room authorization, token issuance, snapshot callbacks
-    ai/                  retrieval, embedding, rerank, usage accounting
+    ai/                  BYO provider configs/encryption, provider adapters, model/reasoning resolution, retrieval, embedding, rerank, usage ledger & pricing
     audit/
     outbox/
     workers/             job handlers shared with services/worker
@@ -131,18 +131,32 @@ headers to guess tenant identity.
 
 ## AI responsibilities in Python
 
-Proposed split (see open questions):
+AI is bring-your-own (ADR [0005](decisions/0005-byo-ai-usage-ledger.md)); the
+project has no provider credentials or embedded models.
 
-- Python owns chunking, embedding generation, re-embedding migrations,
-  reranking, retrieval and usage accounting.
-- Next.js uses the Vercel AI SDK for streaming UX and provider-facing chat
-  calls, calling the Python API for retrieval context or delegating the full
-  tool loop.
-- The Python API exposes retrieval as a tenant-scoped endpoint so the BFF
-  cannot widen the context with client-supplied document IDs from another
-  tenant.
-- Provider selection, model IDs and limits come from configuration, not
-  hard-coded constants scattered across modules.
+- Python owns BYO provider configuration storage/encryption, adapters for
+  common providers (OpenAI, Anthropic, DeepSeek, ...), capability/model
+  metadata, model and reasoning validation/mapping, retrieval, chunking,
+  opt-in embedding generation, re-embedding migrations, opt-in reranking and
+  AI usage ledger/cost estimation.
+- Next.js uses the Vercel AI SDK for streaming UX; provider credentials are
+  never sent to the browser. Whichever server-side component executes the
+  provider call obtains a tenant-scoped execution capability/config from the
+  Python API (or the Python API performs the call), and every call must be
+  recorded in `ai_usage`. The exact split is open question Q10.
+- The Python API exposes retrieval and provider resolution as tenant-scoped
+  endpoints so the BFF cannot widen context with client-supplied document IDs
+  from another tenant or use a provider configuration outside the user's
+  allowed scope.
+- Provider, model and reasoning selections come from user/tenant configuration
+  and provider capabilities, not hard-coded constants scattered across
+  modules. Unsupported model/reasoning combinations fail validation.
+- AI features are disabled unless a tenant/user provider is configured and
+  the relevant feature is explicitly enabled. No automatic AI calls on
+  save/capture/search.
+- Every provider call (success or failure) writes an `ai_usage` row with
+  tokens, provider/model/reasoning, credential scope, price snapshot and
+  estimated cost; prompt/response text is never stored.
 
 ## Configuration and secrets
 
@@ -150,10 +164,13 @@ Proposed split (see open questions):
   required values fail fast.
 - Secrets come from the runtime secret store, never from committed files.
   `.env.example` contains placeholders only.
-- Feature flags disable optional subsystems (search engine projection, AI
-  provider, realtime provider) cleanly.
-- Per-tenant limits (storage, AI tokens, attachment size) are configuration
-  with defaults, overridable per tenant by an operator.
+- Feature flags disable optional subsystems (search engine projection,
+  realtime provider) cleanly. AI has no project-level provider keys: it is
+  enabled only by tenant/user configuration (ADR 0005). The deployment
+  configures the credential-encryption key (KMS or secret-manager key) and
+  the provider registry/price catalog, not user/tenant provider keys.
+- Per-tenant limits (storage, attachment size, AI rate/budget limits) are
+  configuration with defaults, overridable per tenant by an operator.
 
 ## Background work
 

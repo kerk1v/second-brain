@@ -132,12 +132,21 @@ never shown as a blocking modal.
 
 ## AI assistance in the editor
 
+- AI is bring-your-own and disabled unless the workspace allows it and the
+  user selects a configured provider configuration (ADR
+  [0005](decisions/0005-byo-ai-usage-ledger.md)). Without one, AI actions are
+  unavailable and editing/search still work.
 - Actions: summarize, suggest title, suggest tags, suggest links, continue
   writing, turn selection into checklist, extract next steps.
 - Every action requires an explicit user trigger. No automatic rewriting,
-  auto-tagging or background edits.
+  auto-tagging or background edits. No AI on save, capture or document open.
+- Before or with an action, the user can choose the provider/model and
+  reasoning level (from available capabilities); defaults come from user or
+  tenant settings. Show which provider/model will receive the text.
 - Results appear as suggestions with accept/reject, and accepted changes are
-  recorded as normal document edits attributed to the user.
+  recorded as normal document edits attributed to the user. Usage (tokens
+  and estimated cost) is recorded in the AI ledger and shown in usage
+  settings; no prompt or response text is stored there.
 - Where output is grounded in the tenant's notes, show source links to the
   blocks/documents used.
 

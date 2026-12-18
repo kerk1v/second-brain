@@ -21,10 +21,13 @@ business rules, authorization, search logic or database access.
 - Server Components fetch from the Python API using the user's session.
 - Route handlers under `app/api/` act as a thin BFF: they forward the
   authenticated session as a short-lived audience-scoped JWT and stream AI
-  responses via the Vercel AI SDK.
+  responses via the Vercel AI SDK. AI is bring-your-own: provider credentials
+  belong to the user/tenant, are stored encrypted server-side, and are never
+  sent to the browser.
 - The browser never receives service credentials for S3, Postgres, the search
-  engine, the job system or realtime providers. It receives short-lived
-  presigned URLs and scoped realtime tokens from the API.
+  engine, the job system, realtime providers or AI providers. It receives
+  short-lived presigned URLs, scoped realtime tokens and permitted AI model
+  choices/capabilities from the API.
 
 ## Planned structure
 
@@ -38,7 +41,7 @@ apps/web/
       doc/[id]/            editor route
       search/              search results
       graph/               knowledge graph
-      settings/            workspace, members, ADHD/accessibility prefs
+      settings/            workspace, members, AI providers & usage, ADHD/accessibility prefs
     api/                   BFF route handlers (proxy, AI streaming)
   components/              UI components (shadcn/ui based)
   features/                capture, editor, search, graph, settings
@@ -118,6 +121,27 @@ Proposed path:
 3. **Expo / React Native** only if a native-only experience is justified and
    the cost of a second UI codebase is accepted. This is an open decision.
 
+## AI settings UI (bring-your-own)
+
+- **Workspace AI settings (owner/admin):** enable/disable AI, configure tenant
+  shared provider credentials (OpenAI, Anthropic, DeepSeek, ...), set
+  defaults for provider/model/reasoning, choose whether members may add
+  personal credentials, set usage budgets/limits, and view workspace usage
+  and estimated cost.
+- **Personal AI settings (each user):** add personal provider credentials
+  (hidden from tenant admins), verify them, choose default model and
+  reasoning effort when supported, set a personal budget, and view own
+  usage/cost. If the workspace disables AI, these controls are inactive.
+- Provider fields are write-only after creation (show a masked hint only).
+  Model and reasoning dropdowns populate from provider capabilities once a
+  credential is configured and verified.
+- Usage views show requests, tokens (input/output/cached/reasoning),
+  estimated cost and period filters, clearly labelled as estimates billed to
+  the credential owner's provider account. No note/prompt content is shown
+  in usage views.
+- Empty/disabled states explain that AI is optional and that FTS search and
+  editing work without a provider; one clear action to configure one.
+
 ## Error, loading and empty states
 
 - Skeletons for route loading; no layout jumps that move the editor.
@@ -160,3 +184,4 @@ Playwright, accessibility and keyboard flows included; see
 - Mobile: PWA + Capacitor vs Expo.
 - Realtime provider client library (Liveblocks vs PartyKit/Yjs).
 - AI orchestration split between Next.js route handlers and the Python API.
+- Provider registry expansion/custom endpoints and price catalog maintenance.

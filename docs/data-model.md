@@ -22,15 +22,18 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 - **JSONB:** stored for BlockNote document content, block props, preferences
   and event metadata. JSONB is validated at the application boundary with a
   versioned schema before saving.
+- **Secrets:** user/tenant AI provider credentials are application-encrypted
+  (envelope encryption) before storage, are write-only through the API, and
+  are excluded from exports, logs and telemetry.
 
 ## Identity and tenancy
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `tenants` | `id`, `slug`, `name`, `created_at`, `deleted_at`, `settings jsonb` | One row per workspace/organization. `slug` unique among active tenants. |
+| `tenants` | `id`, `slug`, `name`, `created_at`, `deleted_at`, `settings jsonb` | One row per workspace/organization. `slug` unique among active tenants. `settings` includes AI policy (enabled, tenant keys allowed, personal keys allowed, default model/reasoning, budgets). |
 | `users` | `id`, `clerk_user_id` unique, `email`, `display_name`, `created_at`, `deleted_at` | Global identity mirrored from Clerk. |
 | `memberships` | `(tenant_id, user_id)` PK, `role`, `status`, `created_at`, `updated_at` | Roles: `owner`, `admin`, `member`, `viewer`. Synced from Clerk organizations and webhooks. |
-| `user_workspace_preferences` | `(tenant_id, user_id)` PK, `settings jsonb` | Per-user, per-workspace ADHD/accessibility preferences. |
+| `user_workspace_preferences` | `(tenant_id, user_id)` PK, `settings jsonb` | Per-user, per-workspace ADHD/accessibility preferences and AI defaults (provider config, model, reasoning effort). |
 | `tenant_invitations` | `id`, `tenant_id`, `email`, `role`, `status`, `expires_at` | Mirror/audit of invitations if managed in Clerk; never stores secret tokens in plain text. |
 
 ## Knowledge content
@@ -54,9 +57,11 @@ another tenant's space.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `document_chunks` | `id`, `tenant_id`, `document_id`, `chunk_index`, `text`, `token_count`, `content_hash`, `embedding vector(N)`, `embedding_model`, `embedding_dimensions`, `created_at` | Split long documents into overlapping chunks. `N` is fixed per migration for the chosen embedding model; a model change requires a new column/table or re-embed migration. |
+| `document_chunks` | `id`, `tenant_id`, `document_id`, `chunk_index`, `text`, `token_count`, `content_hash`, `embedding vector(N)`, `embedding_provider`, `embedding_model`, `embedding_dimensions`, `created_at` | Split long documents into overlapping chunks for opt-in semantic search. `N` is fixed per migration for the configured embedding model; a model change requires a new column/table or re-embed migration. Created only after explicit opt-in to semantic indexing. |
 | `search_sync_state` | `(tenant_id, document_id, target)` PK, `indexed_version`, `status`, `last_error`, `updated_at` | Tracks projection to optional Meilisearch/Typesense and embedding freshness. |
-| `ai_usage` | `id`, `tenant_id`, `user_id`, `feature`, `provider`, `model`, `tokens_in`, `tokens_out`, `created_at` | Metering and quota enforcement. No prompt or response text stored here. |
+| `ai_provider_configs` | `id`, `tenant_id`, `scope` (`tenant` or `user`), `owner_user_id nullable`, `provider` (`openai`, `anthropic`, `deepseek`, ...), `label`, `encrypted_credentials bytea`, `credential_hint`, `config jsonb`, `status`, `last_verified_at`, `created_by`, `created_at`, `updated_at`, `deleted_at` | Bring-your-own provider credentials. `scope=tenant` rows are usable per workspace policy; `scope=user` rows are usable only by `owner_user_id` and hidden from tenant admins. `config` stores provider-specific non-secret settings (for example region or organization identifiers where supported), allowed capabilities and defaults; never stores plaintext keys or returns them through the API. |
+| `ai_usage` | `id`, `tenant_id`, `user_id`, `provider_config_id nullable`, `credential_scope`, `feature`, `provider`, `model`, `reasoning_effort`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `reasoning_tokens`, `total_tokens`, `usage_is_estimated`, `price_version`, `input_price`, `output_price`, `cached_input_price`, `reasoning_price`, `currency`, `estimated_cost`, `request_id`, `status`, `latency_ms`, `created_at` | Append-only usage ledger for every AI call (chat, suggestion, embedding, rerank, extraction). Price snapshot is stored so historical estimates stay stable. Contains no prompt/response text. Retained with workspace; included in export and tenant purge. |
+| `ai_model_pricing` | `provider`, `model`, `input_price_per_million`, `output_price_per_million`, `cached_input_price_per_million`, `reasoning_price_per_million nullable`, `currency`, `effective_from`, `version` | Operator-maintained global (non-tenant) versioned catalog for cost estimates. Allowlisted as a global config table; runtime reads only. |
 
 ## Operations
 
@@ -165,8 +170,11 @@ Notes on this snippet:
   realtime documents, job data and cached AI context.
 - Tenant deletion removes all tenant data across the same stores and is
   audited on completion.
-- Audit events are retained with the workspace and removed with tenant
+- `audit_events` are retained with the workspace and removed with tenant
   deletion unless a documented legal-hold exception applies.
+- AI provider configurations are tenant/user data: credentials are purged on
+  tenant deletion or config deletion, excluded from exports, and `ai_usage`
+  ledger rows are exported and purged with the tenant.
 
 ## Migration rules
 

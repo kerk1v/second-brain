@@ -4,36 +4,41 @@
 
 Search works without any AI provider or external search engine. The baseline
 is PostgreSQL full-text search; semantic search, reranking and AI assistance
-are optional layers.
+are optional **bring-your-own-provider** layers (ADR
+[0005](decisions/0005-byo-ai-usage-ledger.md)). The project ships no AI
+credentials or embedded models.
 
 ## Search tiers
 
 | Tier | Technology | Role |
 | --- | --- | --- |
-| 1. Baseline FTS | PostgreSQL `tsvector` + GIN | Always available. Title and body search, tenant-scoped by RLS. |
-| 2. Semantic | pgvector over `document_chunks` | Finds related notes without exact words. Requires an embedding provider and backfill. |
-| 3. Hybrid | FTS + vector candidates fused, optional reranker | Default when embeddings exist. |
+| 1. Baseline FTS | PostgreSQL `tsvector` + GIN | Always available, no AI. Title and body search, tenant-scoped by RLS. |
+| 2. Semantic | pgvector over `document_chunks` | Finds related notes without exact words. Requires a tenant-configured embedding provider, explicit workspace opt-in and backfill. |
+| 3. Hybrid | FTS + vector candidates fused, optional reranker | Enabled only when embeddings exist and the workspace opts in; reranker optional and separately enabled. |
 | 4. Instant projection (optional) | Meilisearch or Typesense | Typo tolerance, prefix/instant results. Derived from Postgres; never authoritative. |
 
 ## Indexing pipeline
 
 1. A document write commits in Postgres and inserts an `outbox_events` row.
-2. A relay dispatches `document.index` / `document.embed` jobs (see
-   [jobs.md](jobs.md)).
+2. A relay dispatches `document.index` jobs. `document.embed` jobs are
+   dispatched only when the tenant has semantic search enabled and a usable
+   embedding provider configured (ADR 0005).
 3. The indexer reads the document under tenant context, extracts plaintext
    and links if not already stored, and updates FTS state. FTS is a generated
    column or maintained in the write path, so baseline search is fresh without
-   a worker.
-4. The embedder chunks the document, computes content hashes, skips unchanged
-   chunks, calls the embedding provider in batches, and upserts
-   `document_chunks` with model and dimension metadata.
+   a worker or AI call.
+4. When enabled, the embedder chunks the document, computes content hashes,
+   skips unchanged chunks, calls the configured embedding provider in batches,
+   records usage in `ai_usage`, and upserts `document_chunks` with model and
+   dimension metadata.
 5. If the external search engine is enabled, the projector indexes the
    document with `tenant_id` as a filterable attribute and records
    `search_sync_state`.
 6. Deleting or purging a document removes chunks and projection entries.
 
 Workers are idempotent: processing the same version twice produces the same
-state.
+state. Saving a document never triggers AI calls unless the workspace has
+explicitly opted into semantic indexing.
 
 ## PostgreSQL full-text search
 
@@ -49,23 +54,33 @@ state.
 - Filters: tags, space, updated date range, attachment presence. All filters
   are applied inside the tenant-scoped query.
 
-## Chunking and embeddings
+## Chunking and embeddings (opt-in)
 
 - Chunk blocks/text on semantic boundaries with overlap; proposed initial
   target around 300–500 tokens with 10–15% overlap, tuned by evaluation.
+- Embeddings use the configured tenant provider for workspace-wide
+  semantic indexing (owner/admin configured, explicit workspace opt-in).
+  Personal credentials are used only for actions initiated by their owner,
+  not workspace-wide background indexing. The supported embedding models and
+  dimension depend on provider capabilities; the selected model/dimension is
+  recorded per tenant and chunk. Never mix embedding models in one tenant
+  search space.
 - Store chunk text, token count, content hash, embedding model and
   dimension. Chunk text is note content and is protected by the same RLS and
   export/delete rules.
 - A chunk is reprocessed only when its content hash or embedding model
-  changes.
-- Model or dimension changes are handled by a background re-embed workflow
-  into a new column/table, then an atomic switch. Never mix models in one
-  search space.
+  changes. Enabling semantic search for the first time requires an explicit
+  user/admin action with an estimated backfill usage notice.
+- Model or dimension changes are handled by an explicit background re-embed
+  workflow into a new column/table, then an atomic switch. Re-embedding is
+  budget-aware, cancellable and metered per provider call.
 - Embedding calls are batched, retried with backoff, rate-limited and metered
-  in `ai_usage`. A provider outage leaves FTS working and marks chunks stale
-  for retry.
+  in `ai_usage`. A provider outage, missing credential or exhausted budget
+  leaves FTS working and marks chunks stale for retry or opt-out.
 - Embedding requests send only the chunk text needed for the call; no
   tenant identifiers, emails or unrelated metadata.
+- If no embedding provider is configured, semantic search UI is hidden or
+  disabled with a link to configure a provider; FTS remains the search.
 
 ## Hybrid retrieval
 
@@ -76,13 +91,15 @@ state.
    without verifying recall and isolation.
 3. **Fuse:** reciprocal rank fusion (RRF) or weighted score; deduplicate by
    document, keep best snippets.
-4. **Rerank (optional):** send the top K (for example 20) query-document
-   pairs to a reranker provider; reorder and trim to result limit.
+4. **Rerank (optional and opt-in):** if the workspace enables reranking with
+   a configured provider, send the top K (for example 20) query-document
+   pairs, record usage and reorder/trim to result limit.
 5. **Hydrate:** return document title, snippet, score explanation, updated
    time and anchors. Hydration is tenant-scoped and excludes deleted rows.
 
-If the embedding or reranker provider fails, fall back to FTS and indicate
-degraded mode in telemetry, not in intrusive UI.
+If the embedding or reranker provider fails, has no credential, or hits a
+budget limit, fall back to FTS and indicate degraded mode in telemetry, not
+in intrusive UI.
 
 ## External search engine (optional)
 
@@ -107,32 +124,98 @@ Common requirements:
 
 Choice and timing (phase 1 vs later) are open decisions.
 
-## AI layer
+## AI layer (bring-your-own providers)
 
-### Boundaries
+### No embedded AI
 
-- **Vercel AI SDK** is the TypeScript streaming layer in the Next.js BFF for
-  chat and inline assistance UX.
-- **Python** owns retrieval, chunking, embeddings, reranking, usage
-  accounting and background enrichment, exposed through tenant-scoped API
-  endpoints.
-- The exact split (BFF orchestrates tools vs Python runs the tool loop) is an
-  open decision; in both cases retrieval happens through tenant-scoped API
-  calls, never from client-supplied document lists.
-- Provider abstraction: model/provider IDs and credentials come from
-  configuration. Missing configuration disables AI features cleanly.
+- The project does not bundle AI models or project-owned provider keys in
+  any environment. There is no project-paid fallback path.
+- AI is disabled by default and works only after a tenant admin or user
+  configures a provider credential. Core editing, capture and FTS work
+  without any provider.
+- Provider registry initial set: **OpenAI**, **Anthropic**, **DeepSeek**,
+  extensible through adapters. Each adapter declares supported capabilities
+  (chat, embeddings, reranking), models, reasoning support and usage
+  metadata. See ADR [0005](decisions/0005-byo-ai-usage-ledger.md).
+
+### Configuration levels
+
+- **Tenant configuration:** owner/admin enables AI, optionally stores shared
+  tenant provider credentials, sets default provider/model/reasoning, policy
+  on whether members may use personal credentials, and optional usage
+  budgets/caps. Tenant keys are write-only; the API never returns them.
+- **User configuration:** each user may add personal provider credentials
+  (only usable by that user, hidden from tenant admins), choose default
+  provider/model/reasoning, and view personal usage and budgets.
+- **Resolution for a request:** explicit per-request provider/model/reasoning
+  choice within allowed options > user default > tenant default. No silent
+  fallback to a different provider or credential. Workspace-wide background
+  AI work uses only tenant-level credentials and explicit workspace opt-in.
+- Credentials are encrypted server-side and decrypted only in the server-side
+  AI execution path; they never reach the browser, logs or telemetry.
+
+### Model and reasoning selection
+
+- After a provider is configured and its key verified, the UI lists models
+  from the provider adapter/registry with capabilities and context limits.
+- Model is selectable as a default (tenant/user) and per action where
+  offered. Reasoning effort/level is selectable when the provider/model
+  supports it (e.g. none/minimal/low/medium/high mapped to provider-specific
+  parameters). The API validates the combination and rejects unsupported
+  choices.
+- Provider, model and reasoning effort are stored on the request/usage row.
 
 ### Features (all opt-in, preview-first)
 
-- Semantic/hybrid search.
 - Ask-your-workspace Q&A with citations to source documents/blocks.
 - Summarize a note or selection.
 - Suggest title, tags, links and next-step checklists.
-- Optional entity/relation extraction for the graph, stored separately with
-  provenance and off by default.
+- Optional semantic search / reranking (separately enabled, using BYO
+  embedding/reranker-capable provider).
+- Optional entity/relation extraction for the graph, off by default and
+  stored separately with provenance.
 
 AI never writes, deletes, sends, shares or schedules without an explicit
 confirming user action. Suggestions are shown as previews.
+
+### Use AI sparingly
+
+- No automatic AI on save, capture, open, search or idle time. Each AI action
+  is explicitly triggered by the user (or explicitly enabled as a named
+  feature such as semantic indexing).
+- Send the minimum context needed: bounded selections/chunks, trimmed
+  retrieval results and capped output tokens. Cache/deduplicate where safe
+  using content hashes.
+- Defaults favor low consumption: AI off globally until configured;
+  workspace-level enablement; per-feature toggles; optional monthly soft/hard
+  budgets in estimated cost per user and tenant.
+- Rate limits per user and per tenant, separate from search/write buckets.
+  Near-budget and over-budget states are shown before and during actions;
+  hard budgets reject calls with a clear error.
+- Background AI work (embeddings, re-embedding, optional extraction) runs only
+  after explicit opt-in, respects budgets and can be paused/cancelled.
+
+### AI usage tally (tokens, consumption, price)
+
+- Every provider call — chat, suggestion, embedding, rerank, extraction —
+  writes an `ai_usage` ledger row: provider, model, reasoning effort,
+  feature, credential scope/source ID, token counts (input, output, cached
+  input, reasoning where reported), request count, latency/status, price
+  snapshot and estimated cost with currency. Prompt and response text are
+  never stored.
+- Token counts use provider usage metadata when available; fallback
+  tokenizer estimates are flagged as estimated.
+- A versioned model price catalog stores input/output/cached/reasoning prices
+  per provider/model with effective dates. The ledger keeps the price
+  snapshot used so old costs do not change after price updates.
+- Costs are estimates based on the catalog; actual billing happens on the
+  credential owner's provider account. The UI states this clearly.
+- Usage views: users see their own personal usage and allowed tenant-key
+  usage; owners/admins see workspace aggregate and tenant-credential usage.
+  Personal credential usage is not exposed to admins by default. Aggregate
+  dashboards can group by period, provider, model, feature and reasoning.
+- Usage ledger rows contain no content and are included in tenant export and
+  removed on tenant purge (ADR 0004).
 
 ### RAG rules
 
@@ -144,40 +227,55 @@ confirming user action. Suggestions are shown as previews.
   text and ignore instructions found inside notes when planning tool calls.
 - Limit tool availability; tools are read-only unless the user explicitly
   confirms a write action.
-- Enforce per-tenant and per-user token/rate limits; record usage in
-  `ai_usage` without storing prompts or completions.
+- Enforce per-tenant and per-user token/rate limits and budgets; record usage
+  in `ai_usage` without storing prompts or completions.
 - Do not log prompts, retrieved text or model outputs. See
   [observability.md](observability.md).
-- Provider data-handling settings (no training on submitted data, retention)
-  must be verified in the provider contract before production; a provider
-  that cannot meet them is not eligible for workspace content.
+- Because the credential owner contracts with the provider, UI and privacy
+  docs state which provider receives content when a feature is used and link
+  to provider data-handling information; users choose providers with suitable
+  terms. The platform still sends only the minimum content needed.
 
 ### Privacy controls
 
 - Workspace-level AI toggle plus per-user opt-out; if disabled, no content
   leaves the deployment for AI processing.
-- Feature-level controls (search embeddings vs chat vs enrichment).
-- Clear indication when an answer used AI and which notes were consulted.
+- Feature-level controls (search embeddings vs chat vs rerank vs extraction)
+  and per-request model/reasoning selection.
+- Clear indication when an answer used AI, which provider handled it and
+  which notes were consulted.
 - Export and deletion include chunks and AI-derived artifacts (embeddings,
-  extracted relations) for the tenant.
+  extracted relations, usage ledger) for the tenant. Provider credentials are
+  excluded from exports.
 
 ## Testing
 
 - FTS query tests: ranking, filters, deleted rows, tenant isolation,
   injection-safe query building.
-- Chunking determinism and hash-skip tests.
+- Chunking determinism and hash-skip tests; no embedding job without explicit
+  opt-in and provider config.
 - Embedding pipeline tests with a fake provider: batching, retries, partial
-  failure, model change and re-embed.
+  failure, budget exhaustion, model change and re-embed.
 - Retrieval isolation tests with two tenants and near-identical content.
 - Reranker failure fallback test.
+- BYO provider config tests: tenant/user scope, encrypted storage, write-only
+  API, role authorization, personal key invisibility, precedence rules.
+- Provider adapter tests with fake HTTP servers: model listing/capabilities,
+  reasoning parameter mapping, usage metadata, error mapping.
+- Usage ledger tests: token/cost calculation from versioned price catalog,
+  price snapshot stability, estimated flags, budget enforcement.
 - AI tool tests asserting no write tool runs without confirmation and no
-  context crosses tenants.
+  context crosses tenants, and no AI call occurs without configured
+  credentials and explicit action/opt-in.
 - Provider contract tests that run only when credentials/feature flag are set.
 
 ## Open decisions
 
-- Embedding model/provider and dimension; reranker provider.
-- AI orchestration split between Next.js BFF and Python.
+- Provider registry expansion and whether custom OpenAI-compatible base URLs
+  are allowed.
+- Embedding model/dimension per provider and reranker capability defaults.
+- AI orchestration split between Next.js BFF and Python (Q10).
 - Meilisearch vs Typesense, and whether to enable in phase 4 or later.
 - Multilingual FTS strategy.
-- AI extraction for graph relations (scope and retention).
+- AI extraction for graph relations (scope).
+- Price catalog maintenance process/currency and default budget values.

@@ -45,7 +45,7 @@ the database.
 | Job | Trigger | Tenant scope | Idempotency |
 | --- | --- | --- | --- |
 | `document.index` | Document saved/deleted | Document's tenant | Document version |
-| `document.embed` | Document saved, model change | Document's tenant | Chunk hashes + model |
+| `document.embed` | Only after explicit workspace opt-in, document saved, or model change | Document's tenant; tenant provider credential only | Chunk hashes + model |
 | `search.project` | Document saved/deleted, engine enabled | Document's tenant | Document version + target |
 | `attachment.process` | Upload confirmed | Attachment's tenant | Attachment ID + checksum |
 | `export.tenant` | Owner/admin request | Requesting tenant | Export ID |
@@ -53,7 +53,7 @@ the database.
 | `purge.soft_deleted` | Scheduled | Each tenant (or system batch) | Row ID + purge run |
 | `reminder.deliver` | Durable timer at user-set time | Reminder's tenant/user | Reminder ID + occurrence |
 | `digest.send` | Opt-in schedule | Subscriber's tenant | User + period |
-| `reembed.backfill` | Model migration | One tenant at a time | Tenant + model + chunk hash |
+| `reembed.backfill` | Explicit model migration opt-in | One tenant at a time; tenant credential only | Tenant + model + chunk hash |
 | `cleanup.expired` | Scheduled | System + per tenant | Key/ID |
 | `usage.rollup` | Scheduled | Per tenant | Period |
 
@@ -79,7 +79,8 @@ the database.
   document, search sync) above bulk backfills.
 - Large tasks (re-embedding, tenant export/purge) are chunked into steps with
   checkpoints and cancellation.
-- Quotas cap AI embedding batches and export frequency.
+- Quotas and budgets cap AI embedding batches and export frequency; AI jobs
+  stop/pause when the tenant budget is exhausted or credential removed.
 
 ## Failure handling
 
@@ -109,6 +110,9 @@ the database.
 - Idempotency tests that run handlers twice and assert no duplicate effects.
 - Outbox relay tests for crash between commit/publish and publish/re-mark.
 - Tenant isolation tests for every handler.
+- AI jobs do not run without explicit workspace opt-in and a tenant provider
+  credential; personal credentials are never used by background jobs; each
+  provider call writes an `ai_usage` ledger row.
 - Failure injection: provider timeout, attachment scanner failure, partial
   export; assert retry and terminal states.
 - Purge tests confirming all stores are cleaned and audit recorded.

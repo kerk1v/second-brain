@@ -23,7 +23,7 @@ JSONB, FTS, pgvector); use a real PostgreSQL container.
 | --- | --- | --- |
 | Backend unit | pytest | Domain rules, validators, plaintext/link extractors, chunking, permission matrix, query builders |
 | Backend integration | pytest + FastAPI TestClient + Testcontainers PostgreSQL (pgvector) | Repositories, RLS, transactions, migrations, API endpoints, presigned URL flows against local S3 |
-| Provider adapters | pytest with fake HTTP servers / stubs | Embedding, reranker, AI, realtime, search-engine and job adapters; contract behavior and failure modes |
+| Provider adapters | pytest with fake HTTP servers / stubs | BYO provider registry/adapters (OpenAI, Anthropic, DeepSeek, ...), model/reasoning mapping, usage metadata, embedding/reranker, realtime, search-engine and job adapters; contract behavior and failure modes |
 | Frontend component | Vitest + Testing Library + axe | Components, save-state machine, keyboard interactions, capture, command palette, graph list fallback |
 | End-to-end | Playwright | Real browser against web + API + Postgres: sign-in stub/real test org, capture, edit, upload, search, graph navigation, workspace switching, offline/reconnect |
 | Workflows/jobs | Job-system test harness with time skipping | Reminder scheduling, retries, idempotency, outbox relay, purge |
@@ -55,6 +55,10 @@ realtime, jobs or AI:
 - Presigned S3 URLs cannot cross tenant prefixes; realtime tokens reject
   cross-tenant rooms; vector neighbors and search results never include
   another tenant; job payloads cannot act on another tenant.
+- AI provider configurations and usage ledger are tenant-scoped: personal
+  credential rows are inaccessible to tenant admins and other users; tenant
+  credentials are inaccessible to unauthorized roles; a user cannot use
+  another user's provider configuration.
 
 ### Authorization matrix suite
 
@@ -86,17 +90,53 @@ the matrix, a test asserts allowed or denied. Last-owner rules are tested.
 
 - FTS ranking/filter/deleted-row behavior and injection-safe query building.
 - Chunk hash skip, re-embed on model change, partial provider failure.
-- Hybrid retrieval fallback to FTS when embeddings/reranker are unavailable.
+- Embedding jobs do not run without explicit workspace opt-in and a tenant
+  provider credential; hybrid retrieval falls back to FTS when embeddings or
+  reranker are unavailable or budgets are exhausted.
 - Search projection sync, reindex and deletion.
 - Outbox relay crash windows and handler idempotency.
 - Export completeness and tenant purge across Postgres, S3, search, vectors,
-  realtime and jobs.
+  realtime, jobs, AI provider configs and usage ledger (credentials excluded
+  from exports, purged on deletion).
+
+### BYO AI and usage suite
+
+This suite gates every change touching AI features, provider configuration or
+usage accounting (ADR [0005](decisions/0005-byo-ai-usage-ledger.md)):
+
+- No project-owned AI credentials exist in code, config or fixtures; no AI
+  provider call occurs without a configured tenant/user provider and explicit
+  user action or feature opt-in.
+- Tenant AI configuration requires owner/admin; personal credentials are
+  write-only, usable only by their owner, invisible to tenant admins, and
+  never returned by any API response. Credential storage is encrypted and
+  never appears in logs, exports or telemetry.
+- Provider, model and reasoning selection: allowed options resolved from
+  provider capabilities and user/tenant policy; precedence (request > user
+  default > tenant default) tested; unsupported model/reasoning combinations
+  rejected; provider adapters map reasoning settings correctly and parse
+  usage metadata.
+- Every provider call (chat, suggestion, embedding, rerank, extraction;
+  success or failure) writes an `ai_usage` row with provider, model,
+  reasoning, feature, credential scope, token counts, price snapshot and
+  estimated cost in the catalog currency; prompt/response text is never
+  stored.
+- Price catalog versioning: historical ledger rows retain their price
+  snapshot after catalog updates; missing pricing is handled explicitly
+  (for example flagged unpriced).
+- Budgets: soft warnings and hard budget enforcement block AI calls with a
+  clear error; background embedding jobs pause/stop on budget exhaustion or
+  credential removal; personal credentials are never used for tenant
+  background jobs.
+- Usage visibility: users see own usage; owners/admins see workspace
+  aggregate and tenant-credential usage; personal credential usage details
+  are not exposed to admins by default.
 
 ### Observability redaction suite
 
 Seed notes with unique marker text; exercise edit, search and AI flows; assert
-marker text, titles, queries and prompts never appear in captured traces,
-metrics or logs.
+marker text, titles, queries, prompts, provider credentials and presigned URLs
+never appear in captured traces, metrics or logs.
 
 ### Migration suite
 
@@ -152,5 +192,7 @@ modules, excluding generated code.
 - Tenant isolation and authorization tests added where relevant.
 - Accessibility/ADHD acceptance checklist checked for UI changes.
 - Observability added without content leaks.
+- AI changes: BYO provider behavior, model/reasoning validation, usage ledger
+  and budget checks covered; no project credentials added.
 - Docs updated in the same chunk.
 - Detailed commit created per [AGENTS.md](../AGENTS.md).

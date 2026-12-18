@@ -75,30 +75,44 @@ correctly, and snapshots persist with isolation and authorization tests.
 
 ## Phase 4 — Search depth and graph
 
-- Chunking, embedding pipeline, pgvector storage and backfill jobs.
-- Hybrid retrieval with RRF and reranker behind configuration, with FTS
-  fallback.
+- BYO provider configuration (tenant/user), encrypted credential storage,
+  provider registry/adapter interface and capability metadata.
+- Chunking and opt-in embedding pipeline using a tenant provider, pgvector
+  storage and backfill jobs; FTS remains fully functional without them.
+- Hybrid retrieval with RRF and optional opt-in reranker, with FTS fallback
+  and usage ledger metering.
 - Evaluate Meilisearch vs Typesense; enable projection only if justified, with
   tenant-filtered queries and reindex tests.
 - Local graph view (react-force-graph or Cytoscape decision), backlinks panel
   and accessible list alternative.
 - Search and graph performance tests at target budgets.
 
-Exit criteria: semantic/hybrid search works with tenant isolation tests,
-provider failure falls back cleanly, and graph is navigable without canvas.
+Exit criteria: semantic/hybrid search works only when explicitly enabled with
+configured credentials, tenant isolation tests pass, provider failure/budget
+fallback works cleanly, and graph is navigable without canvas.
 
-## Phase 5 — AI layer
+## Phase 5 — AI layer (bring-your-own)
 
-- Vercel AI SDK streaming endpoints in the BFF with Python retrieval.
-- Workspace settings to enable/disable AI and per-feature controls.
+- Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)
+  with model/reasoning capability metadata and usage metadata.
+- Tenant AI settings (owner/admin) and personal AI settings: provider
+  credentials, policy, defaults, model and reasoning selection, budgets,
+  write-only credential APIs.
+- Vercel AI SDK streaming endpoints in the BFF with Python retrieval and
+  tenant/user provider resolution; no project-owned AI keys.
 - Ask-your-workspace with citations, summaries and preview-only suggestions
-  for title/tags/links/next steps.
-- Per-tenant quotas, `ai_usage` metering, rate limits and prompt-injection
-  safeguards.
-- Redaction tests proving content never enters telemetry.
+  for title/tags/links/next steps; explicit user triggers only, AI disabled
+  unless configured and enabled.
+- AI usage ledger: tokens, requests, provider/model/reasoning, price catalog
+  snapshot and estimated cost; user/workspace usage views.
+- Rate limits, soft/hard budgets, prompt-injection safeguards and redaction
+  tests proving content/credentials never enter telemetry or logs.
 
-Exit criteria: AI can be disabled without breaking the product; write actions
-require explicit confirmation; isolation and redaction suites pass.
+Exit criteria: AI can be disabled or unconfigured without breaking the
+product; no project AI credentials exist; every AI call requires configured
+user/tenant credentials and explicit action/opt-in; model/reasoning selection
+works; usage/cost ledger is complete and tested; write actions require
+explicit confirmation; isolation and redaction suites pass.
 
 ## Phase 6 — Hardening, mobile and operations
 

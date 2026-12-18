@@ -45,7 +45,7 @@ shipping-blocking defect and a security incident.
 | Account data | Clerk user ID, email, display name, memberships | Minimal mirror in Postgres; access restricted; exported/deleted with account rules. |
 | Operational metadata | IDs, timestamps, sizes, sync state, usage counts | Internal; access controlled; can appear in telemetry without content. |
 | Security/audit | Audit events, IP hashes | Append-only; restricted access; retained with the workspace (ADR 0004); removed on tenant deletion unless legal hold applies. |
-| Secrets | Provider keys, DB URLs, signing keys | Secret store only; never committed, logged or sent to browsers. |
+| Secrets | BYO user/tenant AI provider credentials, DB URLs, signing keys | Secret store or application-encrypted at rest; never committed, logged, exported or sent to browsers. |
 
 ## Encryption and cryptography
 
@@ -68,10 +68,21 @@ shipping-blocking defect and a security incident.
   variables at deploy time.
 - `.env.example` contains placeholders only. `.gitignore` excludes `.env*`
   except the example.
-- Rotate database, S3, realtime, job-system and AI provider credentials on a
-  documented schedule and immediately on suspected compromise.
-- The web browser receives no long-lived service credentials; only the Clerk
-  session, short-lived presigned URLs and scoped realtime tokens.
+- Rotate database, S3, realtime, job-system and infrastructure credentials on
+  a documented schedule and immediately on suspected compromise.
+- **AI is bring-your-own (ADR [0005](decisions/0005-byo-ai-usage-ledger.md)):**
+  the project has no AI provider keys, embedded models or fallback
+  credentials in any environment. Provider credentials belong to users or
+  tenants.
+- User/tenant AI provider credentials are envelope-encrypted server-side
+  (KMS or secret-manager key) before storage, only decryptable by the AI
+  execution path, write-only through the API (masked hint only after
+  creation), and excluded from exports, logs and telemetry. Users can rotate
+  or delete their credentials; owners/admins can rotate/delete tenant
+  credentials. Verification uses a minimal provider call.
+- The web browser receives no long-lived service or provider credentials;
+  only the Clerk session, short-lived presigned URLs, scoped realtime tokens
+  and permitted AI model/reasoning choices.
 
 ## Application security
 
@@ -90,7 +101,8 @@ shipping-blocking defect and a security incident.
 - **SSRF:** link previews and URL fetching are not enabled in v1; if added,
   they require an allowlist, private-IP blocking and timeouts.
 - **Rate limiting:** per user and per tenant for writes, search, uploads and
-  AI; quotas on storage and tokens.
+  AI; quotas on storage and tokens; optional AI soft/hard budgets in
+  estimated cost with clear over-budget errors.
 - **Dependencies:** lockfiles committed; automated vulnerability scanning;
   review before upgrading major versions.
 - **Errors:** stable problem-details responses; no SQL, stack traces, provider
@@ -111,8 +123,9 @@ shipping-blocking defect and a security incident.
 | Malicious attachment | Allowlist, content inspection, virus scan, quarantine, sandboxed preview, CSP |
 | XSS via note content or SVG | Schema validation, sanitization, sandboxed serving, CSP |
 | Prompt injection via notes | Untrusted-data framing, limited/read-only tools, confirmation for writes, citations |
-| AI provider retaining data | Provider contract verification (no training, retention limits), workspace opt-in, feature-level toggles |
-| Exhausted AI/storage quota | Per-tenant quotas, rate limits, alerts |
+| Stolen or misused BYO AI provider credential | Envelope encryption at rest, write-only API, least-privilege server-side decrypt, role checks, masked hints, rotation/deletion, no logging or export, isolation tests |
+| User-chosen AI provider retaining data | BYO choice and transparency; UI states which provider receives content; minimum data sent; no automatic AI calls; provider terms are between credential owner and provider |
+| Exhausted AI/storage budget | Per-tenant/per-user rate limits and optional hard cost budgets; clear errors; alerts |
 | Compromised subprocessor | Least-privilege keys, scoped data sent, incident process, provider review |
 | Support/operator access | Audited, time-bounded, no routine content access; break-glass procedure documented before launch |
 | Backup or export leak | Encrypted storage, restricted access, export link expiry and deletion |
@@ -127,14 +140,21 @@ shipping-blocking defect and a security incident.
 - **Deletion:** soft delete with grace window; owner-initiated workspace
   deletion triggers a purge across all stores, audited on completion.
 - **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
-  platform, observability backend, AI providers (only when enabled). Each
-  requires a documented purpose, data categories and data-processing terms
-  before production.
-- **AI provider terms:** must prohibit training on submitted data and define
-  retention; verify in contract. Workspaces can disable AI entirely.
+  platform, observability backend. AI providers are **not bundled** by the
+  project: when a user or tenant configures one (for example OpenAI,
+  Anthropic, DeepSeek), requested content is sent to that provider under the
+  credential owner's account and terms. The UI discloses the selected
+  provider before use; legal review confirms how user-selected providers are
+  described in the privacy policy/subprocessor list.
+- **AI provider terms:** the credential owner chooses the provider and is
+  responsible for its terms; UI and docs link to provider data-handling
+  information. The platform sends only the minimum content needed for the
+  requested feature and never makes unsolicited AI calls. Workspaces can
+  disable AI entirely, and users can decline personal configuration.
 - **Analytics:** minimal, aggregate, no note content; opt-in where required.
-- **Residency:** data location depends on hosting, Clerk, realtime, jobs and
-  AI providers; decide and document before launch.
+- **Residency:** data location depends on hosting, Clerk, realtime and jobs;
+  AI content additionally goes to the user/tenant-selected provider and its
+  region. Document before launch.
 - **Retention:** **Decided (ADR
   [0004](decisions/0004-unlimited-data-retention.md)):** workspace content
   (documents, versions, attachments, chunks, audit events) is retained
@@ -150,8 +170,9 @@ shipping-blocking defect and a security incident.
 Security-relevant events are written to the append-only `audit_events` table
 with actor, tenant, action, target and timestamp: role/membership changes,
 invitations, workspace export, workspace deletion, suspension, admin
-attachment download, attachment quarantine, AI feature toggles and operator
-actions. Audit logs exclude note content and file bytes.
+attachment download, attachment quarantine, AI policy/feature toggles, AI
+provider credential add/rotate/delete, budget changes and operator actions.
+Audit logs exclude note content, file bytes and credential values.
 
 ## Incident response
 
@@ -165,6 +186,7 @@ actions. Audit logs exclude note content and file bytes.
 ## Open decisions
 
 - Data residency and hosting regions.
-- Subprocessor list and AI providers.
+- Subprocessor list (BYO AI providers are user/tenant-selected, not bundled).
 - Whether members can export only their own content.
 - Security contact, disclosure policy and launch compliance scope.
+- Credential-encryption key management and rotation details.

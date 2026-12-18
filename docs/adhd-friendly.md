@@ -103,12 +103,22 @@ sharing, and presence is visible only inside the workspace.
 
 ### 9. AI with the user in control
 
-- AI features are opt-in per workspace and can be disabled entirely. The
-  product remains usable without any provider configured.
+- AI is bring-your-own and optional (ADR
+  [0005](decisions/0005-byo-ai-usage-ledger.md)): the project supplies no
+  models or provider keys. With no provider configured, editing and FTS
+  search work normally and AI controls are absent or clearly inactive.
+- Workspaces or users configure common providers (OpenAI, Anthropic,
+  DeepSeek, ...); model and reasoning effort are selectable when supported.
+- AI features are opt-in and explicitly triggered, never automatic on
+  capture, save, search or idle time. Background AI (such as semantic
+  indexing) requires a separate explicit workspace opt-in.
 - AI never edits, deletes, sends or schedules anything without an explicit
   user action. Suggestions appear as previews with accept/reject.
 - Inline suggestions are dismissible with one key; they never steal focus or
   change text under the cursor.
+- Usage is visible and calm: tokens and estimated cost are tallied per
+  user/workspace, with optional budgets; over-budget states are clear
+  errors, not nagging notifications.
 
 ## Accessibility baseline
 
@@ -166,4 +176,6 @@ evidence.
 - [ ] Empty and error states give one clear next action.
 - [ ] Capture path stayed one field and zero required metadata.
 - [ ] AI output is previewed and requires explicit acceptance for any change.
+- [ ] AI actions are explicit, use configured BYO credentials, and show which
+      provider/model will receive text; no project AI keys or automatic calls.
 - [ ] Performance budgets measured where the change affects them.

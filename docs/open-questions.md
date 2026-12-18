@@ -15,9 +15,9 @@ link the ADR.
 | Q5 | Mobile approach | PWA only, PWA + Capacitor, Expo | PWA first, Capacitor wrapper when native needed | Phase 2 (start), phase 6 (wrapper) |
 | Q6 | Graph rendering library | react-force-graph, Cytoscape.js | react-force-graph for local exploration | Phase 4 |
 | Q7 | External search engine | Meilisearch, Typesense, Postgres FTS only | Postgres FTS first; evaluate engine in phase 4 | Phase 4 |
-| Q8 | Embedding provider/model and dimension | Depends on evaluation | Undecided | Phase 4 |
-| Q9 | Reranker provider/model | Provider rerank or none | Undecided; feature optional | Phase 4 |
-| Q10 | AI orchestration split | Next.js BFF runs Vercel AI SDK tool loop; Python runs retrieval/tools; hybrid | Undecided; retrieval must stay tenant-scoped in Python | Phase 5 |
+| Q8 | Embedding provider/model and dimension | Configured per tenant/provider capability; presets and dimension migration | **Decided: BYO, opt-in semantic indexing** — [ADR 0005](decisions/0005-byo-ai-usage-ledger.md); default provider models/dimensions TBD | Phase 4 |
+| Q9 | Reranker provider/model | Configured per tenant/provider capability; optional | **Decided: BYO, opt-in reranking** — [ADR 0005](decisions/0005-byo-ai-usage-ledger.md); supported provider presets TBD | Phase 4 |
+| Q10 | AI orchestration split | Next.js BFF runs Vercel AI SDK streaming; Python runs retrieval/provider resolution/usage; hybrid | Undecided; retrieval, BYO credential resolution and usage recording must stay tenant/user-scoped server-side (ADR 0005) | Phase 5 |
 | Q11 | Multilingual FTS | `simple` config, per-document language, generated columns | Undecided; must handle mixed-language notes predictably | Phase 2 |
 | Q12 | Version history granularity | Every save, time-based snapshots | Snapshot frequency TBD; retention unlimited per [ADR 0004](decisions/0004-unlimited-data-retention.md) | Phase 2 |
 | Q13 | Repository license | MIT, Apache-2.0, AGPL, CC BY-SA for docs + software license later | **Decided: MIT** — [ADR 0001](decisions/0001-mit-license.md) | Resolved |
@@ -33,7 +33,9 @@ link the ADR.
 | Q23 | Data retention periods | Deleted-content grace window, audit retention, telemetry retention, backup retention | **Decided: unlimited for active workspaces; volume by subscription tier** — [ADR 0004](decisions/0004-unlimited-data-retention.md) | Resolved (over-quota policy before launch) |
 | Q24 | Attachment scanning implementation | ClamAV worker, external scanning service | Undecided | Phase 2 |
 | Q25 | Notification channels and quiet hours defaults | In-app only first; email/push later | In-app first, opt-in others | Phase 2 |
-| Q26 | AI provider data terms | Which providers meet no-training/retention requirements | Provider must meet terms to be eligible | Phase 5 |
+| Q26 | AI provider disclosure/terms UX and legal treatment of user-selected providers | Metadata/links per provider preset, privacy policy wording | **Decided: BYO providers selected by user/tenant, not bundled** — [ADR 0005](decisions/0005-byo-ai-usage-ledger.md); disclosure UX/legal wording open | Phase 5 |
+| Q27 | Provider registry expansion and custom endpoints | OpenAI, Anthropic, DeepSeek first; custom OpenAI-compatible base URLs? | Registry extensible; custom endpoint policy undecided | Phase 5 |
+| Q28 | AI price catalog maintenance, currency and default budgets | Operator-maintained versioned catalog; soft/hard budget defaults per tier | Undecided | Phase 5 / before launch |
 
 When an item is resolved:
 

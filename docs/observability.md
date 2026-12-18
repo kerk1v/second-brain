@@ -26,7 +26,7 @@ to the chosen backend (vendor open).
 | Database | pool saturation, query latency, slow queries (without content), deadlocks, migration status |
 | Editor/save | autosave latency, save failures, conflict rate, offline queue depth, reconnect success |
 | Search | FTS latency, vector query latency, hybrid latency, reranker failures, zero-result rate (aggregate only), projection lag/failures |
-| AI | request count, latency, tokens in/out, provider error rate, quota rejections, sum per tenant (from `ai_usage`) |
+| AI | request count, latency, tokens in/out/cached/reasoning, estimated cost, provider error rate, rate/budget rejections, aggregate per tenant and provider/model (from `ai_usage` ledger; BYO credentials) |
 | Jobs | queue depth, job duration, retries, dead-letter count, outbox lag, reminder delivery delay |
 | Attachments | upload success, scan latency/failures, quarantine count, preview backlog, storage bytes per tenant |
 | Realtime | active rooms, connected clients, snapshot failures, reconnect rate |
@@ -46,7 +46,8 @@ Allowed attributes:
   telemetry backend; consider pseudonymized user IDs).
 - Document/attachment IDs for tracing internal flows, with access controls.
 - HTTP route templates (not raw URLs with IDs where avoidable), status codes,
-  model/provider names, token counts.
+  provider/model names, reasoning effort labels, token counts and estimated
+  cost aggregates (never prompts, responses or credentials).
 - Feature flag states.
 
 Redaction is implemented at instrumentation time (no helper that accepts
@@ -57,9 +58,11 @@ text.
 ## Audit log is separate
 
 Security and business actions (role changes, invitations, export, deletion,
-quarantine, admin download, AI feature toggle) are written to the
-append-only `audit_events` table in Postgres, not to telemetry. Telemetry is
-for operations and is not a compliance record.
+quarantine, admin download, AI feature/policy toggle, AI provider credential
+add/rotate/delete, AI budget changes) are written to the append-only
+`audit_events` table in Postgres, not to telemetry. Telemetry is for
+operations and is not a compliance record. Detailed AI usage, tokens and
+estimated costs live in the `ai_usage` ledger, not telemetry.
 
 ## Sampling, retention and access
 
@@ -113,3 +116,5 @@ Targets to confirm in phase 1:
 - Telemetry backend/vendor (self-hosted vs SaaS) and retention.
 - Whether `tenant_id` is stored raw or hashed in telemetry.
 - Error tracking vendor (may be covered by the same backend).
+- Whether estimated AI cost aggregates appear in per-tenant operational
+  dashboards or only in the product usage views.

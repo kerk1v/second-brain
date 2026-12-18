@@ -30,6 +30,13 @@ commit.
 - Multi-tenant code additionally needs tests proving a second tenant cannot
   read, write, search, stream, attach to or run jobs against the first
   tenant's data (see [docs/testing.md](docs/testing.md)).
+- AI is bring-your-own (ADR [0005](docs/decisions/0005-byo-ai-usage-ledger.md)):
+  never add project-owned AI provider keys, embedded models or fallback AI
+  credentials. AI calls require a user/tenant provider configuration and an
+  explicit user action or explicit feature opt-in, must use the minimum
+  context, and must write an `ai_usage` ledger row (tokens and estimated
+  cost). Use AI sparingly; no automatic AI on save/capture/search/background
+  unless explicitly enabled.
 - Run the relevant checks and read their output before claiming a chunk is
   done. Report the exact commands run and any failures verbatim.
 
@@ -113,6 +120,8 @@ Every feature must preserve these from its first line of code:
 
 - Never commit API keys, Clerk secrets, database URLs, S3 credentials,
   realtime provider keys or AI provider keys. Examples use placeholders only.
+  User/tenant AI provider credentials are encrypted server-side, write-only
+  through the API, excluded from exports, and never logged.
 - Do not log note content, prompts, attachment contents or tokens. See
   [docs/observability.md](docs/observability.md) for allowed attributes.
 - External AI, search or realtime services receive only the minimum data

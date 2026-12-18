@@ -25,7 +25,8 @@ workspace plus a shared one) and switches between them in the UI.
 | --- | --- | --- | --- | --- |
 | Read documents and attachments | yes | yes | yes | yes |
 | Create/edit documents, upload attachments | yes | yes | yes | no |
-| Use AI features and reminders | yes | yes | yes | read-only summaries only (open question) |
+| Use AI features and reminders | yes (allowed credentials) | yes (allowed credentials) | yes (allowed credentials) | read-only summaries only (open question) |
+| Configure tenant AI provider credentials, policy and budgets | yes | yes | no | no |
 | Manage tags, spaces, links | yes | yes | yes | no |
 | Invite/remove members, change roles | yes | yes (except owners) | no | no |
 | Workspace settings, billing/quota overrides | yes | limited | no | no |
@@ -64,7 +65,14 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 8. **Jobs and workers.** Job payloads carry the tenant, are authenticated,
    and every handler enters tenant context before touching the database.
 9. **AI and retrieval.** Context is assembled from tenant-scoped queries only;
-   the browser cannot pass arbitrary document IDs to widen retrieval.
+   the browser cannot pass arbitrary document IDs to widen retrieval. Provider
+   credentials are bring-your-own, encrypted server-side and write-only:
+   tenant configurations are manageable by owner/admin and usable per policy;
+   personal configurations are visible and usable only by their owner, even
+   to tenant admins. Every AI call resolves a configuration allowed for the
+   requesting user/tenant, never one from another tenant or user, and records
+   an `ai_usage` row under tenant context. Workspace-wide background AI jobs
+   use only tenant-scoped credentials and explicit opt-in.
 10. **Observability and caches.** Any cache key includes the tenant. Telemetry
     may carry `tenant_id` as an attribute but never document content or
     prompts.
@@ -132,8 +140,12 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 
 - Every outbox event and job payload includes `tenant_id`.
 - Job idempotency keys include the tenant.
-- Rate limits and AI quotas are per tenant and per user.
-- Exports and deletions are audited with the actor and tenant.
+- Rate limits and AI usage budgets are per tenant and per user.
+- Tenant-wide background AI work (for example opt-in embeddings) runs only
+  with a tenant provider configuration after explicit workspace opt-in;
+  personal credentials are used only for actions initiated by their owner.
+- Exports and deletions are audited with the actor and tenant; exports omit
+  provider credentials and include the AI usage ledger.
 
 ## Tenant lifecycle
 
@@ -143,8 +155,8 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 - **Suspend:** blocks API writes and realtime token issuance; reads may be
   restricted depending on the reason. Operator action, audited.
 - **Export:** asynchronous job produces a bundle (JSON/Markdown documents,
-  metadata, attachment manifest + files) in a temporary S3 location with
-  expiry.
+  metadata, attachment manifest + files, AI usage ledger) in a temporary S3
+  location with expiry. Provider credentials are excluded.
 - **Delete:** owner-initiated with confirmation and grace period. Purge job
   removes Postgres rows, S3 objects, search projection, chunks, realtime
   documents, job data and caches; completion is audited. Until purge
@@ -160,7 +172,9 @@ Isolation is proven by automated tests, not documentation:
   tenant context and only the matching tenant's rows with it.
 - Tests cover missing/forged tenant header, stale token after membership
   removal, cross-tenant foreign key attempts, presigned URL scope, search
-  results, vector neighbors, realtime token issuance and job handlers.
+  results, vector neighbors, realtime token issuance, job handlers, AI
+  provider configurations and AI usage ledger access (personal credential
+  rows are inaccessible to tenant admins and other users).
 - A schema test introspects tables to ensure any table with `tenant_id` has
   RLS enabled and forced, and that new tenant-owned tables cannot ship
   without a policy.

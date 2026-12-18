@@ -30,7 +30,10 @@ No production data is copied to local or staging environments.
   self-hosted) per ADR.
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
 - **Observability:** OpenTelemetry collector plus backend.
-- **External:** Clerk for auth; AI providers only when enabled.
+- **External:** Clerk for auth. AI providers are not bundled or provisioned by
+  the platform; when enabled, requests use user/tenant-configured providers
+  (OpenAI, Anthropic, DeepSeek, ...). The deployment stores only the
+  credential-encryption key and provider registry/price catalog config.
 
 Placement details (existing Kubernetes/cluster, registry, ingress, DNS) must
 be confirmed against the current Silo and cluster setup before phase 1
@@ -52,7 +55,7 @@ Indicative groups:
 | S3 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
 | Realtime | `REALTIME_PROVIDER`, provider keys |
 | Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
-| AI | `AI_ENABLED`, `AI_CHAT_PROVIDER/MODEL`, `EMBEDDING_PROVIDER/MODEL`, `RERANK_PROVIDER/MODEL`, provider keys |
+| AI | `AI_PLATFORM_ENABLED` (optional kill switch), `AI_CREDENTIAL_ENCRYPTION_KEY`/KMS key reference, provider registry and price catalog config. No platform-owned provider API keys (AI is BYO per user/tenant). |
 | Jobs | job-system connection/config per chosen system |
 | Observability | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, sampling settings |
 
@@ -62,8 +65,10 @@ Rules:
   committed or baked into images.
 - Web app receives only public configuration and server-side secrets needed
   by the BFF; no database or S3 credentials.
-- Feature flags allow disabling external systems (search, AI, realtime)
-  without code changes.
+- Feature flags allow disabling external systems (search, realtime, AI
+  platform) without code changes. Platform config never contains project AI
+  provider keys; users/tenants supply credentials through the encrypted
+  settings flow.
 - Per-tenant limits have global defaults and optional overrides.
 
 ## Release and migrations
@@ -107,8 +112,9 @@ Rules:
 
 - TLS everywhere; database, search engine and internal services on private
   networks.
-- Outbound allowlist for Clerk, S3/Silo, realtime, job system and AI
-  providers.
+- Outbound allowlist for Clerk, S3/Silo, realtime, job system and registered
+  AI provider endpoints (selected by users/tenants); no arbitrary outbound
+  provider URLs unless custom endpoints are approved.
 - Inbound only web and BFF on HTTPS; webhook endpoints verify signatures
   (Clerk, realtime, job system).
 - Security headers (CSP, HSTS, frame ancestors) set at the web edge; calibrate
@@ -117,9 +123,15 @@ Rules:
 
 ## Cost guardrails
 
-- AI disabled by default until configured and budgeted; per-tenant token
-  quotas and global alerts.
-- Embedding jobs batched and skip unchanged chunks.
+- The platform pays no AI provider bills: AI is bring-your-own (ADR
+  [0005](decisions/0005-byo-ai-usage-ledger.md)) and disabled until a
+  user/tenant configures a provider. Platform-side orchestration costs are
+  bounded by rate limits and optional platform kill switch.
+- User/tenant AI usage is tallied in the usage ledger (tokens, requests,
+  estimated cost from the versioned price catalog). Optional soft/hard
+  budgets protect the credential owner from unexpected bills.
+- Embedding jobs exist only after explicit opt-in, are batched and skip
+  unchanged chunks.
 - Optional search engine enabled only when the baseline FTS is insufficient
   or the feature is budgeted.
 - Export bundles expire and are deleted.
@@ -130,15 +142,18 @@ Rules:
   [0003](decisions/0003-saas-subscription-tiers.md)); exact plans, prices,
   limits and billing provider are defined before public launch.
 - Each tenant has a tier and derived entitlements: storage/data volume
-  (notes, versions, attachments), AI usage quotas and optional features.
+  (notes, versions, attachments), optional platform AI usage caps/features,
+  and other limits. AI provider bills are paid by the credential owner to
+  their provider, not by the platform.
 - Quotas are enforced server-side by the API and workers. Over-quota rejects
   new writes, uploads or AI calls with a clear message and never deletes
   retained data (ADR
   [0004](decisions/0004-unlimited-data-retention.md)).
 - Tier changes from billing provider webhooks or operator overrides are
   idempotent, authorized and audited.
-- Per-tenant usage accounting supports quota display, billing alerts and
-  capacity planning; telemetry stores aggregates, not content.
+- Per-tenant usage accounting and the AI usage ledger support quota display,
+  billing alerts and capacity planning; telemetry stores aggregates, not
+  content.
 
 ## Open decisions
 
