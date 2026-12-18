@@ -1,6 +1,6 @@
 # Frontend
 
-**Status:** proposed design. No Next.js app exists yet.
+**Status:** Phase 1 shell lives in `apps/web/` (Next.js App Router, dev/Clerk sign-in, workspace switching, notes CRUD, TanStack Query). Later-phase sections remain proposed.
 
 ## Stack
 

@@ -1,7 +1,8 @@
 # Deployment
 
-**Status:** proposed design. No infrastructure, container image or pipeline
-exists yet.
+**Status:** Phase 1 is implemented and runs on the k3s test cluster. Production
+infrastructure (staging/production namespaces, workers, S3 bucket, secret
+manager automation, backups/PITR) remains proposed design.
 
 ## Environments
 
@@ -12,6 +13,36 @@ exists yet.
 | Production | Real tenants | Managed/secrets-backed config, backups, monitoring. |
 
 No production data is copied to local or staging environments.
+
+## Implemented test deployment
+
+| Item | Value |
+| --- | --- |
+| Cluster | `spainip-k3s` |
+| Namespace | `secondbrain-test` (declared in the app bundle with keep annotation) |
+| Fleet workspace | `kerk1v`; GitRepo `secondbrain-test` registered in `spainip/infra` |
+| Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
+| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-web` |
+| Images | `ghcr.io/kerk1v/second-brain-api` and `ghcr.io/kerk1v/second-brain-web`, digest pinned |
+| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data` |
+| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret) |
+| Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
+| Migrations | API init container runs `alembic upgrade head` as the `postgres` owner; API uses `secondbrain_app` (`NOBYPASSRLS`) |
+
+Local development: `infra/compose/docker-compose.yml` runs PostgreSQL 16 +
+pgvector, the API and the web app. CI (`.github/workflows/ci.yml`) runs backend
+lint/tests against a pgvector service container, web lint/typecheck/tests/build,
+and Fleet bundle validation. `.github/workflows/images.yml` builds and pushes
+images on changes under `services/api/**` or `apps/web/**`.
+
+Operational details, secret rotation and backup commands are in
+[fleet/secondbrain-test/README.md](../fleet/secondbrain-test/README.md).
+
+Clerk mode is implemented in code and covered by tests with generated keys,
+but the test deployment cannot use it until real Clerk credentials are
+provided (`AUTH_MODE=clerk` plus Clerk issuer/audience/JWKS/webhook and
+web publishable/secret keys). Production must not use dev auth
+(`APP_ENV=production` rejects it).
 
 ## Production topology (proposed)
 

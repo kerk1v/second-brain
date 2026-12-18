@@ -4,10 +4,13 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: design phase.** This repository currently contains documentation,
-architecture and open decisions only. No application code, database migrations
-or infrastructure have been implemented yet. Anything labelled *proposed* is a
-design proposal, not a committed implementation.
+**Status: Phase 1 implemented.** Phase 1 (monorepo scaffold, Python API,
+Next.js shell with sign-in/workspace switching and note CRUD, PostgreSQL with
+forced row-level security, CI and a k3s test deployment) is implemented and
+tested. The test deployment runs at https://sb-test.kerkhoff.es with
+test-mode sign-in (no Clerk credentials exist in this environment).
+Later phases (BlockNote editor, capture, attachments, realtime, search depth,
+AI) remain design-only until approved.
 
 ## Design goals
 
@@ -44,10 +47,11 @@ design proposal, not a committed implementation.
 | Graph view | react-force-graph or Cytoscape.js |
 | AI layer | Vercel AI SDK + BYO providers (OpenAI, Anthropic, DeepSeek, ...), opt-in embeddings/reranker, usage ledger |
 | Auth | Clerk |
-| Jobs | Inngest or Temporal |
+| Jobs | Temporal |
 | Mobile | PWA, then Capacitor; Expo only if justified |
 | Observability | OpenTelemetry |
-| Backend | Python (FastAPI proposed) |
+| Backend | Python (FastAPI) |
+| Client state | TanStack Query |
 
 Several pairs above are deliberate alternatives. They are tracked in
 [docs/open-questions.md](docs/open-questions.md) and must be decided before
@@ -78,19 +82,42 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/decisions/README.md](docs/decisions/README.md) — architecture decision record (ADR) process
 - [docs/glossary.md](docs/glossary.md) — terms used across the docs
 
+## Quick start
+
+```sh
+# Backend (needs PostgreSQL 16 + pgvector on 127.0.0.1:5432, see docs/testing.md)
+cd services/api && uv sync --frozen && uv run pytest -q
+
+# Web
+pnpm install --frozen-lockfile
+pnpm --filter web test && pnpm --filter web typecheck && pnpm --filter web lint
+
+# Local stack (Docker Compose)
+cd infra/compose && docker compose up --build
+```
+
+Test deployment: https://sb-test.kerkhoff.es (namespace `secondbrain-test`,
+Fleet workspace `kerk1v`, see [fleet/secondbrain-test/README.md](fleet/secondbrain-test/README.md)).
+
 ## Current repository layout
 
 ```text
-README.md          this file
-AGENTS.md          rules for agents and contributors
-.gitignore         ignores for future frontend/backend work
-docs/              design documentation (the only content in phase 0)
-  decisions/       ADR process; records are added as decisions are accepted
+README.md                      this file
+AGENTS.md                      rules for agents and contributors
+LICENSE                        MIT
+package.json, pnpm-lock.yaml   pnpm workspace
+apps/web/                      Next.js app shell, BFF routes, UI components, tests
+services/api/                  Python API (FastAPI), Alembic migrations, tests
+docs/                          design documentation and ADRs
+  decisions/                   accepted architecture decision records
+infra/compose/                 local PostgreSQL + API + web Compose stack
+fleet/secondbrain-test/        Fleet Kustomize bundle for the k3s test namespace
+.github/workflows/             CI (backend, web, fleet validation) and image builds
 ```
 
-The planned code layout (frontend app, Python API, workers, packages,
-infrastructure) is described in [docs/architecture.md](docs/architecture.md).
-It is intentionally not created yet.
+Workers (`services/worker`) are created in the phase that introduces
+background jobs; S3, search engine and realtime integrations arrive in
+later phases as described in [docs/roadmap.md](docs/roadmap.md).
 
 ## How decisions are recorded
 

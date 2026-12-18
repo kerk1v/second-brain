@@ -155,30 +155,40 @@ never appear in captured traces, metrics or logs.
   synchronization.
 - Tests clean up containers, temp objects and local stores.
 
-## Proposed commands
+## Commands (Phase 1)
 
-These commands will exist after phase 1 scaffolding; they do not exist today.
+These commands exist now; Playwright and worker suites arrive in later phases.
 
-| Purpose | Proposed command |
+| Purpose | Command |
 | --- | --- |
-| Backend tests | `uv run pytest services/api services/worker` |
+| Backend tests | `cd services/api && uv run pytest -q` |
+| Backend lint | `cd services/api && uv run ruff check app migrations tests` |
 | Frontend unit | `pnpm --filter web test` |
-| End-to-end | `pnpm --filter web exec playwright test` |
-| Tenant isolation gate | backend test marker `-m tenant_isolation` |
-| Typecheck/lint | `pnpm lint && pnpm typecheck`, `uv run ruff check` |
-| Docs links | `lychee` or equivalent link checker |
+| Typecheck/lint | `pnpm --filter web typecheck && pnpm --filter web lint` |
+| Frontend build | `pnpm --filter web build` |
+| Fleet bundle render | `kubectl kustomize fleet/secondbrain-test > /dev/null` |
+| Docs links | `lychee` or equivalent link checker (not yet wired into CI) |
 
-## CI gates (proposed)
+Backend tests expect PostgreSQL 16 with pgvector and an owner role able to
+create `secondbrain_app`; override URLs with `TEST_MIGRATION_DATABASE_URL` and
+`TEST_DATABASE_URL`. The test session resets the `public` schema and runs
+`alembic upgrade head` before the suite.
 
-Every pull request must pass:
+## CI gates (implemented)
 
-1. Lockfile install, lint, typecheck.
-2. Backend unit + integration tests including tenant isolation and migration
-   suites against PostgreSQL + pgvector.
-3. Frontend unit/component tests and accessibility checks.
-4. End-to-end smoke suite.
-5. Build of web and API/worker images (once implementation exists).
-6. Docs link check when docs change.
+Every push and pull request runs `.github/workflows/ci.yml`:
+
+1. Backend: `uv sync --frozen`, ruff, pytest against `pgvector/pgvector:pg16`
+   including schema-guard, RLS/isolation, authorization and webhook tests.
+2. Web: `pnpm install --frozen-lockfile`, lint, typecheck, Vitest tests
+   (including axe accessibility checks) and production build.
+3. Fleet: `kubectl kustomize fleet/secondbrain-test` renders and no plaintext
+   `Secret` is committed.
+
+Image builds (`.github/workflows/images.yml`) run on `main` when
+`services/api/**` or `apps/web/**` changes. The end-to-end Playwright smoke
+suite is still a proposal for later phases; API/UI CRUD was verified manually
+against the test deployment.
 
 Flaky tests are fixed or quarantined with a tracked issue; do not add retries
 to hide flakiness. Coverage is a guide, not a substitute for the required

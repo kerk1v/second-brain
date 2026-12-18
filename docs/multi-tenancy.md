@@ -1,6 +1,8 @@
 # Multi-tenancy
 
-**Status:** proposed design. No implementation exists yet.
+**Status:** Phase 1 tenant model, role checks and forced RLS are implemented in
+`services/api/app/auth`, `app/tenancy.py` and migration `0001_initial`; later
+subsystem sections remain proposed.
 
 Second Brain is multi-user and multi-tenant from the first schema. A tenant is
 a workspace. A user may belong to several workspaces (for example a personal

@@ -43,7 +43,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          command: ["alembic", "upgrade", "head"]
+          command:
+            - sh
+            - -c
+            - until alembic upgrade head; do echo "waiting for database..."; sleep 3; done
           env:
             - { name: TZ, value: Europe/Madrid }
             - name: DATABASE_MIGRATION_URL

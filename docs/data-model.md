@@ -1,7 +1,8 @@
 # Data model
 
-**Status:** proposed design. No migration or schema exists yet; the SQL below
-is illustrative, not a migration.
+**Status:** Phase 1 schema is in `services/api/migrations/versions/0001_initial.py`
+(tenants, users, memberships, documents, webhook_events with forced RLS).
+Later tables and the illustrative DDL below remain proposed.
 
 PostgreSQL with pgvector and full-text search is the source of truth. Every
 tenant-owned table carries `tenant_id uuid not null`. External search

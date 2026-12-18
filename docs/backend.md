@@ -1,6 +1,6 @@
 # Backend (Python)
 
-**Status:** proposed design. No service or code exists yet.
+**Status:** Phase 1 implementation lives in `services/api/` (FastAPI app, Alembic migrations, tests). Later-phase sections remain proposed.
 
 The backend is a Python service that owns business logic, authorization,
 tenant scoping, persistence and job orchestration. The Next.js app is a

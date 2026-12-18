@@ -23,7 +23,7 @@ Exit criteria:
 - Decisions required for phase 1 are resolved or explicitly deferred with a
   safe default.
 
-## Phase 1 — Foundations (in progress)
+## Phase 1 — Foundations (implemented, deployed to test)
 
 Phase-1 decisions recorded in ADRs
 [0006](decisions/0006-python-web-framework.md) through
@@ -31,21 +31,28 @@ Phase-1 decisions recorded in ADRs
 
 Build the smallest vertical slice with isolation and tests from commit one.
 
-- Monorepo scaffold, tooling, CI, local Compose stack (PostgreSQL + pgvector,
-  local S3, optional services).
-- Python API skeleton: config, health, OpenAPI, structured errors, OTel
-  bootstrap.
-- Clerk integration, webhook sync of users/organizations/memberships into
-  Postgres.
-- Tenant model, roles, tenant-scoped transaction helper, forced RLS policies,
+- [x] Monorepo scaffold, tooling, CI, local Compose stack (PostgreSQL + pgvector,
+  API and web; local S3 deferred to phase 2 with attachments, optional services
+  deferred).
+- [x] Python API skeleton: config, health, OpenAPI, structured errors, OTel
+  bootstrap (OTLP export optional, self-hosted collector target).
+- [x] Clerk integration, webhook sync of users/organizations/memberships into
+  Postgres (unit-tested with generated keys; no real Clerk credentials yet, so
+  the test deployment uses explicit dev auth).
+- [x] Tenant model, roles, tenant-scoped transaction helper, forced RLS policies,
   schema introspection guard and the tenant isolation test suite.
-- Minimal Next.js app shell with sign-in and workspace switching.
-- Document CRUD without the full editor (create, read, update JSON, delete).
-- Decide phase-1 open questions (web framework, job system, hosting, Silo
-  specifics, observability backend).
+- [x] Minimal Next.js app shell with sign-in and workspace switching.
+- [x] Document CRUD without the full editor (create, read, update JSON, delete).
+- [x] Decide phase-1 open questions (Q1, Q2, Q3, Q14, Q15, Q17, Q21).
 
 Exit criteria: a user can sign in, switch workspaces, create/read a note via
 the API/UI, and the isolation, authorization and migration suites pass in CI.
+
+Status: API and web tests pass locally and in CI (47 backend, 20 web);
+public CRUD and cross-tenant denial verified against https://sb-test.kerkhoff.es.
+Remaining before calling the phase fully done in production terms: real Clerk
+credentials and live webhook verification, Playwright smoke suite, and user
+acceptance of the test deployment.
 
 ## Phase 2 — Editor, capture and attachments MVP
 
