@@ -1,0 +1,175 @@
+# Self-hosted Temporal server for Phase 2 background jobs (ADR 0017).
+# Creates the temporal databases idempotently in an init container, then runs
+# Temporal auto-setup against the cluster PostgreSQL. UI is internal only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secondbrain-temporal
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: temporal
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secondbrain
+      app.kubernetes.io/component: temporal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secondbrain
+        app.kubernetes.io/component: temporal
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: spainip-k3s
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: db-init
+          image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              until pg_isready -h secondbrain-postgres -U postgres; do sleep 2; done
+              for db in temporal temporal_visibility; do
+                exists=$(psql -h secondbrain-postgres -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'")
+                if [ "$exists" != "1" ]; then
+                  psql -h secondbrain-postgres -U postgres -c "CREATE DATABASE $db"
+                fi
+              done
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-secrets
+                  key: POSTGRES_PASSWORD
+      containers:
+        - name: temporal
+          image: temporalio/auto-setup:1.29.7@sha256:f14912b699cf73015ad5c4fc18d522d4b014db90e794039214dfb7c022c2644f
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: frontend
+              containerPort: 7233
+              protocol: TCP
+          env:
+            - { name: DB, value: postgres12 }
+            - { name: DB_PORT, value: "5432" }
+            - { name: POSTGRES_USER, value: postgres }
+            - { name: POSTGRES_SEEDS, value: secondbrain-postgres }
+            - { name: DBNAME, value: temporal }
+            - { name: VISIBILITY_DBNAME, value: temporal_visibility }
+            - { name: DYNAMIC_CONFIG_FILE_PATH, value: config/dynamicconfig/development-sql.yaml }
+            - name: POSTGRES_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-secrets
+                  key: POSTGRES_PASSWORD
+          startupProbe:
+            tcpSocket:
+              port: frontend
+            periodSeconds: 10
+            failureThreshold: 60
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: frontend
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: frontend
+            periodSeconds: 30
+            failureThreshold: 5
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secondbrain-temporal-ui
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: temporal-ui
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secondbrain
+      app.kubernetes.io/component: temporal-ui
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secondbrain
+        app.kubernetes.io/component: temporal-ui
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: spainip-k3s
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: temporalio/ui:2.61.0@sha256:182cf87609221e4629beb63e81642c04933b4527681f2ac0a669188e4cd2901a
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - { name: TEMPORAL_ADDRESS, value: "secondbrain-temporal:7233" }
+            - { name: TEMPORAL_CORS_ORIGINS, value: "http://localhost:3000" }
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            failureThreshold: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
