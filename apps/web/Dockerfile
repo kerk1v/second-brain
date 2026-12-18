@@ -24,7 +24,7 @@ RUN addgroup --system --gid 10001 nodejs && adduser --system --uid 10001 --ingro
 
 COPY --from=build --chown=10001:10001 /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=10001:10001 /repo/apps/web/.next/static ./apps/web/.next/static
-RUN mkdir -p /app/apps/web/public && chown 10001:10001 /app/apps/web/public
+COPY --from=build --chown=10001:10001 /repo/apps/web/public ./apps/web/public
 
 USER 10001
 EXPOSE 3000
