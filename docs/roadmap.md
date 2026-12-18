@@ -169,6 +169,18 @@ explicit confirmation; isolation and redaction suites pass.
 Exit criteria: readiness checklist signed off; launch requires explicit user
 approval.
 
+## Post-launch improvements
+
+Recorded after launch, not part of Phases 1–6 and not implemented. See
+[post-launch-improvements.md](post-launch-improvements.md).
+
+- **Daily dashboard with connected social sources and interest learning** —
+  finite calm daily digest from the user's Reddit, Facebook (including groups),
+  Threads and Instagram accounts; "Interested / Not interested" marks that
+  refine future dashboards over time. Source API feasibility (especially
+  Facebook groups, Threads and Instagram feeds) must be verified before
+  scheduling.
+
 ## Cross-phase gates
 
 Every phase must keep:

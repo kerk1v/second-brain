@@ -40,6 +40,12 @@ link the ADR.
 | Q30 | Offline scope for Phase 2 | Capture queue only, capture + read-only cache, full offline editing | **Decided: offline capture queue only; note editing offline waits for Yjs in Phase 3** — [ADR 0013](decisions/0013-phase2-scope-mobile-languages.md) | Resolved |
 | Q31 | Attachment limits and allowlist | 100 MB images/PDF/text/Office, 25 MB images/PDF/text, custom | **Decided: 100 MB max, images/PDF/text-Markdown/Office allowlist, per-tenant quota configurable** — [ADR 0016](decisions/0016-attachments-silo-limits-scanning.md) | Resolved |
 | Q32 | Phase 2 delivery scope | Full roadmap, trimmed MVP, editor + capture first | **Decided: full Phase 2 roadmap as written** — [ADR 0013](decisions/0013-phase2-scope-mobile-languages.md) | Resolved |
+| Q33 | Daily dashboard source API feasibility (post-launch) | Official read APIs for Reddit, Facebook (incl. groups), Threads, Instagram; fallbacks where access is unavailable | Open; verify each source before scheduling (see [post-launch-improvements.md](post-launch-improvements.md)) | Post-launch planning |
+| Q34 | Daily dashboard feedback signals (post-launch) | Explicit marks only vs opt-in implicit signals (open/save/dismiss) | Explicit only proposed; implicit opt-in undecided | Post-launch planning |
+| Q35 | Daily dashboard size, source mix and delivery (post-launch) | Bounded daily item count, source balance, delivery time/channel | Undecided; finite, calm dashboard required | Post-launch planning |
+| Q36 | Retention for fetched social items vs learned profile (post-launch) | Short raw-item retention vs keep all while enabled | Undecided; privacy policy must state it | Post-launch planning |
+| Q37 | Ranking with AI embeddings (post-launch) | Deterministic features only vs optional BYO embeddings | Deterministic first proposed; BYO embeddings optional | Post-launch planning |
+| Q38 | Workspace policy for daily dashboard (post-launch) | Allow/disable per user vs workspace admin control | Undecided | Post-launch planning |
 
 When an item is resolved:
 

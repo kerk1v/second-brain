@@ -81,6 +81,7 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/security-privacy.md](docs/security-privacy.md) — authn/authz, data protection, export/deletion, AI privacy
 - [docs/testing.md](docs/testing.md) — TDD workflow, test layers, tenant-isolation and accessibility tests
 - [docs/roadmap.md](docs/roadmap.md) — phased delivery with exit criteria
+- [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — post-launch requirements (daily social dashboard with interest learning)
 - [docs/open-questions.md](docs/open-questions.md) — decisions that must be resolved before implementation
 - [docs/decisions/README.md](docs/decisions/README.md) — architecture decision record (ADR) process
 - [docs/glossary.md](docs/glossary.md) — terms used across the docs
