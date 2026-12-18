@@ -64,3 +64,10 @@ operational checks).
 - [0003 — SaaS with subscription tiers](0003-saas-subscription-tiers.md) — Accepted
 - [0004 — Unlimited data retention with tier-based volume limits](0004-unlimited-data-retention.md) — Accepted
 - [0005 — Bring-your-own AI providers with usage ledger](0005-byo-ai-usage-ledger.md) — Accepted
+- [0006 — Python web framework: FastAPI](0006-python-web-framework.md) — Accepted
+- [0007 — Persistence tooling: SQLAlchemy 2 async and Alembic](0007-persistence-tooling.md) — Accepted
+- [0008 — Job system: Temporal](0008-job-system.md) — Accepted
+- [0009 — Test hosting on k3s and Fleet](0009-hosting-k3s-test.md) — Accepted
+- [0010 — Self-hosted PostgreSQL with pgvector for the test cluster](0010-self-hosted-postgresql-pgvector.md) — Accepted
+- [0011 — Observability: OpenTelemetry with self-hosted OTLP backend](0011-observability-opentelemetry.md) — Accepted
+- [0012 — Client cache and state: TanStack Query](0012-client-cache-state.md) — Accepted

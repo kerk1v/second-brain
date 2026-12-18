@@ -5,11 +5,12 @@ repository. It applies to the whole repository.
 
 ## Project status
 
-This repository is in the **design phase**: documentation, architecture and
-decision records only. **Do not implement application code, database
-migrations, Dockerfiles, CI workflows or infrastructure yet.** Implementation
-starts only when the user explicitly moves the project to the next phase in
-[docs/roadmap.md](docs/roadmap.md).
+**Phase 1 implementation is approved and in progress.** The repository now
+contains application code for Phase 1 (monorepo scaffold, Python API,
+Next.js shell, local Compose stack, CI and the `secondbrain-test` Fleet
+bundle). Later phases from [docs/roadmap.md](docs/roadmap.md) remain
+design-only until explicitly approved; do not implement Phase 2+ editor,
+attachments, realtime, search depth or AI features yet.
 
 When implementation does begin, the rules below are binding from the first
 commit.

@@ -1,13 +1,13 @@
 # Roadmap
 
-**Status:** phase 0 only. Do not start phase 1 until the user explicitly
-approves implementation.
+**Status:** Phase 1 implementation in progress (approved 2026-12-18).
+Phase 2 and later remain design-only until explicitly approved.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
 requirements apply inside every phase, not as a later cleanup.
 
-## Phase 0 — Design and documentation (current)
+## Phase 0 — Design and documentation (complete)
 
 Deliverables:
 
@@ -23,7 +23,11 @@ Exit criteria:
 - Decisions required for phase 1 are resolved or explicitly deferred with a
   safe default.
 
-## Phase 1 — Foundations
+## Phase 1 — Foundations (in progress)
+
+Phase-1 decisions recorded in ADRs
+[0006](decisions/0006-python-web-framework.md) through
+[0012](decisions/0012-client-cache-state.md).
 
 Build the smallest vertical slice with isolation and tests from commit one.
 
