@@ -1,12 +1,41 @@
 # Search and AI
 
-**Status:** proposed design. No search or AI code exists yet.
+**Status:** Phase 4 design decided (ADRs
+[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)–[0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md));
+implementation has not started. Baseline PostgreSQL FTS is implemented from
+Phase 2; semantic indexing, reranking and the Meilisearch projection are
+Phase 4.
 
 Search works without any AI provider or external search engine. The baseline
 is PostgreSQL full-text search; semantic search, reranking and AI assistance
 are optional **bring-your-own-provider** layers (ADR
 [0005](decisions/0005-byo-ai-usage-ledger.md)). The project ships no AI
 credentials or embedded models.
+
+## Phase 4 decisions
+
+- **Providers:** OpenAI, Anthropic and DeepSeek are registered as
+  capability-driven BYO providers; Phase 4 embeddings use OpenAI
+  (`text-embedding-3-small` default, 1536 dims), and the optional reranker
+  supports Cohere Rerank and Voyage AI (ADR
+  [0025](decisions/0025-phase4-byo-providers-embeddings-rerank.md)).
+- **Credentials and opt-in:** tenant and personal credentials are supported;
+  owner/admin enables workspace-wide semantic indexing, tenant credentials
+  pay for background embedding, personal credentials serve only their
+  owner's initiated, model-compatible calls; credentials are encrypted with
+  AES-256-GCM using `AI_CREDENTIAL_ENCRYPTION_KEY` from sealed secrets (ADR
+  [0026](decisions/0026-credential-scopes-semantic-optin-encryption.md)).
+- **Metering and budgets:** versioned USD price catalog in the repository,
+  price snapshot on every `ai_usage` row, optional per-user/per-tenant
+  monthly soft warning and hard cap (ADR
+  [0027](decisions/0027-ai-price-catalog-currency-budgets.md)).
+- **Retrieval defaults:** ~400-token chunks with 10% overlap, FTS top 50 +
+  vector top 50 fused with RRF, rerank top ~20 when enabled, FTS fallback
+  (ADR [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md)).
+- **External engine:** deploy self-hosted Meilisearch in `secondbrain-test`
+  as an optional derived projection with tenant-filtered queries and
+  Postgres FTS fallback (ADR
+  [0024](decisions/0024-meilisearch-deployment-phase4.md)).
 
 ## Search tiers
 
@@ -15,7 +44,7 @@ credentials or embedded models.
 | 1. Baseline FTS | PostgreSQL `tsvector` + GIN | Always available, no AI. Title and body search, tenant-scoped by RLS. |
 | 2. Semantic | pgvector over `document_chunks` | Finds related notes without exact words. Requires a tenant-configured embedding provider, explicit workspace opt-in and backfill. |
 | 3. Hybrid | FTS + vector candidates fused, optional reranker | Enabled only when embeddings exist and the workspace opts in; reranker optional and separately enabled. |
-| 4. Instant projection (optional) | Meilisearch or Typesense | Typo tolerance, prefix/instant results. Derived from Postgres; never authoritative. |
+| 4. Instant projection (optional) | Meilisearch (Phase 4 decision) | Typo tolerance, prefix/instant results. Derived from Postgres; never authoritative. |
 
 ## Indexing pipeline
 
@@ -58,15 +87,21 @@ explicitly opted into semantic indexing.
 
 ## Chunking and embeddings (opt-in)
 
-- Chunk blocks/text on semantic boundaries with overlap; proposed initial
-  target around 300–500 tokens with 10–15% overlap, tuned by evaluation.
+- Chunk blocks/text on semantic boundaries with overlap; **decided default:
+  about 400 tokens with about 10% overlap** (configurable per workspace,
+  tuned by evaluation; ADR
+  [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md)).
 - Embeddings use the configured tenant provider for workspace-wide
   semantic indexing (owner/admin configured, explicit workspace opt-in).
-  Personal credentials are used only for actions initiated by their owner,
-  not workspace-wide background indexing. The supported embedding models and
-  dimension depend on provider capabilities; the selected model/dimension is
-  recorded per tenant and chunk. Never mix embedding models in one tenant
-  search space.
+  **Phase 4 embedding provider: OpenAI; default model
+  `text-embedding-3-small` (1536 dims), `text-embedding-3-large` selectable
+  with the explicit re-embed workflow** (ADR
+  [0025](decisions/0025-phase4-byo-providers-embeddings-rerank.md)).
+  Personal credentials are used only for actions initiated by their owner
+  (query embedding/rerank) when compatible with the workspace index, not
+  workspace-wide background indexing; a tenant policy may disallow personal
+  credentials. The selected model/dimension is recorded per tenant and
+  chunk. Never mix embedding models in one tenant search space.
 - Store chunk text, token count, content hash, embedding model and
   dimension. Chunk text is note content and is protected by the same RLS and
   export/delete rules.
@@ -103,10 +138,14 @@ If the embedding or reranker provider fails, has no credential, or hits a
 budget limit, fall back to FTS and indicate degraded mode in telemetry, not
 in intrusive UI.
 
-## External search engine (optional)
+## External search engine (Meilisearch in Phase 4)
 
-Evaluate **Meilisearch** and **Typesense** for typo-tolerant, low-latency
-queries.
+**Decision (ADR [0024](decisions/0024-meilisearch-deployment-phase4.md)):**
+deploy **Meilisearch** self-hosted in `secondbrain-test` during Phase 4 as an
+optional derived projection. Typesense is not deployed. Postgres FTS remains
+the baseline and fallback; Meilisearch is never authoritative.
+
+Common requirements:
 
 Common requirements:
 
@@ -124,7 +163,10 @@ Common requirements:
 - If the engine is down, search falls back to Postgres FTS; the engine can be
   rebuilt from scratch at any time.
 
-Choice and timing (phase 1 vs later) are open decisions.
+The Meilisearch deployment uses a sealed master key and server-side
+search/index keys (never sent to the browser), `MEILISEARCH_URL` /
+`MEILISEARCH_API_KEY` configuration and a feature flag to disable the
+projection. Timing decided: Phase 4.
 
 ## AI layer (bring-your-own providers)
 
@@ -138,7 +180,11 @@ Choice and timing (phase 1 vs later) are open decisions.
 - Provider registry initial set: **OpenAI**, **Anthropic**, **DeepSeek**,
   extensible through adapters. Each adapter declares supported capabilities
   (chat, embeddings, reranking), models, reasoning support and usage
-  metadata. See ADR [0005](decisions/0005-byo-ai-usage-ledger.md).
+  metadata. See ADR [0005](decisions/0005-byo-ai-usage-ledger.md). Phase 4
+  registers all three as capability-driven providers (verified against
+  provider docs at implementation time), uses OpenAI for embeddings and adds
+  Cohere Rerank and Voyage AI rerank adapters (ADR
+  [0025](decisions/0025-phase4-byo-providers-embeddings-rerank.md)).
 
 ### Configuration levels
 
@@ -274,9 +320,8 @@ confirming user action. Suggestions are shown as previews.
 ## Open decisions
 
 - Provider registry expansion and whether custom OpenAI-compatible base URLs
-  are allowed.
-- Embedding model/dimension per provider and reranker capability defaults.
-- AI orchestration split between Next.js BFF and Python (Q10).
-- Meilisearch vs Typesense, and whether to enable in phase 4 or later.
-- AI extraction for graph relations (scope).
-- Price catalog maintenance process/currency and default budget values.
+  are allowed (not in Phase 4; Q27).
+- AI orchestration split between Next.js BFF and Python (Q10, Phase 5).
+- AI extraction for graph relations (scope; not in Phase 4).
+- Provider disclosure/terms UX and legal wording (Q26, Phase 5).
+- Tier-specific default budget values before launch (Q28 follow-up).

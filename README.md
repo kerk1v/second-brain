@@ -16,7 +16,12 @@ editing of the recent ~20 notes through IndexedDB with automatic merge, and
 offline-created drafts synced on reconnect) are implemented and deployed to
 https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
 in this environment). Graph view, search depth and bring-your-own AI remain
-design-only until approved.
+design-only until approved. Phase 4 decisions (graph, Meilisearch, BYO
+provider registry and embeddings/rerank, credential encryption, price catalog
+and retrieval defaults) are recorded in ADRs
+[0023](docs/decisions/0023-phase4-graph-cytoscape-links-capped.md) through
+[0028](docs/decisions/0028-phase4-chunking-hybrid-graph-defaults.md);
+implementation has not started.
 
 ## Design goals
 
@@ -47,10 +52,10 @@ design-only until approved.
 | Editor | BlockNote (Notion-style block editor) |
 | Primary database | PostgreSQL (JSONB + `tsvector`) |
 | Vectors | pgvector |
-| Full-text search | Postgres FTS, optionally projected to Meilisearch / Typesense |
+| Full-text search | Postgres FTS, projected to Meilisearch (Phase 4 decision) |
 | Attachments | S3 (new bucket in the existing Silo deployment) |
-| Realtime / sync | Yjs + Liveblocks or PartyKit |
-| Graph view | react-force-graph or Cytoscape.js |
+| Realtime / sync | Yjs + self-hosted Hocuspocus server |
+| Graph view | Cytoscape.js (Phase 4 decision) |
 | AI layer | Vercel AI SDK + BYO providers (OpenAI, Anthropic, DeepSeek, ...), opt-in embeddings/reranker, usage ledger |
 | Auth | Clerk |
 | Jobs | Temporal |

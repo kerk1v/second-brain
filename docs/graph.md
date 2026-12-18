@@ -1,10 +1,26 @@
 # Knowledge graph
 
-**Status:** proposed design. No graph feature exists yet.
+**Status:** Phase 4 design decided (ADR
+[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)); implementation
+has not started. The sections below keep the original design rationale; the
+decided points are summarized under [Phase 4 decisions](#phase-4-decisions).
 
 The graph view visualizes relationships between documents so users can
 rediscover connections. It is an exploration aid, never the only route to a
 document and never the primary navigation.
+
+## Phase 4 decisions
+
+- **Rendering library:** Cytoscape.js, dynamically imported, canvas-rendered,
+  with the connections/backlinks list as the keyboard-accessible equivalent.
+- **Edges:** explicit internal links only (`document_links` with
+  `link_type = 'wiki'` or `'mention'`). Tag hub edges, attachment nodes,
+  same-space edges and AI-extracted relations are not shown in Phase 4.
+- **Views:** local graph around the open note (depth 1 by default, depth 2
+  selectable, local node cap 150) plus a bounded workspace graph (default cap
+  300 nodes) with filters and truncation metadata.
+- Every query is tenant-scoped and excludes soft-deleted documents; node
+  payloads contain metadata only, never note bodies.
 
 ## What forms an edge
 
@@ -12,11 +28,10 @@ Explicit, user-created relationships first:
 
 1. **Wiki links / mentions** (`document_links` with `link_type = 'wiki'` or
    `'mention'`) — directed edge from source to target. Backlinks are the
-   reverse traversal.
-2. **Tags** — documents sharing a tag can be shown as a tag hub node
-   (`link_type = 'tag'` derived, toggleable).
-3. **Attachments / embeds** (optional, toggleable) — document to attachment
-   node.
+   reverse traversal. **These are the only edges in the Phase 4 graph.**
+2. **Tags** — not a Phase 4 edge; possible later as a toggleable tag hub node.
+3. **Attachments / embeds** — not a Phase 4 edge; possible later as a
+   toggleable node.
 4. **AI-extracted relations** (future, opt-in) — proposed entity/topic edges
    stored separately with provenance (`source = 'ai'`), confidence and
    model metadata. Off by default; user can hide all AI edges. Never merged
@@ -55,17 +70,17 @@ and can be clicked to create the target document.
 | react-force-graph | React-friendly, WebGL/2D/3D, simple force layouts, lighter integration | Fewer graph algorithms; large graphs still need limits |
 | Cytoscape.js | Rich layouts, graph algorithms, mature graph model | Heavier API and bundle; more custom React integration |
 
-**Proposal:** start with **react-force-graph** (2D default; 3D optional
-setting) for local exploration. Choose Cytoscape.js only if graph analysis
-(algorithms, complex layouts) becomes a requirement. Record the final choice
-in an ADR.
+**Decision (ADR [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)):**
+use **Cytoscape.js** for both local and workspace views, dynamically imported
+with canvas rendering. The earlier react-force-graph proposal was not chosen.
 
 ## ADHD-friendly graph constraints
 
 - **Default to local graph** (one hop around the open document or a selected
-  note), not a full-workspace hairball.
+  note; depth 2 selectable), not a full-workspace hairball. A capped workspace
+  graph (default 300 nodes) is also available with filters.
 - Hard node limits with a clear message and a list fallback when exceeded
-  (proposed: 150 nodes local, 500 workspace interactive; verify performance).
+  (decided: 150 nodes local, 300 workspace; verify performance).
 - Stable, readable labels on hover/focus; filter by tag, link type, date and
   AI edges.
 - Motion off when `prefers-reduced-motion` is set; animations are short and
@@ -108,6 +123,6 @@ in an ADR.
 
 ## Open decisions
 
-- react-force-graph vs Cytoscape.js.
-- Whether workspace-wide graph is offered in v1 or local-only first.
-- AI relation extraction scope and storage/retention.
+- AI relation extraction scope and storage/retention (not in Phase 4).
+- Whether tag, attachment or same-space edges are added later as optional
+  toggleable layers (not in Phase 4).

@@ -114,7 +114,7 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 - Queries always filter on `tenant_id`; the API never trusts a client filter.
 - Prefer a separate index per environment with tenant filtering, or separate
   per-tenant index where operational simplicity allows; decide with
-  Meilisearch/Typesense evaluation.
+  Meilisearch projection decision (ADR 0024).
 - A deletion or workspace purge removes projection entries by tenant and
   confirms completion before reporting deletion done.
 - No API keys with broad tenant access are exposed to browsers.

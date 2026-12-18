@@ -96,8 +96,9 @@ web publishable/secret keys). Production must not use dev auth
   runtime roles; runtime roles subject to forced RLS.
 - **S3:** new private bucket in the existing Silo deployment, with lifecycle
   rules.
-- **Search engine (optional):** self-hosted or managed Meilisearch/Typesense
-  in a private network.
+- **Search engine (optional):** self-hosted Meilisearch in a private network
+  (Phase 4 decision, ADR [0024](decisions/0024-meilisearch-deployment-phase4.md);
+  not yet deployed).
 - **Realtime:** self-hosted Hocuspocus/Yjs container(s) behind TLS WebSocket
   routing (ADR [0020](decisions/0020-realtime-provider-self-hosted.md)).
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.

@@ -133,23 +133,42 @@ has not been run; Playwright offline-browser automation is still absent (the
 offline cache/draft behavior is covered by Vitest and the live WebSocket flow
 by a manual script); integration tests are not committed.
 
-## Phase 4 — Search depth and graph
+## Phase 4 — Search depth and graph (decisions recorded, implementation not started)
 
-- BYO provider configuration (tenant/user), encrypted credential storage,
-  provider registry/adapter interface and capability metadata.
-- Chunking and opt-in embedding pipeline using a tenant provider, pgvector
-  storage and backfill jobs; FTS remains fully functional without them.
-- Hybrid retrieval with RRF and optional opt-in reranker, with FTS fallback
-  and usage ledger metering.
-- Evaluate Meilisearch vs Typesense; enable projection only if justified, with
-  tenant-filtered queries and reindex tests.
-- Local graph view (react-force-graph or Cytoscape decision), backlinks panel
-  and accessible list alternative.
-- Search and graph performance tests at target budgets.
+Phase 4 decisions: ADRs [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)
+through [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md):
+Cytoscape.js graph with internal links only and local + capped workspace
+views; self-hosted Meilisearch projection with Postgres FTS fallback;
+capability-driven BYO registry for OpenAI, Anthropic and DeepSeek with OpenAI
+embeddings and optional Cohere/Voyage rerankers; tenant + personal credentials
+encrypted with AES-256-GCM and owner/admin semantic opt-in; USD price catalog
+with optional soft/hard budgets; retrieval and graph defaults.
+
+- BYO provider configuration (tenant/user), AES-256-GCM encrypted credential
+  storage (sealed `AI_CREDENTIAL_ENCRYPTION_KEY`), provider registry/adapter
+  interface and capability metadata for OpenAI, Anthropic and DeepSeek.
+- Chunking (~400 tokens, 10% overlap) and opt-in embedding pipeline using a
+  tenant OpenAI provider (`text-embedding-3-small` default, 1536 dims),
+  pgvector storage and backfill jobs; FTS remains fully functional without
+  them.
+- Hybrid retrieval with RRF (FTS top 50 + vector top 50) and optional opt-in
+  Cohere/Voyage reranker (top ~20), with FTS fallback and usage ledger
+  metering (USD catalog, optional soft/hard budgets).
+- Deploy Meilisearch self-hosted in `secondbrain-test` as an optional derived
+  projection with tenant-filtered queries, outbox sync, search-only keys
+  server-side and reindex tests.
+- Local graph view (Cytoscape.js), internal-links-only edges, 1–2 hop local
+  view plus capped workspace graph, backlinks panel and accessible list
+  alternative.
+- Search and graph performance tests at target budgets (FTS p95 ≤ 200 ms,
+  hybrid API overhead p95 ≤ 500 ms excluding provider time, local graph p95
+  ≤ 200 ms).
 
 Exit criteria: semantic/hybrid search works only when explicitly enabled with
 configured credentials, tenant isolation tests pass, provider failure/budget
 fallback works cleanly, and graph is navigable without canvas.
+
+Status: decisions recorded (2026-12-18); implementation has not started.
 
 ## Phase 5 — AI layer (bring-your-own)
 

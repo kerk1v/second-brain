@@ -23,11 +23,11 @@ flowchart LR
   U[User browser / PWA] -->|HTTPS| WEB[Next.js web app + BFF]
   WEB -->|OIDC session| CLERK[Clerk auth]
   WEB -->|JWT over HTTPS| API[Python API]
-  WEB -->|realtime token + sync| RT[Realtime provider: Liveblocks or PartyKit]
+  WEB -->|realtime token + sync| RT[Realtime: self-hosted Hocuspocus/Yjs]
   WEB -->|route handlers| AI[Server-side AI execution: Vercel AI SDK]
   API --> PG[(PostgreSQL + pgvector + FTS)]
   API --> S3[(S3 bucket via Silo)]
-  API -->|optional projection| SEARCH[(Meilisearch or Typesense)]
+  API -->|optional projection| SEARCH[(Meilisearch, Phase 4)]
   API --> JOBS[Job system: Temporal]
   JOBS --> WORKER[Python workers]
   WORKER --> PG

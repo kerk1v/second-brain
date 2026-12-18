@@ -12,7 +12,7 @@ Compose stack, CI and the `secondbrain-test` Fleet bundle. Phase 2 delivered
 the BlockNote editor, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links,
 attachments, FTS search, PWA + Capacitor configuration, English/Spanish i18n,
 in-app reminders and quiet hours. Phase 3 delivered live collaborative editing,
-presence, snapshots and offline editing/drafts (ADRs 0020 and 0021). Do not
+presence, snapshots and offline editing/drafts (ADRs 0020 and 0021). Phase 4 decisions are recorded in ADRs 0023–0028; do not
 implement Phase 4+ graph view, search depth or AI features until explicitly
 approved.
 
