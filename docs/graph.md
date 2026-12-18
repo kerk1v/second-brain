@@ -1,0 +1,113 @@
+# Knowledge graph
+
+**Status:** proposed design. No graph feature exists yet.
+
+The graph view visualizes relationships between documents so users can
+rediscover connections. It is an exploration aid, never the only route to a
+document and never the primary navigation.
+
+## What forms an edge
+
+Explicit, user-created relationships first:
+
+1. **Wiki links / mentions** (`document_links` with `link_type = 'wiki'` or
+   `'mention'`) — directed edge from source to target. Backlinks are the
+   reverse traversal.
+2. **Tags** — documents sharing a tag can be shown as a tag hub node
+   (`link_type = 'tag'` derived, toggleable).
+3. **Attachments / embeds** (optional, toggleable) — document to attachment
+   node.
+4. **AI-extracted relations** (future, opt-in) — proposed entity/topic edges
+   stored separately with provenance (`source = 'ai'`), confidence and
+   model metadata. Off by default; user can hide all AI edges. Never merged
+   into explicit links.
+
+Unresolved wiki links ("red links") appear as ghost nodes only in local view
+and can be clicked to create the target document.
+
+## Storage
+
+- Explicit links live in `document_links` (tenant-scoped, RLS-protected) with
+  indexes on `(tenant_id, source_document_id)` and
+  `(tenant_id, target_document_id)`.
+- Derived tag edges are computed on read from `document_tags` or cached in a
+  rebuildable projection; they are not stored as link rows unless needed for
+  performance.
+- AI relations, if added, use a separate table (for example
+  `document_relations`) with `tenant_id`, `source_document_id`,
+  `target_document_id`, `relation`, `confidence`, `model`, `created_at`.
+- Graph queries are always tenant-scoped and respect soft-deleted documents.
+
+## API shape (proposed)
+
+- `GET /v1/graph?scope=local&document_id=...&depth=1&limit=...` returns nodes
+  and edges for the neighbourhood of a document.
+- `GET /v1/graph?scope=workspace&limit=...` returns a bounded workspace graph
+  (may be sampled when large) or aggregate counts when too large to render.
+- Responses are paged/bounded; every node carries document ID, title, type,
+  tags summary and degree. No content bodies are returned.
+- Backlinks endpoint: `GET /v1/documents/{id}/backlinks` with cursor paging.
+
+## Rendering library
+
+| Option | Strength | Cost |
+| --- | --- | --- |
+| react-force-graph | React-friendly, WebGL/2D/3D, simple force layouts, lighter integration | Fewer graph algorithms; large graphs still need limits |
+| Cytoscape.js | Rich layouts, graph algorithms, mature graph model | Heavier API and bundle; more custom React integration |
+
+**Proposal:** start with **react-force-graph** (2D default; 3D optional
+setting) for local exploration. Choose Cytoscape.js only if graph analysis
+(algorithms, complex layouts) becomes a requirement. Record the final choice
+in an ADR.
+
+## ADHD-friendly graph constraints
+
+- **Default to local graph** (one hop around the open document or a selected
+  note), not a full-workspace hairball.
+- Hard node limits with a clear message and a list fallback when exceeded
+  (proposed: 150 nodes local, 500 workspace interactive; verify performance).
+- Stable, readable labels on hover/focus; filter by tag, link type, date and
+  AI edges.
+- Motion off when `prefers-reduced-motion` is set; animations are short and
+  never continuous by default.
+- No auto-rotating 3D, no layout that shifts continuously while reading.
+- Provide **list and table views** of the same relationships; graph is an
+  enhancement accessible from the document's connections panel.
+
+## Performance
+
+- Precompute backlink adjacency in SQL with indexed queries; avoid loading
+  the whole workspace for local views.
+- Filter soft-deleted nodes in the query.
+- Cap edges and nodes server-side; return truncation metadata so the UI can
+  show "showing N of M connections".
+- Render in canvas/WebGL; defer layout calculation off the main interaction
+  path and cache layouts where feasible.
+- Graph code is dynamically imported so capture and editor routes stay light.
+
+## Accessibility
+
+- Graph canvas has an accessible name and description.
+- The connections/backlinks list is the keyboard-accessible equivalent and is
+  available without opening the graph.
+- Keyboard navigation can select nodes and open documents; focus order is
+  deterministic.
+- Node status and edge types are indicated by text and shape, not color alone.
+- Contrast meets WCAG 2.2 AA on the canvas theme; test both themes.
+
+## Testing
+
+- Link extraction and graph query tests (including tenant isolation and
+  soft-deleted rows).
+- Deterministic adjacency API tests with seeded graphs.
+- Performance check on a seeded workspace at the node limits.
+- Accessibility test that every connected document is reachable through the
+  list view without the canvas.
+- End-to-end smoke test: create link, open local graph, click node, open
+  document.
+
+## Open decisions
+
+- react-force-graph vs Cytoscape.js.
+- Whether workspace-wide graph is offered in v1 or local-only first.
+- AI relation extraction scope and storage/retention.
