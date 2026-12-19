@@ -126,7 +126,19 @@ export function SearchPanel({ userId, workspace }: SearchPanelProps) {
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
             {t("search.results", { total: searchQuery.data.total })}
+            {" · "}
+            {searchQuery.data.mode === "hybrid"
+              ? t("search.modeHybrid")
+              : t("search.modeKeyword")}
+            {searchQuery.data.reranked ? ` · ${t("search.reranked")}` : ""}
           </p>
+          {searchQuery.data.degraded ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t("search.degraded", {
+                reason: searchQuery.data.degraded_reason ?? "unavailable",
+              })}
+            </p>
+          ) : null}
           {searchQuery.data.items.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("search.noResults")}</p>
           ) : (

@@ -63,7 +63,8 @@ describe("SearchPanel", () => {
 
     expect(await screen.findByText("Zebra guide")).toBeInTheDocument();
     expect(screen.getByText("All about **zebras**")).toBeInTheDocument();
-    expect(screen.getByText("1 results")).toBeInTheDocument();
+    expect(screen.getByText(/1 results/)).toBeInTheDocument();
+    expect(screen.getByText(/Keyword search/)).toBeInTheDocument();
     const searchCall = fetchMock.mock.calls.find((call) => String(call[0]).includes("/search?"));
     const requested = new URL(String(searchCall?.[0]), "http://test");
     expect(requested.searchParams.get("q")).toBe("zebra");

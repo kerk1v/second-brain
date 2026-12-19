@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AISettings } from "@/components/ai-settings";
 import { SpacesPanel } from "@/components/spaces-panel";
 import { TagsPanel } from "@/components/tags-panel";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -360,6 +361,9 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
       <h2 className="text-xl font-semibold">{t("settings.manageSpaces")}</h2>
       <SpacesPanel userId={userId} workspace={workspace} />
       <TagsPanel userId={userId} workspace={workspace} />
+      {workspace.role !== "viewer" ? (
+        <AISettings userId={userId} workspace={workspace} />
+      ) : null}
     </div>
   );
 }

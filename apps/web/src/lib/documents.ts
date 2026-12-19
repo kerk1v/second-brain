@@ -39,6 +39,21 @@ export const queryKeys = {
     ["reminders", userId, tenantId] as const,
   notifications: (userId: string, tenantId: string) =>
     ["notifications", userId, tenantId] as const,
+  graph: (
+    userId: string,
+    tenantId: string,
+    scope: string,
+    documentId: string,
+    depth: number,
+  ) => ["graph", userId, tenantId, scope, documentId, depth] as const,
+  aiProviders: (userId: string, tenantId: string) =>
+    ["ai-providers", userId, tenantId] as const,
+  aiCredentials: (userId: string, tenantId: string) =>
+    ["ai-credentials", userId, tenantId] as const,
+  aiSettings: (userId: string, tenantId: string) =>
+    ["ai-settings", userId, tenantId] as const,
+  aiUsage: (userId: string, tenantId: string, period: string) =>
+    ["ai-usage", userId, tenantId, period] as const,
 };
 
 export function workspaceEndpoint(tenantId: string): string {

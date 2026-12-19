@@ -66,6 +66,7 @@ export function AppHeader({
     { href: `/app/${workspace.id}/inbox`, key: "nav.inbox" as const },
     { href: `/app/${workspace.id}/notes`, key: "nav.notes" as const },
     { href: `/app/${workspace.id}/search`, key: "nav.search" as const },
+    { href: `/app/${workspace.id}/graph`, key: "nav.graph" as const },
     { href: `/app/${workspace.id}/settings`, key: "nav.settings" as const },
   ];
 

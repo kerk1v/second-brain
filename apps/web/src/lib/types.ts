@@ -88,11 +88,6 @@ export interface SearchResult extends DocumentSummary {
   rank: number;
 }
 
-export interface SearchResponse {
-  items: SearchResult[];
-  total: number;
-}
-
 export interface Attachment {
   id: string;
   document_id: string | null;
@@ -153,4 +148,132 @@ export interface ProblemDetails {
   request_id?: string;
   current_version?: number;
   errors?: Array<{ loc: Array<string | number>; msg: string; type: string }>;
+}
+
+export interface SearchResponse {
+  items: SearchResult[];
+  total: number;
+  mode?: string;
+  degraded?: boolean;
+  degraded_reason?: string | null;
+  reranked?: boolean;
+  semantic_enabled?: boolean;
+}
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  kind: "document" | "ghost";
+  degree: number;
+  updated_at?: string | null;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  link_type: string;
+}
+
+export interface GraphResponse {
+  scope: "local" | "workspace";
+  depth: number;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  truncated: boolean;
+  total_nodes: number;
+}
+
+export interface AIProviderModel {
+  model: string;
+  capabilities: string[];
+  dimensions: number[];
+  reasoning_efforts: string[];
+  context_window: number | null;
+}
+
+export interface AIProvider {
+  id: string;
+  label: string;
+  capabilities: string[];
+  default_models: Record<string, string>;
+  models: AIProviderModel[];
+}
+
+export interface AICredentialConfig {
+  default_model?: string;
+  default_reasoning_effort?: string;
+}
+
+export interface AICredential {
+  id: string;
+  provider: string;
+  scope: "tenant" | "user";
+  label: string;
+  credential_hint: string;
+  status: string;
+  config: AICredentialConfig;
+  last_verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceAISettings {
+  semantic_enabled: boolean;
+  embedding_provider: string | null;
+  embedding_model: string | null;
+  embedding_dimensions: number;
+  embedding_generation: string;
+  rerank_enabled: boolean;
+  rerank_provider: string | null;
+  rerank_model: string | null;
+  monthly_budget_usd: number | null;
+  soft_warning_percent: number;
+  allow_personal_credentials: boolean;
+  reembed_status: string | null;
+  reembed_target_provider: string | null;
+  reembed_target_model: string | null;
+  reembed_target_generation: string | null;
+  embedding_credential_configured: boolean;
+  rerank_credential_configured: boolean;
+  user_monthly_budget_usd: number | null;
+}
+
+export interface AIBudgetState {
+  monthly_budget_usd: number | null;
+  spent_usd: number;
+  ratio: number | null;
+  soft_limit_reached: boolean;
+  hard_cap_reached: boolean;
+}
+
+export interface AIUsageSummary {
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  estimated_cost: number;
+  currency: string;
+  by_feature: Array<{
+    feature: string;
+    requests: number;
+    total_tokens: number;
+    estimated_cost: number;
+  }>;
+  by_model: Array<{
+    provider: string;
+    model: string;
+    requests: number;
+    total_tokens: number;
+    estimated_cost: number;
+  }>;
+  budget: AIBudgetState;
+}
+
+export interface AIUsageResponse {
+  period: string;
+  currency: string;
+  pricing_version: string;
+  estimated: boolean;
+  user: AIUsageSummary;
+  workspace: AIUsageSummary | null;
 }

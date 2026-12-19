@@ -31,7 +31,15 @@ export function BacklinksPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("editor.backlinks")}</CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle>{t("editor.backlinks")}</CardTitle>
+          <Link
+            href={`/app/${workspace.id}/graph?document_id=${encodeURIComponent(documentId)}`}
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            {t("graph.openInGraph")}
+          </Link>
+        </div>
       </CardHeader>
       <CardContent>
         {backlinksQuery.isLoading ? (
