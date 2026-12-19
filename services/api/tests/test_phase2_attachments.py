@@ -243,7 +243,10 @@ async def test_confirm_detects_size_and_type_mismatch(client, admin_engine, app)
         count = await conn.scalar(
             select(func.count())
             .select_from(outbox_events)
-            .where(outbox_events.c.tenant_id == tenant_id)
+            .where(
+                outbox_events.c.tenant_id == tenant_id,
+                outbox_events.c.event_type == "attachment.ready",
+            )
         )
     assert count == 0
 

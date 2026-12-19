@@ -40,3 +40,47 @@ class AttachmentPreviewWorkflow:
             start_to_close_timeout=timedelta(seconds=60),
         )
         return str(result.get("status", "done"))
+
+
+@workflow.defn
+class DocumentProcessingWorkflow:
+    @workflow.run
+    async def run(self, tenant_id: str, document_id: str, event_type: str) -> str:
+        result = await workflow.execute_activity(
+            "process_document_event",
+            args=[tenant_id, document_id, event_type],
+            start_to_close_timeout=timedelta(seconds=120),
+        )
+        if isinstance(result, dict):
+            return str(result.get("embedding") or "done")
+        return "done"
+
+
+@workflow.defn
+class SemanticBackfillWorkflow:
+    @workflow.run
+    async def run(
+        self, tenant_id: str, generation: str, provider: str, model: str
+    ) -> str:
+        result = await workflow.execute_activity(
+            "backfill_workspace",
+            args=[tenant_id, generation, provider, model],
+            start_to_close_timeout=timedelta(hours=6),
+        )
+        if isinstance(result, dict):
+            return str(result.get("status") or "done")
+        return "done"
+
+
+@workflow.defn
+class SearchReindexWorkflow:
+    @workflow.run
+    async def run(self, tenant_id: str) -> str:
+        result = await workflow.execute_activity(
+            "reindex_workspace",
+            args=[tenant_id],
+            start_to_close_timeout=timedelta(hours=1),
+        )
+        if isinstance(result, dict):
+            return str(result.get("status") or "done")
+        return "done"

@@ -29,6 +29,7 @@ from app.documents.schemas import (
 )
 from app.documents.service import (
     document_detail_dict,
+    enqueue_outbox,
     ensure_space_exists,
     get_tags_for_documents,
     resolve_links_to_renamed_document,
@@ -196,6 +197,14 @@ async def create_document(
                 document_id=doc_id,
                 tag_names=payload.tag_names,
             )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.changed",
+            aggregate_type="document",
+            aggregate_id=doc_id,
+            payload={"document_id": str(doc_id)},
+        )
         detail = await document_detail_dict(conn, tenant_id, doc_id)
     assert detail is not None
     return _detail(detail)
@@ -254,6 +263,14 @@ async def quick_capture(
                 document_id=doc_id,
                 tag_names=payload.tag_names,
             )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.changed",
+            aggregate_type="document",
+            aggregate_id=doc_id,
+            payload={"document_id": str(doc_id)},
+        )
         detail = await document_detail_dict(conn, tenant_id, doc_id)
     assert detail is not None
     return _detail(detail)
@@ -392,6 +409,14 @@ async def update_document(
                 document_id=document_id,
                 tag_names=payload.tag_names,
             )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.changed",
+            aggregate_type="document",
+            aggregate_id=document_id,
+            payload={"document_id": str(document_id)},
+        )
         detail = await document_detail_dict(conn, tenant_id, document_id)
     assert detail is not None
     return _detail(detail)
@@ -431,6 +456,14 @@ async def delete_document(
                 pins.c.tenant_id == tenant_id,
                 pins.c.document_id == document_id,
             )
+        )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.deleted",
+            aggregate_type="document",
+            aggregate_id=document_id,
+            payload={"document_id": str(document_id)},
         )
     return Response(status_code=204)
 

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.documents.content import content_hash
 from app.documents.plaintext import extract_plaintext
-from app.documents.service import snapshot_version, sync_wiki_links
+from app.documents.service import enqueue_outbox, snapshot_version, sync_wiki_links
 from app.errors import ProblemException
 from app.models import documents, realtime_document_states, realtime_snapshots
 from app.tenancy import tenant_transaction
@@ -107,6 +107,14 @@ async def persist_realtime_snapshot(
             tenant_id=tenant_id,
             document_id=document_id,
             plaintext=plaintext,
+        )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.changed",
+            aggregate_type="document",
+            aggregate_id=document_id,
+            payload={"document_id": str(document_id)},
         )
         await conn.execute(
             insert(realtime_snapshots).values(
