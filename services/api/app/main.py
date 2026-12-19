@@ -17,6 +17,7 @@ from app.db import create_db_engine
 from app.documents.router import router as documents_router
 from app.errors import RequestIdMiddleware, install_exception_handlers
 from app.exports.router import router as exports_router
+from app.graph.router import router as graph_router
 from app.health import router as health_router
 from app.notifications.router import router as notifications_router
 from app.now.router import router as now_router
@@ -108,6 +109,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tags_router)
     app.include_router(now_router)
     app.include_router(ai_router)
+    app.include_router(graph_router)
     app.include_router(search_router)
     app.include_router(attachments_router)
     app.include_router(preferences_router)
