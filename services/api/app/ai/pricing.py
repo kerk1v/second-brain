@@ -76,4 +76,4 @@ def compute_cost(
         + Decimal(reasoning_tokens) * price.reasoning_price_per_million
     ) / million
     cost += Decimal(request_units) * price.request_price_usd
-    return cost.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+    return cost.quantize(Decimal("0.000000001"), rounding=ROUND_HALF_UP)

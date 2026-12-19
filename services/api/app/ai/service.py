@@ -272,42 +272,45 @@ async def _month_spend(
 async def budget_state(
     conn: AsyncConnection,
     tenant_id: uuid.UUID,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
 ) -> dict[str, Any]:
     workspace = await fetch_workspace_settings(conn, tenant_id)
     start, end = month_bounds()
     tenant_spent = await _month_spend(
         conn, tenant_id, start, end, credential_scope="tenant"
     )
-    user_spent = await _month_spend(conn, tenant_id, start, end, user_id=user_id)
-    user_row = (
-        await conn.execute(
-            select(ai_user_settings.c.monthly_budget_usd).where(
-                ai_user_settings.c.tenant_id == tenant_id,
-                ai_user_settings.c.user_id == user_id,
-            )
-        )
-    ).scalar_one_or_none()
     tenant_budget = workspace.get("monthly_budget_usd")
     soft_percent = int(workspace.get("soft_warning_percent") or 80)
-    return {
+    state: dict[str, Any] = {
         "tenant": _budget_status(
             tenant_spent,
             Decimal(str(tenant_budget)) if tenant_budget is not None else None,
             soft_percent,
         ),
-        "user": _budget_status(
+        "user": None,
+    }
+    if user_id is not None:
+        user_spent = await _month_spend(conn, tenant_id, start, end, user_id=user_id)
+        user_row = (
+            await conn.execute(
+                select(ai_user_settings.c.monthly_budget_usd).where(
+                    ai_user_settings.c.tenant_id == tenant_id,
+                    ai_user_settings.c.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        state["user"] = _budget_status(
             user_spent,
             Decimal(str(user_row)) if user_row is not None else None,
             soft_percent,
-        ),
-    }
+        )
+    return state
 
 
 async def check_budget_for_scope(
     conn: AsyncConnection,
     tenant_id: uuid.UUID,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     credential_scope: str,
 ) -> None:
     state = await budget_state(conn, tenant_id, user_id)
@@ -318,7 +321,7 @@ async def check_budget_for_scope(
             "The workspace monthly AI budget has been reached",
             budget=state["tenant"],
         )
-    if state["user"]["hard_cap_reached"]:
+    if user_id is not None and state["user"] and state["user"]["hard_cap_reached"]:
         raise ProblemException(
             429,
             "ai-budget-exceeded",
