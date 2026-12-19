@@ -26,6 +26,7 @@ from app.realtime.router import service_router as realtime_service_router
 from app.realtime.router import user_router as realtime_user_router
 from app.reminders.router import router as reminders_router
 from app.reminders.scheduler import NullScheduler, TemporalScheduler
+from app.search.meili import MeiliClient
 from app.search.router import router as search_router
 from app.spaces.router import router as spaces_router
 from app.tags.router import router as tags_router
@@ -74,6 +75,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.s3_storage = S3Storage(settings)
     else:
         app.state.s3_storage = None
+    if settings.meilisearch_enabled and settings.meilisearch_url and settings.meilisearch_api_key:
+        app.state.meili_client = MeiliClient(settings)
+    else:
+        app.state.meili_client = None
     if settings.auth_mode == "clerk":
         app.state.clerk_verifier = ClerkVerifier(
             issuer=settings.clerk_issuer or "",

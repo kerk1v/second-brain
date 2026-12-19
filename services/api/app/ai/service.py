@@ -228,20 +228,20 @@ async def upsert_user_budget(
 
 
 def _budget_status(spent: Decimal, budget: Decimal | None, soft_percent: int) -> dict[str, Any]:
-    if budget is None or budget <= 0:
+    if budget is None:
         return {
-            "monthly_budget_usd": float(budget) if budget is not None else None,
+            "monthly_budget_usd": None,
             "spent_usd": float(spent),
             "ratio": None,
             "soft_limit_reached": False,
             "hard_cap_reached": False,
         }
-    ratio = float(spent / budget)
+    ratio = float(spent / budget) if budget > 0 else None
     soft_threshold = budget * Decimal(soft_percent) / Decimal(100)
     return {
         "monthly_budget_usd": float(budget),
         "spent_usd": float(spent),
-        "ratio": round(ratio, 4),
+        "ratio": round(ratio, 4) if ratio is not None else None,
         "soft_limit_reached": spent >= soft_threshold,
         "hard_cap_reached": spent >= budget,
     }
