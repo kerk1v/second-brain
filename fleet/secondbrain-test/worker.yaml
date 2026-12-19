@@ -34,7 +34,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: worker
-          image: ghcr.io/kerk1v/second-brain-api@sha256:71c7b5fd8e191cd121687163ce6bdf179f08604c73f62132122c79a454b8ae42
+          image: ghcr.io/kerk1v/second-brain-api@sha256:2f49edbf8d7ae1ee9ef293c20940437ebc5a5588de1f0107ec8bf141df4f39a6
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
