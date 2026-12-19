@@ -45,6 +45,12 @@ async def test_tenant_tables_have_forced_rls_and_policies(admin_engine) -> None:
             "outbox_events",
             "realtime_snapshots",
             "realtime_document_states",
+            "ai_provider_configs",
+            "ai_workspace_settings",
+            "ai_user_settings",
+            "ai_usage",
+            "document_chunks",
+            "search_sync_state",
         }
         for table in tenant_tables:
             row = (
@@ -124,7 +130,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0003_phase3"
+    assert revision == "0004_phase4"
 
 
 async def test_fts_generated_column_indexes_title_and_body(admin_engine) -> None:

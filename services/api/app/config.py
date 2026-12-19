@@ -49,6 +49,22 @@ class Settings(BaseSettings):
     realtime_secret: str | None = None
     realtime_ttl_seconds: int = 900
 
+    ai_credential_encryption_key: str | None = None
+    ai_credential_key_id: str = "v1"
+    ai_credential_previous_keys: str | None = None
+    ai_openai_base_url: str = "https://api.openai.com/v1"
+    ai_anthropic_base_url: str = "https://api.anthropic.com"
+    ai_deepseek_base_url: str = "https://api.deepseek.com"
+    ai_cohere_base_url: str = "https://api.cohere.com"
+    ai_voyage_base_url: str = "https://api.voyageai.com"
+    ai_provider_timeout_seconds: float = 20.0
+
+    meilisearch_url: str | None = None
+    meilisearch_api_key: str | None = None
+    meilisearch_search_key: str | None = None
+    meilisearch_enabled: bool = True
+    meilisearch_timeout_seconds: float = 3.0
+
     cors_origins: list[str] = []
     otel_exporter_otlp_endpoint: str | None = None
     otel_service_name: str = "second-brain-api"

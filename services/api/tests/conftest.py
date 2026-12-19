@@ -30,6 +30,7 @@ RUNTIME_URL = os.environ.get(
 )
 
 API_DIR = Path(__file__).resolve().parents[1]
+TEST_AI_KEY = base64.b64encode(bytes(range(32))).decode()
 
 
 def _plain_dsn(url: str) -> str:
@@ -121,6 +122,9 @@ def settings() -> Settings:
         realtime_url="wss://realtime.test/realtime",
         realtime_secret="test-realtime-secret-not-for-production",
         realtime_ttl_seconds=900,
+        ai_credential_encryption_key=TEST_AI_KEY,
+        ai_credential_key_id="v1",
+        ai_credential_previous_keys=None,
     )
 
 

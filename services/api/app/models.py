@@ -8,12 +8,35 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    Numeric,
     Table,
     Text,
     UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.types import UserDefinedType
+
+
+class Vector(UserDefinedType):
+    """pgvector vector(1536) column type without a runtime dependency."""
+
+    cache_ok = True
+
+    def __init__(self, dimensions: int = 1536) -> None:
+        self.dimensions = dimensions
+
+    def get_col_spec(self, **kw: object) -> str:
+        return f"vector({self.dimensions})"
+
+    def bind_processor(self, dialect):  # noqa: ANN001, ANN201
+        def process(value):  # noqa: ANN001, ANN202
+            if value is None or isinstance(value, str):
+                return value
+            return "[" + ",".join(f"{float(item):.8g}" for item in value) + "]"
+
+        return process
+
 
 metadata = MetaData()
 
@@ -252,4 +275,126 @@ realtime_document_states = Table(
     Column("state", LargeBinary, nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     UniqueConstraint("tenant_id", "document_id", name="realtime_document_states_pkey"),
+)
+
+ai_provider_configs = Table(
+    "ai_provider_configs",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("scope", Text, nullable=False),
+    Column("owner_user_id", UUID(as_uuid=True), nullable=True),
+    Column("provider", Text, nullable=False),
+    Column("label", Text, nullable=False, server_default=""),
+    Column("encrypted_credentials", LargeBinary, nullable=False),
+    Column("credential_hint", Text, nullable=False, server_default=""),
+    Column("config", JSONB, nullable=False, server_default="{}"),
+    Column("status", Text, nullable=False, server_default="active"),
+    Column("last_verified_at", DateTime(timezone=True), nullable=True),
+    Column("created_by", UUID(as_uuid=True), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("deleted_at", DateTime(timezone=True), nullable=True),
+)
+
+ai_workspace_settings = Table(
+    "ai_workspace_settings",
+    metadata,
+    Column("tenant_id", UUID(as_uuid=True), primary_key=True),
+    Column("semantic_enabled", Boolean, nullable=False, server_default="false"),
+    Column("embedding_provider", Text, nullable=True),
+    Column("embedding_model", Text, nullable=True),
+    Column("embedding_dimensions", Integer, nullable=False, server_default="1536"),
+    Column("embedding_generation", Text, nullable=False, server_default="gen-default"),
+    Column("rerank_enabled", Boolean, nullable=False, server_default="false"),
+    Column("rerank_provider", Text, nullable=True),
+    Column("rerank_model", Text, nullable=True),
+    Column("monthly_budget_usd", Numeric(12, 4), nullable=True),
+    Column("soft_warning_percent", Integer, nullable=False, server_default="80"),
+    Column("allow_personal_credentials", Boolean, nullable=False, server_default="true"),
+    Column("reembed_status", Text, nullable=True),
+    Column("reembed_target_provider", Text, nullable=True),
+    Column("reembed_target_model", Text, nullable=True),
+    Column("reembed_target_generation", Text, nullable=True),
+    Column("reembed_started_at", DateTime(timezone=True), nullable=True),
+    Column("updated_by", UUID(as_uuid=True), nullable=True),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+ai_user_settings = Table(
+    "ai_user_settings",
+    metadata,
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
+    Column("monthly_budget_usd", Numeric(12, 4), nullable=True),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("tenant_id", "user_id", name="ai_user_settings_pkey"),
+)
+
+ai_usage = Table(
+    "ai_usage",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=True),
+    Column("provider_config_id", UUID(as_uuid=True), nullable=True),
+    Column("credential_scope", Text, nullable=True),
+    Column("feature", Text, nullable=False),
+    Column("provider", Text, nullable=False),
+    Column("model", Text, nullable=False),
+    Column("reasoning_effort", Text, nullable=True),
+    Column("input_tokens", Integer, nullable=False, server_default="0"),
+    Column("output_tokens", Integer, nullable=False, server_default="0"),
+    Column("cached_input_tokens", Integer, nullable=False, server_default="0"),
+    Column("reasoning_tokens", Integer, nullable=False, server_default="0"),
+    Column("total_tokens", Integer, nullable=False, server_default="0"),
+    Column("request_units", Integer, nullable=False, server_default="1"),
+    Column("usage_is_estimated", Boolean, nullable=False, server_default="false"),
+    Column("price_version", Text, nullable=False, server_default=""),
+    Column("input_price_per_million", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("output_price_per_million", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("cached_input_price_per_million", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("reasoning_price_per_million", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("request_price_usd", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("currency", Text, nullable=False, server_default="USD"),
+    Column("estimated_cost", Numeric(14, 6), nullable=False, server_default="0"),
+    Column("latency_ms", Integer, nullable=True),
+    Column("status", Text, nullable=False, server_default="ok"),
+    Column("request_id", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+document_chunks = Table(
+    "document_chunks",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("document_id", UUID(as_uuid=True), nullable=False),
+    Column("generation", Text, nullable=False, server_default="gen-default"),
+    Column("chunk_index", Integer, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("token_count", Integer, nullable=False),
+    Column("content_hash", Text, nullable=False),
+    Column("embedding", Vector(1536), nullable=True),
+    Column("embedding_provider", Text, nullable=True),
+    Column("embedding_model", Text, nullable=True),
+    Column("embedding_dimensions", Integer, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint(
+        "tenant_id", "document_id", "generation", "chunk_index", name="document_chunks_unique_chunk"
+    ),
+)
+
+search_sync_state = Table(
+    "search_sync_state",
+    metadata,
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("document_id", UUID(as_uuid=True), nullable=False),
+    Column("target", Text, nullable=False),
+    Column("indexed_version", Integer, nullable=False, server_default="0"),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("last_error", Text, nullable=True),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("tenant_id", "document_id", "target", name="search_sync_state_pkey"),
 )
