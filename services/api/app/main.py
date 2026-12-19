@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.router import router as ai_router
 from app.attachments.router import router as attachments_router
 from app.attachments.storage import S3Storage
 from app.auth.clerk import ClerkVerifier
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(spaces_router)
     app.include_router(tags_router)
     app.include_router(now_router)
+    app.include_router(ai_router)
     app.include_router(search_router)
     app.include_router(attachments_router)
     app.include_router(preferences_router)
