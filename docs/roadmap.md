@@ -167,7 +167,7 @@ Exit criteria: semantic/hybrid search works only when explicitly enabled with
 configured credentials, tenant isolation tests pass, provider failure/budget
 fallback works cleanly, and graph is navigable without canvas.
 
-Status: implemented and verified on the test deployment (backend 107 tests,
+Status: implemented and verified on the test deployment (backend 102 tests,
 realtime 9, web 43). Migration `0004_phase4` adds the AI credential/settings/
 usage and chunk/search-projection tables with forced RLS. BYO provider
 configuration, AES-256-GCM credentials, opt-in OpenAI embeddings with pgvector
@@ -175,9 +175,14 @@ chunks and generation-based re-embedding, hybrid RRF search with Cohere/Voyage
 reranking and FTS fallback, self-hosted Meilisearch (`secondbrain-meilisearch`)
 with tenant-filtered projection/reindex, and the graph API + Cytoscape view
 are live. The catalog is `services/api/app/ai/model_pricing.json` (USD).
-Remaining caveats: provider calls were verified with fake HTTP transports and
-live smoke checks without real provider keys; no formal search-load benchmark
-was run; graph edges are internal links only as decided.
+Live checks included provider catalog/credential lifecycle without real keys,
+settings validation, user budget, local/workspace graph with a ghost node,
+Meilisearch projection via worker workflow (unique-term and typo search
+against the public URL), search reindex (8 documents synced) and the
+authenticated graph page. Remaining caveats: provider calls were verified
+with fake HTTP transports and live smoke checks without real provider keys;
+no formal search-load benchmark was run; graph edges are internal links only
+as decided.
 
 ## Phase 5 — AI layer (bring-your-own)
 
