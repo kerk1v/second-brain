@@ -4,24 +4,20 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 3 implemented.** Phase 1 foundations, Phase 2 (BlockNote
-editor with debounced save/version history, quick capture/Inbox, Now view and
-Focus Mode, spaces/tags/wiki links/backlinks, attachments through Silo S3 with
-previews and deferred scanning, PostgreSQL FTS search, PWA + Capacitor
-configuration, English/Spanish UI, in-app reminders with quiet hours, and a
-self-hosted Temporal worker) and Phase 3 (self-hosted Hocuspocus/Yjs realtime
-server, live collaborative BlockNote editing with presence and Focus Mode
-hiding, debounced and explicit snapshots persisted as versions, offline
-editing of the recent ~20 notes through IndexedDB with automatic merge, and
-offline-created drafts synced on reconnect) are implemented and deployed to
-https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
-in this environment). Graph view, search depth and bring-your-own AI remain
-design-only until approved. Phase 4 decisions (graph, Meilisearch, BYO
-provider registry and embeddings/rerank, credential encryption, price catalog
-and retrieval defaults) are recorded in ADRs
-[0023](docs/decisions/0023-phase4-graph-cytoscape-links-capped.md) through
-[0028](docs/decisions/0028-phase4-chunking-hybrid-graph-defaults.md);
-implementation has not started.
+**Status: Phase 4 implemented.** Phases 1–3 (foundations; BlockNote editor with
+version history, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links/
+backlinks, Silo attachments, FTS search, PWA/Capacitor, English/Spanish UI,
+reminders/quiet hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime
+editing with presence, snapshots and offline editing/drafts) and Phase 4
+(capability-driven BYO provider registry for OpenAI, Anthropic, DeepSeek and
+Cohere/Voyage rerankers; AES-256-GCM encrypted tenant/personal credentials;
+opt-in semantic indexing with OpenAI embeddings, pgvector chunks and atomic
+re-embed generations; hybrid search with RRF, optional reranking and usage/
+budget metering; self-hosted Meilisearch derived projection with Postgres FTS
+fallback; Cytoscape.js knowledge graph with accessible list alternative) are
+implemented and deployed to https://sb-test.kerkhoff.es with test-mode
+sign-in (no Clerk credentials exist in this environment). Chat-style AI
+features (Phase 5) and later phases remain design-only until approved.
 
 ## Design goals
 

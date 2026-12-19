@@ -1,6 +1,6 @@
 # Deployment
 
-**Status:** Phases 1–3 are implemented and run on the k3s test cluster.
+**Status:** Phases 1–4 are implemented and run on the k3s test cluster.
 Production infrastructure (staging/production namespaces, secret manager
 automation, backups/PITR) remains proposed design.
 
@@ -22,10 +22,10 @@ No production data is copied to local or staging environments.
 | Namespace | `secondbrain-test` (declared in the app bundle with keep annotation) |
 | Fleet workspace | `kerk1v`; GitRepo `secondbrain-test` registered in `spainip/infra` |
 | Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
-| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
+| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-meilisearch` (Meilisearch v1.60.2 derived search projection), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
 | Images | `ghcr.io/kerk1v/second-brain-api`, `ghcr.io/kerk1v/second-brain-web` and `ghcr.io/kerk1v/second-brain-realtime`, digest pinned |
-| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data` |
-| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`) |
+| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data`; 2Gi `secondbrain-meilisearch-data` |
+| Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY`) |
 | Object storage | Silo bucket `secondbrain-test` (private, no versioning), policy `secondbrain-test-only`, user `secondbrain-test` |
 | Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
 | Migrations | API init container runs `alembic upgrade head` as the `postgres` owner; API uses `secondbrain_app` (`NOBYPASSRLS`) |
@@ -85,6 +85,33 @@ web publishable/secret keys). Production must not use dev auth
 - No new PVC or external service is needed; room state is persisted in
   Postgres through the API.
 
+## Phase 4 deployment (implemented in `secondbrain-test`)
+
+- `Deployment/secondbrain-meilisearch` runs
+  `getmeili/meilisearch:v1.60.2` (digest pinned, non-root, read-only rootfs)
+  with `MEILI_ENV=production`, analytics disabled, a 2Gi retained-local-path
+  data volume and the master key from `MEILISEARCH_MASTER_KEY`. The API
+  derives and caches a search-only key at runtime; keys never reach the
+  browser. The service is internal (`secondbrain-meilisearch:7700`), not in
+  the IngressRoute.
+- API and worker receive `AI_CREDENTIAL_KEY_ID=v1`,
+  `AI_CREDENTIAL_ENCRYPTION_KEY` (sealed random 32-byte base64 AES-256-GCM
+  key), `MEILISEARCH_URL=http://secondbrain-meilisearch:7700`,
+  `MEILISEARCH_ENABLED=true` and `MEILISEARCH_API_KEY` from the sealed
+  master key.
+- Migration `0004_phase4` is applied by the API init container and adds the
+  AI credential/settings/usage tables, `document_chunks` (pgvector, HNSW)
+  and `search_sync_state`, all forced-RLS.
+- The Temporal worker registers the new document-processing, semantic
+  backfill/re-embed and search-reindex workflows and activities; the outbox
+  relay maps `document.changed`, `document.deleted`, `semantic.backfill`,
+  `semantic.reembed` and `search.reindex`.
+- No project-owned AI keys exist: AI features stay disabled until a tenant
+  credential (owner/admin) or personal credential is added and the named
+  feature is enabled.
+- Local Compose includes a `meilisearch` service and local-only AI key /
+  Meilisearch env values.
+
 ## Production topology (proposed)
 
 - **Web:** Next.js container, at least two replicas behind TLS.
@@ -96,9 +123,8 @@ web publishable/secret keys). Production must not use dev auth
   runtime roles; runtime roles subject to forced RLS.
 - **S3:** new private bucket in the existing Silo deployment, with lifecycle
   rules.
-- **Search engine (optional):** self-hosted Meilisearch in a private network
-  (Phase 4 decision, ADR [0024](decisions/0024-meilisearch-deployment-phase4.md);
-  not yet deployed).
+- **Search engine (optional):** self-hosted Meilisearch in the private
+  network (Phase 4, ADR [0024](decisions/0024-meilisearch-deployment-phase4.md)).
 - **Realtime:** self-hosted Hocuspocus/Yjs container(s) behind TLS WebSocket
   routing (ADR [0020](decisions/0020-realtime-provider-self-hosted.md)).
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
@@ -127,6 +153,8 @@ Indicative groups:
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
 | Realtime | `REALTIME_URL` (public `wss://` URL given to clients), `REALTIME_SECRET` (shared HS256 token signing key and HMAC snapshot-callback key), `REALTIME_TTL_SECONDS` (default 900); realtime server also uses `API_BASE_URL`, `PORT`, `REALTIME_DEBOUNCE_MS`, `REALTIME_MAX_DEBOUNCE_MS` |
+| AI credentials | `AI_CREDENTIAL_ENCRYPTION_KEY` (sealed base64 32-byte AES-256-GCM key), `AI_CREDENTIAL_KEY_ID` (default `v1`), optional `AI_CREDENTIAL_PREVIOUS_KEYS` JSON map for rotation; provider base URL overrides for testing; no project provider keys |
+| Search projection | `MEILISEARCH_URL`, `MEILISEARCH_API_KEY` (master/admin key used server-side to derive the search-only key; or static `MEILISEARCH_SEARCH_KEY`), `MEILISEARCH_ENABLED` feature flag |
 | Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
 | AI | `AI_PLATFORM_ENABLED` (optional kill switch), `AI_CREDENTIAL_ENCRYPTION_KEY`/KMS key reference, provider registry and price catalog config. No platform-owned provider API keys (AI is BYO per user/tenant). |
 | Jobs | job-system connection/config per chosen system |

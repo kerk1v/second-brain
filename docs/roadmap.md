@@ -1,8 +1,7 @@
 # Roadmap
 
-**Status:** Phases 1, 2 and 3 are implemented and deployed to the test
-cluster (2026-12-18). Phase 4 and later remain design-only until explicitly
-approved.
+**Status:** Phases 1–4 are implemented and deployed to the test cluster
+(2026-12-19). Phase 5 and later remain design-only until explicitly approved.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
@@ -133,7 +132,7 @@ has not been run; Playwright offline-browser automation is still absent (the
 offline cache/draft behavior is covered by Vitest and the live WebSocket flow
 by a manual script); integration tests are not committed.
 
-## Phase 4 — Search depth and graph (decisions recorded, implementation not started)
+## Phase 4 — Search depth and graph (implemented)
 
 Phase 4 decisions: ADRs [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)
 through [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md):
@@ -168,7 +167,17 @@ Exit criteria: semantic/hybrid search works only when explicitly enabled with
 configured credentials, tenant isolation tests pass, provider failure/budget
 fallback works cleanly, and graph is navigable without canvas.
 
-Status: decisions recorded (2026-12-18); implementation has not started.
+Status: implemented and verified on the test deployment (backend 107 tests,
+realtime 9, web 43). Migration `0004_phase4` adds the AI credential/settings/
+usage and chunk/search-projection tables with forced RLS. BYO provider
+configuration, AES-256-GCM credentials, opt-in OpenAI embeddings with pgvector
+chunks and generation-based re-embedding, hybrid RRF search with Cohere/Voyage
+reranking and FTS fallback, self-hosted Meilisearch (`secondbrain-meilisearch`)
+with tenant-filtered projection/reindex, and the graph API + Cytoscape view
+are live. The catalog is `services/api/app/ai/model_pricing.json` (USD).
+Remaining caveats: provider calls were verified with fake HTTP transports and
+live smoke checks without real provider keys; no formal search-load benchmark
+was run; graph edges are internal links only as decided.
 
 ## Phase 5 — AI layer (bring-your-own)
 

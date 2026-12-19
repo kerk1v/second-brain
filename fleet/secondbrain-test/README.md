@@ -1,6 +1,6 @@
-# secondbrain-test — Phase 1–3 test deployment
+# secondbrain-test — Phase 1–4 test deployment
 
-Runs Second Brain Phases 1–3 on the `spainip-k3s` cluster in the
+Runs Second Brain Phases 1–4 on the `spainip-k3s` cluster in the
 `secondbrain-test` namespace, in the `kerk1v` Fleet workspace.
 
 Public URL: **https://sb-test.kerkhoff.es**
@@ -20,20 +20,23 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `Deployment/secondbrain-temporal-ui` | `temporalio/ui:2.61.0` (digest pinned) | Temporal UI, internal service only (not in Ingress) |
 | `Deployment/secondbrain-web` | `ghcr.io/kerk1v/second-brain-web` (digest pinned) | Next.js app + BFF proxy |
 | `Deployment/secondbrain-realtime` | `ghcr.io/kerk1v/second-brain-realtime` (digest pinned) | Self-hosted Hocuspocus/Yjs realtime server (Phase 3) |
+| `Deployment/secondbrain-meilisearch` | `getmeili/meilisearch:v1.60.2` (digest pinned) | Optional derived search projection (Phase 4); never authoritative |
 | `Service/secondbrain-postgres` | — | `:5432` inside the namespace |
 | `Service/secondbrain-api` | — | `:8000`, not exposed publicly |
 | `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
 | `Service/secondbrain-realtime` | — | `:1234`, exposed only through the `/realtime` WebSocket route |
+| `Service/secondbrain-meilisearch` | — | `:7700` inside the namespace (not exposed publicly) |
 | `Service/secondbrain-temporal` | — | `:7233` inside the namespace |
 | `Service/secondbrain-temporal-ui` | — | `:8080` inside the namespace |
 | `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es` (web) and `/realtime` (WebSocket to realtime), TLS via `acmeresolver` |
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
-| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET` |
+| `PersistentVolumeClaim/secondbrain-meilisearch-data` | 2Gi `retained-local-path` | Meilisearch projection data (rebuildable) |
+| `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY` |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
-RLS policies are enabled by migrations `0001_initial`, `0002_phase2` and
-`0003_phase3`.
+RLS policies are enabled by migrations `0001_initial`, `0002_phase2`,
+`0003_phase3` and `0004_phase4`.
 
 ## Test-mode authentication
 
@@ -59,6 +62,11 @@ dev auth.
 - `REALTIME_SECRET` — shared HS256 key for realtime room tokens (API signs,
   realtime server verifies) and HMAC-SHA256 key for snapshot callbacks
   (realtime server signs, API verifies)
+- `AI_CREDENTIAL_ENCRYPTION_KEY` — base64 32-byte AES-256-GCM key encrypting
+  BYO provider credentials (`AI_CREDENTIAL_KEY_ID=v1`; rotation via
+  `AI_CREDENTIAL_PREVIOUS_KEYS`)
+- `MEILISEARCH_MASTER_KEY` — Meilisearch master key; the API derives and
+  caches a search-only key from it at runtime (never sent to the browser)
 
 To rotate, seal a new SealedSecret with the controller certificate and
 `kubeseal --format yaml --cert ...`, then update the DB passwords or session
@@ -84,7 +92,8 @@ git push origin main
 CI builds images on `main` as
 `ghcr.io/kerk1v/second-brain-{api,web,realtime}`. Bump the digest pins in
 `api.yaml`, `worker.yaml` (API image), `web.yaml` and `realtime.yaml` after
-CI finishes, then push.
+CI finishes, then push. The Meilisearch image is pinned in
+`meilisearch.yaml`.
 Fleet polls the repository; to force an immediate sync:
 
 ```sh
@@ -124,5 +133,9 @@ kubectl -n secondbrain-test exec deploy/secondbrain-postgres -- \
 - `kubectl -n secondbrain-test logs deploy/secondbrain-web` for BFF errors.
 - `kubectl -n secondbrain-test logs deploy/secondbrain-realtime` for WebSocket
   auth, room sync and snapshot errors.
+- `kubectl -n secondbrain-test logs deploy/secondbrain-meilisearch` for search
+  projection issues; Postgres FTS remains the fallback when it is unavailable.
+- `kubectl -n secondbrain-test logs deploy/secondbrain-worker` for embedding,
+  backfill/re-embed, search reindex and outbox relay errors.
 - `kubectl -n secondbrain-test get sealedsecret secondbrain-secrets` shows
   whether the controller decrypted the Secret in this namespace.

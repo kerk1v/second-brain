@@ -1,9 +1,11 @@
 # Knowledge graph
 
-**Status:** Phase 4 design decided (ADR
-[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)); implementation
-has not started. The sections below keep the original design rationale; the
-decided points are summarized under [Phase 4 decisions](#phase-4-decisions).
+**Status:** Phase 4 implemented and deployed. Graph API
+`GET /v1/workspaces/{tenant}/graph` (local depth 1–2 with ghost nodes for
+unresolved wiki links, cap 150; workspace capped at 300 with `total_nodes`,
+`truncated`) and the Cytoscape.js view at `/app/{workspace}/graph` with an
+always-present accessible connections list are live. Decisions are in ADR
+[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md).
 
 The graph view visualizes relationships between documents so users can
 rediscover connections. It is an exploration aid, never the only route to a

@@ -1,6 +1,6 @@
 # Testing
 
-**Status:** test strategy and implemented suites for Phases 1–3 (backend
+**Status:** test strategy and implemented suites for Phases 1–4 (backend
 pytest, web Vitest, realtime Vitest; live verification on the test
 deployment). The TDD and commit rules in [AGENTS.md](../AGENTS.md) are binding from
 the first implementation commit.
@@ -159,7 +159,7 @@ never appear in captured traces, metrics or logs.
   synchronization.
 - Tests clean up containers, temp objects and local stores.
 
-## Commands (Phases 1–3)
+## Commands (Phases 1–4)
 
 These commands exist now; Playwright and worker suites arrive in later phases.
 
@@ -189,7 +189,10 @@ Every push and pull request runs `.github/workflows/ci.yml`:
 2. Web: `pnpm install --frozen-lockfile`, lint, typecheck, Vitest tests
    (including axe accessibility checks) and production build.
 3. Realtime: `pnpm install --frozen-lockfile`, typecheck, Vitest tests and the
-   esbuild bundle build.
+   esbuild bundle build. Web tests cover the graph view (mocked Cytoscape),
+   AI settings/credential/usage flows and the search mode indicator; backend
+   tests use fake provider and Meilisearch HTTP transports (no real keys or
+   network calls).
 4. Fleet: `kubectl kustomize fleet/secondbrain-test` renders and no plaintext
    `Secret` is committed.
 

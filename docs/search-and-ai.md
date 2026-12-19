@@ -1,16 +1,74 @@
 # Search and AI
 
-**Status:** Phase 4 design decided (ADRs
-[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)–[0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md));
-implementation has not started. Baseline PostgreSQL FTS is implemented from
-Phase 2; semantic indexing, reranking and the Meilisearch projection are
-Phase 4.
+**Status:** Phase 4 implemented and deployed to `secondbrain-test` (ADRs
+[0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)–[0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md)).
+Baseline PostgreSQL FTS, opt-in semantic indexing, hybrid retrieval, optional
+reranking, the usage ledger/budgets and the optional Meilisearch projection
+are live. Implementation specifics are summarized under
+[Phase 4 implementation](#phase-4-implementation).
 
 Search works without any AI provider or external search engine. The baseline
 is PostgreSQL full-text search; semantic search, reranking and AI assistance
 are optional **bring-your-own-provider** layers (ADR
 [0005](decisions/0005-byo-ai-usage-ledger.md)). The project ships no AI
 credentials or embedded models.
+
+## Phase 4 implementation
+
+- **API surface** under `/v1/workspaces/{tenant}/ai`: `GET /providers`,
+  `GET/POST /credentials`, `POST /credentials/{id}/verify`,
+  `DELETE /credentials/{id}`, `GET/PATCH /settings`,
+  `POST /semantic/backfill`, `GET/PATCH /user-settings`, `GET /usage`;
+  `POST /v1/workspaces/{tenant}/search/reindex` (owner/admin) queues the
+  Meilisearch rebuild.
+- **Tables (migration `0004_phase4`, forced RLS):** `ai_provider_configs`,
+  `ai_workspace_settings`, `ai_user_settings`, `ai_usage`, `document_chunks`
+  (pgvector `vector(1536)`, HNSW cosine index, `generation` for atomic
+  re-embed switches) and `search_sync_state`.
+- **Embedding storage:** all chunks use `vector(1536)`. OpenAI
+  `text-embedding-3-small` produces 1536 dims natively;
+  `text-embedding-3-large` is requested with `dimensions=1536` so a model
+  change re-embeds into a new generation without a schema change. The
+  re-embed workflow writes the target generation and swaps the active
+  provider/model/generation atomically when every document succeeds; old
+  chunks are deleted after the swap.
+- **Jobs:** document create/capture/update/realtime snapshots emit
+  `document.changed` and deletes emit `document.deleted` in the outbox.
+  Temporal workflows run `process_document_event` (embed + project),
+  `SemanticBackfillWorkflow` (`semantic.backfill` / `semantic.reembed`) and
+  `SearchReindexWorkflow` (`search.reindex`). Embedding skips unchanged
+  chunks by content hash/model and records usage per provider batch.
+- **Providers:** adapters call OpenAI embeddings, Cohere Rerank (`/v2/rerank`)
+  and Voyage rerank (`/v1/rerank`); credential verification calls provider
+  model listing (Voyage uses a minimal rerank). Anthropic and DeepSeek are
+  registered with their chat/reasoning model metadata; the embedding adapter
+  is OpenAI-only in Phase 4. Provider HTTP transport is injectable for tests;
+  keys are decrypted only in server-side call paths and never logged.
+- **Credentials:** tenant scope (owner/admin) is used for background
+  embeddings; personal scope is private to its owner (not listed or
+  manageable by admins) and may be disabled by workspace policy. Query
+  embedding/rerank resolution prefers a tenant credential, then the caller's
+  personal credential when policy allows. Encrypted with AES-256-GCM
+  envelope `v1:<key_id>:<nonce>:<ciphertext>`; deleting clears encrypted
+  bytes and hints.
+- **Budgets/usage:** `ai_usage` records token counts, provider, model,
+  feature, credential scope, price snapshot and estimated USD cost with 9
+  decimal places; tenant budget applies to tenant-credential usage and user
+  budget to that user's usage. Exceeded hard caps block calls (background
+  embedding stops, search falls back to FTS with `degraded_reason=budget`);
+  zero budget counts as reached. Admin workspace usage excludes personal
+  credential rows.
+- **Search:** hybrid uses keyword Top-50 (Meilisearch when configured, else
+  PostgreSQL FTS) + vector Top-50 (cosine, zero-similarity excluded) fused
+  with RRF (k=60); rerank (top 20) is optional and applies in both hybrid and
+  keyword-only modes. Responses include `mode`, `degraded`,
+  `degraded_reason`, `reranked` and `semantic_enabled`. Provider/Meili errors
+  and budget blocks fall back to FTS and are visible in the response.
+- **Meilisearch:** self-hosted `getmeili/meilisearch:v1.60.2` in
+  `secondbrain-test` (ADR 0024) with a derived search-only key created from
+  the sealed master key; tenant filter is always supplied by the API;
+  projection payloads contain title/plaintext/tags/attachment flag/timestamps
+  (no content of other tenants). Sync state is tracked per document.
 
 ## Phase 4 decisions
 
@@ -321,7 +379,10 @@ confirming user action. Suggestions are shown as previews.
 
 - Provider registry expansion and whether custom OpenAI-compatible base URLs
   are allowed (not in Phase 4; Q27).
-- AI orchestration split between Next.js BFF and Python (Q10, Phase 5).
+- Chat/text-generation orchestration split between Next.js BFF and Python
+  (Q10, Phase 5).
+- Formal search/graph performance benchmarks on a large seeded workspace
+  (targets are decided; CI-level measurements are pending).
 - AI extraction for graph relations (scope; not in Phase 4).
 - Provider disclosure/terms UX and legal wording (Q26, Phase 5).
 - Tier-specific default budget values before launch (Q28 follow-up).
