@@ -45,3 +45,19 @@ spec:
     - name: http
       port: 3000
       targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: secondbrain-meilisearch
+  labels:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: search
+spec:
+  selector:
+    app.kubernetes.io/name: secondbrain
+    app.kubernetes.io/component: search
+  ports:
+    - name: http
+      port: 7700
+      targetPort: http

@@ -28,6 +28,11 @@ services:
       DEV_SEED: "true"
       REALTIME_URL: ws://localhost:1234
       REALTIME_SECRET: local-dev-realtime-secret-change-me
+      AI_CREDENTIAL_KEY_ID: v1
+      AI_CREDENTIAL_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      MEILISEARCH_URL: http://meilisearch:7700
+      MEILISEARCH_API_KEY: local-dev-meili-master-key-change-me
+      MEILISEARCH_ENABLED: "true"
       DEV_SESSION_SECRET: local-dev-session-secret-change-me
       CORS_ORIGINS: '["http://localhost:3000"]'
     command:
@@ -39,6 +44,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.2
+    environment:
+      MEILI_ENV: development
+      MEILI_MASTER_KEY: local-dev-meili-master-key-change-me
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "7700:7700"
+    volumes:
+      - meilidata:/meili_data
 
   realtime:
     build:
@@ -69,3 +85,4 @@ services:
 
 volumes:
   pgdata:
+  meilidata:

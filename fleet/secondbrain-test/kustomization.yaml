@@ -12,5 +12,6 @@ resources:
   - worker.yaml
   - web.yaml
   - realtime.yaml
+  - meilisearch.yaml
   - services.yaml
   - ingressroute.yaml

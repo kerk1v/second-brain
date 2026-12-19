@@ -117,6 +117,19 @@ spec:
                 secretKeyRef:
                   name: secondbrain-secrets
                   key: REALTIME_SECRET
+            - { name: AI_CREDENTIAL_KEY_ID, value: "v1" }
+            - name: AI_CREDENTIAL_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-secrets
+                  key: AI_CREDENTIAL_ENCRYPTION_KEY
+            - { name: MEILISEARCH_URL, value: "http://secondbrain-meilisearch:7700" }
+            - { name: MEILISEARCH_ENABLED, value: "true" }
+            - name: MEILISEARCH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-secrets
+                  key: MEILISEARCH_MASTER_KEY
             - { name: TEMPORAL_TARGET, value: "secondbrain-temporal:7233" }
             - { name: TEMPORAL_NAMESPACE, value: "default" }
             - { name: TEMPORAL_TASK_QUEUE, value: "secondbrain" }
