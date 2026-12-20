@@ -136,14 +136,16 @@ by a manual script); integration tests are not committed.
 
 Phase 4 decisions: ADRs [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)
 through [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md), amended
-by [0029](decisions/0029-local-embeddings-e5-small.md): Cytoscape.js graph with
-internal links only and local + capped workspace views; self-hosted Meilisearch
-projection with Postgres FTS fallback; capability-driven BYO registry for
-OpenAI, Anthropic and DeepSeek (chat/reasoning) with optional Cohere/Voyage
-rerankers; **embeddings are local CPU only with `intfloat/multilingual-e5-small`
-(384 dims) and no external provider embeddings**; tenant + personal credentials
-encrypted with AES-256-GCM and owner/admin semantic opt-in; USD price catalog
-with optional soft/hard budgets; retrieval and graph defaults.
+by [0029](decisions/0029-local-embeddings-e5-small.md) and
+[0030](decisions/0030-local-reranker-ms-marco-minilm.md): Cytoscape.js graph
+with internal links only and local + capped workspace views; self-hosted
+Meilisearch projection with Postgres FTS fallback; capability-driven BYO
+registry for OpenAI, Anthropic and DeepSeek (chat/reasoning only); **embeddings
+are local CPU only with `intfloat/multilingual-e5-small` (384 dims) and
+reranking is local CPU only with `ms-marco-MiniLM-L-6-v2`; no external
+embedding or rerank providers**; tenant + personal credentials encrypted with
+AES-256-GCM for chat providers and owner/admin semantic opt-in; USD price
+catalog with optional soft/hard budgets; retrieval and graph defaults.
 
 - BYO provider configuration (tenant/user), AES-256-GCM encrypted credential
   storage (sealed `AI_CREDENTIAL_ENCRYPTION_KEY`), provider registry/adapter
@@ -153,8 +155,9 @@ with optional soft/hard budgets; retrieval and graph defaults.
   dimension-aware pgvector storage and backfill jobs; no external provider
   embeddings; FTS remains fully functional without them.
 - Hybrid retrieval with RRF (FTS top 50 + vector top 50) and optional opt-in
-  Cohere/Voyage reranker (top ~20), with FTS fallback and usage ledger
-  metering (USD catalog, optional soft/hard budgets).
+  local CPU reranker `ms-marco-MiniLM-L-6-v2` (top ~20), with FTS fallback and
+  usage ledger metering (local rows zero cost; USD catalog and optional
+  soft/hard budgets for external chat providers).
 - Deploy Meilisearch self-hosted in `secondbrain-test` as an optional derived
   projection with tenant-filtered queries, outbox sync, search-only keys
   server-side and reindex tests.
@@ -170,15 +173,18 @@ with local embeddings and no provider credentials required; tenant isolation
 tests pass; reranker failure/budget fallback works cleanly; and graph is
 navigable without canvas.
 
-Status: implemented and verified on the test deployment (backend 102 tests,
-realtime 9, web 43). Migration `0004_phase4` adds the AI credential/settings/
-usage and chunk/search-projection tables with forced RLS. BYO provider
-configuration, AES-256-GCM credentials, opt-in OpenAI embeddings (superseded
-by ADR 0029) with pgvector chunks and generation-based re-embedding, hybrid
-RRF search with Cohere/Voyage reranking and FTS fallback, self-hosted
-Meilisearch (`secondbrain-meilisearch`)
-with tenant-filtered projection/reindex, and the graph API + Cytoscape view
-are live. The catalog is `services/api/app/ai/model_pricing.json` (USD).
+Status: implemented and verified on the test deployment (backend 103 tests,
+realtime 9, web 43). Migrations `0004_phase4` and
+`0005_phase4_local_models` add the AI credential/settings/usage and
+chunk/search-projection tables with forced RLS and rebuild chunk embeddings to
+`vector(384)` for local models. BYO provider configuration for chat/reasoning
+(OpenAI, Anthropic, DeepSeek), AES-256-GCM credentials, local CPU embeddings
+(`intfloat/multilingual-e5-small`) with pgvector chunks and generation-based
+re-embedding, hybrid RRF search with local reranking
+(`ms-marco-MiniLM-L-6-v2`) and FTS fallback, self-hosted Meilisearch
+(`secondbrain-meilisearch`) with tenant-filtered projection/reindex, and the
+graph API + Cytoscape view are live. The catalog is
+`services/api/app/ai/model_pricing.json` (USD; local models cost zero).
 Live checks included provider catalog/credential lifecycle without real keys,
 settings validation, user budget, local/workspace graph with a ghost node,
 Meilisearch projection via worker workflow (unique-term and typo search
@@ -188,20 +194,19 @@ with fake HTTP transports and live smoke checks without real provider keys;
 no formal search-load benchmark was run; graph edges are internal links only
 as decided.
 
-Follow-up (ADR [0029](decisions/0029-local-embeddings-e5-small.md), pending):
-replace the superseded OpenAI embedding provider with the local CPU
-`intfloat/multilingual-e5-small` model in the API and worker, remove external
-embedding capability from the registry/settings/UI, add dimension-aware
-`vector(384)` chunk storage and migration, model artifact/cache handling and
-tests; optionally add a local CPU reranker. The deployment keeps running the
-Phase 4 OpenAI embedding path until this follow-up lands.
+Local-model implementation (ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
+[0030](decisions/0030-local-reranker-ms-marco-minilm.md)) is complete: local
+embeddings and reranking, dimension-aware `vector(384)` storage with migration
+`0005_phase4_local_models`, local model cache volume, registry/settings/UI
+simplification and tests. External providers are chat/reasoning only.
 
 ## Phase 5 — AI layer (bring-your-own)
 
 - Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)
   for chat/reasoning, with model/reasoning capability metadata and usage
   metadata. External providers are no longer used for embeddings (local
-  multilingual-e5-small, ADR 0029) or as a required reranker.
+  multilingual-e5-small, ADR 0029) or reranking (local ms-marco-MiniLM-L-6-v2,
+  ADR 0030).
 - Tenant AI settings (owner/admin) and personal AI settings: provider
   credentials, policy, defaults, model and reasoning selection, budgets,
   write-only credential APIs.

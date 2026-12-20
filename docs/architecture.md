@@ -34,9 +34,9 @@ flowchart LR
   WORKER --> S3
   WORKER --> SEARCH
   AI --> API
-  API -->|BYO credentials + usage| BYO[User/tenant-configured AI providers: OpenAI, Anthropic, DeepSeek, ... (chat/reasoning, optional rerank)]
-  API -->|query embedding| LOCAL[Local CPU embedding model: intfloat/multilingual-e5-small (ADR 0029)]
-  WORKER -->|opt-in chunk embeddings; local, metered| LOCAL
+  API -->|BYO credentials + usage| BYO[User/tenant-configured external AI providers: OpenAI, Anthropic, DeepSeek (chat/reasoning, Phase 5)]
+  API -->|local query embedding| LOCAL[Local CPU models: multilingual-e5-small embeddings + ms-marco-MiniLM-L-6-v2 rerank (ADR 0029/0030)]
+  WORKER -->|opt-in local chunk embeddings; zero cost| LOCAL
   WEB --> OTEL[OpenTelemetry collector]
   API --> OTEL
   WORKER --> OTEL
@@ -55,8 +55,8 @@ flowchart LR
 | Search engine (optional) | Typo-tolerant instant search projection of Postgres data. Never the source of truth. |
 | Realtime provider | Yjs document sync, presence and cursors. Persists collaboration updates; snapshots flow back into Postgres. |
 | Clerk | Authentication and organization membership. Synced into Postgres as tenant memberships. |
-| Local embedding model | CPU-only ONNX model `intfloat/multilingual-e5-small` (384 dims, MIT) used for chunk and query embeddings; run in-process by the API and workers via fastembed/ONNX Runtime. No external calls, no credentials, no per-token cost; weights are baked in or cached on a volume (ADR [0029](decisions/0029-local-embeddings-e5-small.md)). |
-| AI providers | Bring-your-own external providers configured by a tenant admin or user for chat completion/reasoning and optional reranking through provider adapters. External providers are not used for embeddings. No project-owned credentials; optional and disabled until configured. |
+| Local models | CPU-only ONNX models via fastembed/ONNX Runtime: `intfloat/multilingual-e5-small` (384 dims, MIT) for chunk and query embeddings and `ms-marco-MiniLM-L-6-v2` for optional reranking; run in-process by the API and workers. No external calls, no credentials, no per-token cost; weights are cached on a volume (ADR [0029](decisions/0029-local-embeddings-e5-small.md), [0030](decisions/0030-local-reranker-ms-marco-minilm.md)). |
+| AI providers | Bring-your-own external providers configured by a tenant admin or user for chat completion/reasoning (Phase 5) through provider adapters. External providers are not used for embeddings or reranking. No project-owned credentials; optional and disabled until configured. |
 | Job system | Durable scheduling, retries and timers for workers. |
 | OpenTelemetry collector | Central traces, metrics and logs with content-redaction rules. |
 
@@ -73,12 +73,13 @@ flowchart LR
    cannot bypass it. Migrations use a separate owner role.
 4. **API to S3.** Presigned URLs scoped to one object and short TTL; the
    bucket is private.
-5. **API/workers to external providers.** Embeddings never cross this boundary:
-   chunk and query embeddings run locally with multilingual-e5-small
-   (ADR [0029](decisions/0029-local-embeddings-e5-small.md)). Only chat and
-   optional rerank requests reach external providers, with the minimum content
-   required for the feature, a user/tenant-configured credential and an
-   `ai_usage` record; see [security-privacy.md](security-privacy.md).
+5. **API/workers to external providers.** Embeddings and reranking never cross
+   this boundary: they run locally with multilingual-e5-small and
+   ms-marco-MiniLM-L-6-v2 (ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
+   [0030](decisions/0030-local-reranker-ms-marco-minilm.md)). Only chat/reasoning
+   requests reach external providers, with the minimum content required for the
+   feature, a user/tenant-configured credential and an `ai_usage` record; see
+   [security-privacy.md](security-privacy.md).
 
 ## Primary data flows
 
@@ -96,8 +97,8 @@ flowchart LR
    Local embedding jobs run only when the workspace explicitly opted into
    semantic search; they use the local multilingual-e5-small model (ADR
    [0029](decisions/0029-local-embeddings-e5-small.md)) and need no external
-   provider credentials. Local calls and external AI calls are both recorded
-   in the usage ledger.
+   provider credentials. Local embedding/rerank calls and external chat calls
+   are both recorded in the usage ledger.
 
 ### Quick capture
 
@@ -116,8 +117,8 @@ flowchart LR
    query is embedded locally with multilingual-e5-small (ADR
    [0029](decisions/0029-local-embeddings-e5-small.md)), vector candidates come
    from pgvector and results are fused.
-3. If opt-in reranking is enabled and configured (local reranker planned;
-   external Cohere/Voyage optional), it reorders the shortlist and records
+3. If opt-in reranking is enabled, the local CPU `ms-marco-MiniLM-L-6-v2`
+   cross-encoder reorders the top ~20 candidates and records zero-cost local
    usage.
 4. If a search engine projection is enabled, it serves instant/prefix queries
    and returns document IDs; the API hydrates results from Postgres.

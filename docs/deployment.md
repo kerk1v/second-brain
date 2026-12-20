@@ -24,7 +24,7 @@ No production data is copied to local or staging environments.
 | Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
 | Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-meilisearch` (Meilisearch v1.60.2 derived search projection), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
 | Images | `ghcr.io/kerk1v/second-brain-api`, `ghcr.io/kerk1v/second-brain-web` and `ghcr.io/kerk1v/second-brain-realtime`, digest pinned |
-| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data`; 2Gi `secondbrain-meilisearch-data` |
+| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data`; 2Gi `secondbrain-meilisearch-data`; 2Gi `secondbrain-models-data` (local model cache) |
 | Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY`) |
 | Object storage | Silo bucket `secondbrain-test` (private, no versioning), policy `secondbrain-test-only`, user `secondbrain-test` |
 | Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
@@ -109,17 +109,19 @@ web publishable/secret keys). Production must not use dev auth
 - No project-owned AI keys exist: external-provider features stay disabled
   until a tenant credential (owner/admin) or personal credential is added and
   the named feature is enabled.
-- **Local embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md), implementation pending):**
+- **Local models (ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
+  [0030](decisions/0030-local-reranker-ms-marco-minilm.md)):**
   semantic search uses CPU-only `intfloat/multilingual-e5-small` (384 dims)
-  in the API (query embedding) and worker (chunk embedding). The model
-  artifact must be baked into the API image or cached on a persistent volume
-  readable with a read-only root filesystem; no AI provider credential is
-  needed for semantic search. Allow a few hundred MB RAM and CPU headroom per
-  API/worker replica. The deployed Phase 4 build still uses the superseded
-  OpenAI embedding path until the follow-up change lands.
+  and reranking uses `ms-marco-MiniLM-L-6-v2` via fastembed/ONNX Runtime in
+  the API (query embedding/reranking) and worker (chunk embedding). Model
+  weights are downloaded once into the `secondbrain-models-data` PVC mounted
+  at `/models` (`LOCAL_MODEL_CACHE_DIR=/models/fastembed`, ~220 MB); no AI
+  provider credential is needed. Allow a few hundred MB RAM and CPU headroom
+  per API/worker replica. Migration `0005_phase4_local_models` rebuilds
+  `document_chunks` as `vector(384)` and schedules a backfill for enabled
+  workspaces.
 - Local Compose includes a `meilisearch` service, local-only AI key /
-  Meilisearch env values, and (after the ADR 0029 follow-up) the local
-  embedding model cache.
+  Meilisearch env values and a `modeldata` volume for the local model cache.
 
 ## Production topology (proposed)
 
@@ -138,12 +140,13 @@ web publishable/secret keys). Production must not use dev auth
   routing (ADR [0020](decisions/0020-realtime-provider-self-hosted.md)).
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
 - **Observability:** OpenTelemetry collector plus backend.
-- **Embedding model:** local CPU `intfloat/multilingual-e5-small` for
-  semantic search, run by the API/worker (no GPU, no external provider).
+- **Local models:** CPU `intfloat/multilingual-e5-small` (embeddings) and
+  `ms-marco-MiniLM-L-6-v2` (reranking), run by the API/worker (no GPU, no
+  external provider, model weights on a persistent cache volume).
 - **External:** Clerk for auth. External AI providers are not bundled or
-  provisioned by the platform; when enabled for chat/reasoning or optional
-  reranking, requests use user/tenant-configured providers (OpenAI, Anthropic,
-  DeepSeek, Cohere, Voyage). The deployment stores only the
+  provisioned by the platform; when enabled for chat/reasoning (Phase 5),
+  requests use user/tenant-configured providers (OpenAI, Anthropic, DeepSeek).
+  Embeddings and reranking are local only. The deployment stores only the
   credential-encryption key and provider registry/price catalog config.
 
 Placement details (existing Kubernetes/cluster, registry, ingress, DNS) must
@@ -166,6 +169,7 @@ Indicative groups:
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
 | Realtime | `REALTIME_URL` (public `wss://` URL given to clients), `REALTIME_SECRET` (shared HS256 token signing key and HMAC snapshot-callback key), `REALTIME_TTL_SECONDS` (default 900); realtime server also uses `API_BASE_URL`, `PORT`, `REALTIME_DEBOUNCE_MS`, `REALTIME_MAX_DEBOUNCE_MS` |
 | AI credentials | `AI_CREDENTIAL_ENCRYPTION_KEY` (sealed base64 32-byte AES-256-GCM key), `AI_CREDENTIAL_KEY_ID` (default `v1`), optional `AI_CREDENTIAL_PREVIOUS_KEYS` JSON map for rotation; provider base URL overrides for testing; no project provider keys |
+| Local models | `LOCAL_MODEL_CACHE_DIR` (default fastembed cache; `/models/fastembed` in the cluster), mounted writable cache volume for `intfloat/multilingual-e5-small` and `ms-marco-MiniLM-L-6-v2`; no GPU required |
 | Search projection | `MEILISEARCH_URL`, `MEILISEARCH_API_KEY` (master/admin key used server-side to derive the search-only key; or static `MEILISEARCH_SEARCH_KEY`), `MEILISEARCH_ENABLED` feature flag |
 | Search | `SEARCH_PROVIDER`, `SEARCH_URL`, `SEARCH_API_KEY` |
 | AI | `AI_PLATFORM_ENABLED` (optional kill switch), `AI_CREDENTIAL_ENCRYPTION_KEY`/KMS key reference, provider registry and price catalog config. No platform-owned provider API keys (AI is BYO per user/tenant). |

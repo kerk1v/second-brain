@@ -1,6 +1,7 @@
 # 0029 — Local CPU embeddings with multilingual-e5-small; no external embedding providers
 
-- Status: Accepted; implementation pending (deployed Phase 4 code still runs the superseded OpenAI embedding provider)
+- Status: Accepted; implemented together with [0030](0030-local-reranker-ms-marco-minilm.md) (migration `0005_phase4_local_models`)
+- Refined by: [0030](0030-local-reranker-ms-marco-minilm.md) (local reranker, external embed/rerank providers removed)
 - Date: 2026-12-20
 - Deciders: repository owner (kerk1v)
 - Supersedes: the embedding-provider and embedding-dimension portions of ADR
@@ -74,11 +75,9 @@ English, ~133 MB ONNX, fastembed default); `nomic-ai/nomic-embed-text-v1.5`
   recorded in `ai_usage` with provider `local`, locally estimated token counts
   and estimated cost `0` so consumption, latency and token volume remain
   visible; they do not consume provider budgets.
-- **Reranking is out of scope of this ADR.** The optional reranker capability
-  from ADR 0025 (Cohere Rerank, Voyage AI rerank) remains configurable and off
-  by default. A local CPU reranker (for example a MiniLM cross-encoder via
-  fastembed/FlashRank) is the recommended next addition so reranking can also
-  run without an external provider.
+- **Reranking is refined by ADR [0030](0030-local-reranker-ms-marco-minilm.md):**
+  the optional reranker is local CPU `ms-marco-MiniLM-L-6-v2`; Cohere/Voyage
+  rerankers are removed and external providers are chat/reasoning only.
 
 ## Remaining role of external AI providers
 
@@ -102,12 +101,12 @@ collaboration, capture and local semantic search.
   no rate limits and no provider outage paths; note content is not sent to a
   third party for search. The only fallback path remains an unavailable or
   still-indexing local model.
-- The deployed Phase 4 code does not yet match this ADR: it must be changed
-  to remove external embedding capability from the registry/adapters/settings
-  and UI, add the local embedding adapter and dimension-aware storage,
-  provide the model artifact/cache for the read-only-rootfs containers, show
-  indexed/backfill state, and update tests and docs. Until then the deployed
-  OpenAI embedding path is superseded but still running.
+- Implemented in migration `0005_phase4_local_models`: external embedding
+  capability is removed from the registry/adapters/settings/UI; local
+  embedding runtime (fastembed, Xenova/multilingual-e5-small quantized ONNX
+  artifact registered under the `intfloat/multilingual-e5-small` model id)
+  runs in API/worker with a mounted model cache; chunk storage is
+  `vector(384)` with generation-based re-embed; tests and docs updated.
 - Resource footprint: API and worker each load the embedding runtime and
   weights (roughly a few hundred MB RAM); CPU is used for query embedding
   (small) and chunk backfill (batched in the worker). Model weights need a

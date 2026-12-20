@@ -4,25 +4,24 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 4 implemented, with a pending embedding amendment.**
-Phases 1–3 (foundations; BlockNote editor with version history,
-capture/Inbox, Now/Focus Mode, spaces/tags/wiki links/backlinks, Silo
-attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
-hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
-presence, snapshots and offline editing/drafts) and Phase 4 (capability-driven
-BYO provider registry for OpenAI, Anthropic, DeepSeek and Cohere/Voyage
-rerankers; AES-256-GCM encrypted tenant/personal credentials; opt-in semantic
-indexing with OpenAI embeddings in the deployed build, pgvector chunks and
-atomic re-embed generations; hybrid search with RRF, optional reranking and
-usage/budget metering; self-hosted Meilisearch derived projection with Postgres
-FTS fallback; Cytoscape.js knowledge graph with accessible list alternative)
-are implemented and deployed to https://sb-test.kerkhoff.es with test-mode
-sign-in (no Clerk credentials exist in this environment). ADR
-[0029](docs/decisions/0029-local-embeddings-e5-small.md) changes semantic
-search to local CPU embeddings (`intfloat/multilingual-e5-small`, 384 dims)
-with no external provider embeddings; that change is recorded and pending
-implementation. Chat-style AI features (Phase 5) and later phases remain
-design-only until approved.
+**Status: Phase 4 implemented.** Phases 1–3 (foundations; BlockNote editor
+with version history, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links/
+backlinks, Silo attachments, FTS search, PWA/Capacitor, English/Spanish UI,
+reminders/quiet hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime
+editing with presence, snapshots and offline editing/drafts) and Phase 4
+(capability-driven BYO provider registry for OpenAI, Anthropic and DeepSeek
+chat/reasoning providers; AES-256-GCM encrypted tenant/personal credentials;
+opt-in semantic indexing with local CPU embeddings `intfloat/multilingual-e5-small`
+(384 dims, ADR 0029), pgvector chunks and atomic re-embed generations;
+hybrid search with RRF, optional local CPU reranking with `ms-marco-MiniLM-L-6-v2`
+(ADR 0030) and usage/budget metering; self-hosted Meilisearch derived
+projection with Postgres FTS fallback; Cytoscape.js knowledge graph with
+accessible list alternative) are implemented and deployed to
+https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
+in this environment). External AI providers are optional and used only for
+chat/reasoning (Phase 5); embeddings and reranking never call external
+providers. Chat-style AI features (Phase 5) and later phases remain design-only
+until approved.
 
 ## Design goals
 
@@ -60,7 +59,7 @@ design-only until approved.
 | Attachments | S3 (new bucket in the existing Silo deployment) |
 | Realtime / sync | Yjs + self-hosted Hocuspocus server |
 | Graph view | Cytoscape.js (Phase 4 decision) |
-| AI layer | Local CPU embeddings (`intfloat/multilingual-e5-small`, ADR 0029) + optional local/reranker; Vercel AI SDK + BYO external providers (OpenAI, Anthropic, DeepSeek, ...) for chat/reasoning; usage ledger |
+| AI layer | Local CPU embeddings (`intfloat/multilingual-e5-small`) and reranker (`ms-marco-MiniLM-L-6-v2`), ADR 0029/0030; Vercel AI SDK + BYO external providers (OpenAI, Anthropic, DeepSeek, ...) for chat/reasoning; usage ledger |
 | Auth | Clerk |
 | Jobs | Temporal |
 | Mobile | PWA, then Capacitor; Expo only if justified |

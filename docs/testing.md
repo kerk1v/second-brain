@@ -24,7 +24,7 @@ JSONB, FTS, pgvector); use a real PostgreSQL container.
 | --- | --- | --- |
 | Backend unit | pytest | Domain rules, validators, plaintext/link extractors, chunking, permission matrix, query builders |
 | Backend integration | pytest + FastAPI TestClient + Testcontainers PostgreSQL (pgvector) | Repositories, RLS, transactions, migrations, API endpoints, presigned URL flows against local S3 |
-| Provider adapters | pytest with fake HTTP servers / stubs | BYO provider registry/adapters for chat/reasoning/reranking (OpenAI, Anthropic, DeepSeek, Cohere, Voyage), model/reasoning mapping, usage metadata, realtime, search-engine and job adapters; contract behavior and failure modes. Local embeddings (`multilingual-e5-small`) are tested separately with deterministic CPU model tests (ADR 0029) |
+| Provider adapters | pytest with fake HTTP servers / stubs | BYO external provider registry/adapters for chat/reasoning (OpenAI, Anthropic, DeepSeek), model/reasoning mapping, usage metadata, realtime, search-engine and job adapters; contract behavior and failure modes. Local embeddings (`multilingual-e5-small`) and reranking (`ms-marco-MiniLM-L-6-v2`) are tested with a deterministic fake runtime; the real fastembed models are verified manually on CPU (ADRs 0029, 0030) |
 | Frontend component | Vitest + Testing Library + axe | Components, save-state machine, keyboard interactions, capture, command palette, graph list fallback |
 | End-to-end | Playwright | Real browser against web + API + Postgres: sign-in stub/real test org, capture, edit, upload, search, graph navigation, workspace switching, offline/reconnect |
 | Workflows/jobs | Job-system test harness with time skipping | Reminder scheduling, retries, idempotency, outbox relay, purge |

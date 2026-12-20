@@ -7,9 +7,11 @@
 
 > **Superseded in part:** ADR [0029](0029-local-embeddings-e5-small.md) replaces
 > external provider embeddings with local CPU embeddings
-> (`intfloat/multilingual-e5-small`, 384 dims). The provider registry for
-> chat/reasoning providers, credential handling, and the optional Cohere/Voyage
-> rerankers from this ADR remain in force.
+> (`intfloat/multilingual-e5-small`, 384 dims), and ADR
+> [0030](0030-local-reranker-ms-marco-minilm.md) replaces Cohere/Voyage
+> rerankers with the local CPU `ms-marco-MiniLM-L-6-v2` cross-encoder. The
+> provider registry for chat/reasoning providers and credential handling from
+> this ADR remain in force.
 
 ## Context
 

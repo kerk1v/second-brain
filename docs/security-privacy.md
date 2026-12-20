@@ -145,16 +145,17 @@ shipping-blocking defect and a security incident.
 - **Deletion:** soft delete with grace window; owner-initiated workspace
   deletion triggers a purge across all stores, audited on completion.
 - **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
-  platform, observability backend. Embeddings for semantic search run
-  **locally on the deployment's CPU** (`intfloat/multilingual-e5-small`, ADR
-  [0029](decisions/0029-local-embeddings-e5-small.md)); note chunks and search
-  queries are not sent to any third party for embedding. External AI
-  providers are **not bundled** by the project: when a user or tenant
-  configures one (for example OpenAI, Anthropic, DeepSeek) for an explicitly
-  triggered chat/reasoning feature or optional reranking, the requested
-  content is sent to that provider under the credential owner's account and
-  terms. The UI discloses the selected provider before use; legal review
-  confirms how user-selected providers are described in the privacy
+  platform, observability backend. Embeddings and reranking for search run
+  **locally on the deployment's CPU** (`intfloat/multilingual-e5-small` and
+  `ms-marco-MiniLM-L-6-v2`, ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
+  [0030](decisions/0030-local-reranker-ms-marco-minilm.md)); note chunks,
+  queries and candidates are not sent to any third party for embedding or
+  reranking. External AI providers are **not bundled** by the project: when a
+  user or tenant configures one (for example OpenAI, Anthropic, DeepSeek) for
+  an explicitly triggered chat/reasoning feature, the requested content is
+  sent to that provider under the credential owner's account and terms. The UI
+  discloses the selected provider before use; legal review confirms how
+  user-selected providers are described in the privacy
   policy/subprocessor list.
 - **AI provider terms:** the credential owner chooses the provider and is
   responsible for its terms; UI and docs link to provider data-handling
@@ -163,9 +164,9 @@ shipping-blocking defect and a security incident.
   disable AI entirely, and users can decline personal configuration.
 - **Analytics:** minimal, aggregate, no note content; opt-in where required.
 - **Residency:** data location depends on hosting, Clerk, realtime and jobs;
-  embeddings stay on the deployment (local model, ADR 0029); AI chat/rerank
-  content additionally goes to the user/tenant-selected provider and its
-  region. Document before launch.
+  embeddings and reranking stay on the deployment (local models, ADRs
+  0029/0030); AI chat content additionally goes to the user/tenant-selected
+  provider and its region. Document before launch.
 - **Retention:** **Decided (ADR
   [0004](decisions/0004-unlimited-data-retention.md)):** workspace content
   (documents, versions, attachments, chunks, audit events) is retained

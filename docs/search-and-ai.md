@@ -7,60 +7,60 @@ reranking, the usage ledger/budgets and the optional Meilisearch projection
 are live. Implementation specifics are summarized under
 [Phase 4 implementation](#phase-4-implementation).
 
-**Amendment (2026-12-20, ADR [0029](decisions/0029-local-embeddings-e5-small.md)):**
+**Implemented (2026-12-20, ADRs [0029](decisions/0029-local-embeddings-e5-small.md)
+and [0030](decisions/0030-local-reranker-ms-marco-minilm.md)):**
 embeddings are **local CPU only** using `intfloat/multilingual-e5-small`
-(384 dimensions); there are **no external provider embeddings**. The deployed
-Phase 4 code still runs the superseded OpenAI embedding path until the
-follow-up implementation lands. See
-[Local embeddings (ADR 0029)](#local-embeddings-adr-0029).
+(384 dimensions) and reranking is **local CPU only** using
+`ms-marco-MiniLM-L-6-v2`; there are **no external embedding or rerank
+providers**. External BYO providers are only for chat/reasoning features in
+Phase 5. See [Local models (ADRs 0029/0030)](#local-models-adrs-00290030).
 
 Search works without any AI provider or external search engine. The baseline
-is PostgreSQL full-text search; semantic search uses a local CPU embedding
-model (no external provider), while reranking and chat assistance are optional
-**bring-your-own-provider** layers (ADR
+is PostgreSQL full-text search; semantic search and reranking use local CPU
+models (no external provider), while chat assistance is an optional
+**bring-your-own-provider** layer (ADR
 [0005](decisions/0005-byo-ai-usage-ledger.md)). The project ships no external
 AI provider credentials or external embedding accounts.
 
-## Local embeddings (ADR 0029)
+## Local models (ADRs 0029/0030)
 
-- **Model:** `intfloat/multilingual-e5-small` — 384 dimensions, MIT licence,
-  ~100 languages including English and Spanish, ~118 MB quantized ONNX.
-  CPU-only inference via ONNX Runtime/fastembed in the Python API and worker.
-- **No external provider embeddings:** OpenAI, Cohere, Voyage and other
-  external providers are not embedding providers. The provider registry,
-  credential configuration and UI expose no embedding capability for them.
-- **Prefixes:** the adapter sends `query: ` for search queries and `passage: `
-  for chunks, as required by the E5 family.
+- **Embedding model:** `intfloat/multilingual-e5-small` — 384 dimensions, MIT
+  licence, ~100 languages including English and Spanish, ~118 MB quantized
+  ONNX (artifact `Xenova/multilingual-e5-small`, registered under the
+  intfloat model id). CPU-only inference via ONNX Runtime/fastembed in the
+  Python API and worker.
+- **Rerank model:** `ms-marco-MiniLM-L-6-v2` (artifact
+  `Xenova/ms-marco-MiniLM-L-6-v2`, Apache-2.0 base cross-encoder) — CPU-only
+  fastembed/ONNX Runtime, scores the top ~20 candidates when reranking is
+  enabled.
+- **No external provider embeddings or rerankers:** OpenAI, Anthropic,
+  DeepSeek, Cohere and Voyage are not embedding/rerank providers. The provider
+  registry, credential configuration, pricing catalog and UI expose no such
+  capability; Cohere/Voyage were removed. External providers remain only for
+  chat/reasoning (Phase 5).
+- **Prefixes:** the embedding adapter sends `query: ` for search queries and
+  `passage: ` for chunks, as required by the E5 family.
 - **Chunks:** ~400 tokens with 10% overlap (ADR 0028), clamped to the model's
   512-token context.
 - **Storage:** dimension-aware — the local model uses `vector(384)`; the
-  active embedding generation records model and dimension. A model change
-  re-runs the generation-based re-embed workflow and swaps atomically.
+  active embedding generation records model and dimension. Migration
+  `0005_phase4_local_models` rebuilds `document_chunks` for 384 dims and
+  schedules a backfill for enabled workspaces. A model change re-runs the
+  generation-based re-embed workflow and swaps atomically.
 - **Where it runs:** the API embeds a query in-process; the Temporal worker
-  embeds document chunks in batches. Model weights are baked in or cached on
-  a persistent volume. No note content leaves the deployment for embedding.
+  embeds document chunks in batches and runs reranking through the API
+  request path. Model weights are cached on a persistent volume
+  (`secondbrain-models-data`, ~220 MB). No note content leaves the deployment
+  for embedding or reranking.
 - **Metering:** local calls are recorded in `ai_usage` with provider `local`,
   locally estimated tokens and estimated cost `0`; they do not consume
   provider budgets.
-- **Opt-in:** semantic indexing remains owner/admin opt-in per workspace,
-  with a backfill notice.
+- **Opt-in:** semantic indexing and reranking remain owner/admin opt-in per
+  workspace; reranking is off by default. Backfill shows an indexing notice.
 - **External providers' remaining role:** chat/reasoning features (Phase 5)
-  and optional cloud reranking only. A local CPU reranker (MiniLM
-  cross-encoder, fastembed/FlashRank) is the recommended next addition.
-- **Implementation pending:** the deployed Phase 4 code still has the OpenAI
-  embedding registry entry, `vector(1536)` chunks and external-credential
-  embedding resolution; those are superseded and must be replaced.
+  only.
 
 ## Phase 4 implementation
-
-> **Superseded detail (ADR 0029):** the embedding provider (OpenAI), the
-> fixed `vector(1536)` embedding storage and external-credential embedding
-> resolution described below are being replaced by local CPU
-> `intfloat/multilingual-e5-small` embeddings (384 dims) and dimension-aware
-> storage. Everything else in this section (providers for chat/reason,
-> credentials, budgets, hybrid fusion, reranker, Meilisearch projection)
-> remains valid. The deployment on `secondbrain-test` still runs the code
-> described here until the follow-up change lands.
 
 - **API surface** under `/v1/workspaces/{tenant}/ai`: `GET /providers`,
   `GET/POST /credentials`, `POST /credentials/{id}/verify`,
@@ -68,49 +68,45 @@ AI provider credentials or external embedding accounts.
   `POST /semantic/backfill`, `GET/PATCH /user-settings`, `GET /usage`;
   `POST /v1/workspaces/{tenant}/search/reindex` (owner/admin) queues the
   Meilisearch rebuild.
-- **Tables (migration `0004_phase4`, forced RLS):** `ai_provider_configs`,
-  `ai_workspace_settings`, `ai_user_settings`, `ai_usage`, `document_chunks`
-  (pgvector `vector(1536)`, HNSW cosine index, `generation` for atomic
-  re-embed switches) and `search_sync_state`.
-- **Embedding storage:** all chunks use `vector(1536)`. OpenAI
-  `text-embedding-3-small` produces 1536 dims natively;
-  `text-embedding-3-large` is requested with `dimensions=1536` so a model
-  change re-embeds into a new generation without a schema change. The
-  re-embed workflow writes the target generation and swaps the active
-  provider/model/generation atomically when every document succeeds; old
-  chunks are deleted after the swap.
+- **Tables (migrations `0004_phase4` and `0005_phase4_local_models`, forced
+  RLS):** `ai_provider_configs`, `ai_workspace_settings`, `ai_user_settings`,
+  `ai_usage`, `document_chunks` (pgvector `vector(384)`, HNSW cosine index,
+  `generation` for atomic re-embed switches) and `search_sync_state`.
+- **Embedding storage:** chunks use `vector(384)` for the local
+  `intfloat/multilingual-e5-small` model. The re-embed workflow writes a
+  target generation and swaps the active provider/model/generation atomically
+  when every document succeeds; old chunks are deleted after the swap.
 - **Jobs:** document create/capture/update/realtime snapshots emit
   `document.changed` and deletes emit `document.deleted` in the outbox.
   Temporal workflows run `process_document_event` (embed + project),
   `SemanticBackfillWorkflow` (`semantic.backfill` / `semantic.reembed`) and
   `SearchReindexWorkflow` (`search.reindex`). Embedding skips unchanged
   chunks by content hash/model and records usage per provider batch.
-- **Providers:** adapters call OpenAI embeddings, Cohere Rerank (`/v2/rerank`)
-  and Voyage rerank (`/v1/rerank`); credential verification calls provider
-  model listing (Voyage uses a minimal rerank). Anthropic and DeepSeek are
-  registered with their chat/reasoning model metadata; the embedding adapter
-  is OpenAI-only in Phase 4. Provider HTTP transport is injectable for tests;
-  keys are decrypted only in server-side call paths and never logged.
-- **Credentials:** tenant scope (owner/admin) is used for background
-  embeddings; personal scope is private to its owner (not listed or
-  manageable by admins) and may be disabled by workspace policy. Query
-  embedding/rerank resolution prefers a tenant credential, then the caller's
-  personal credential when policy allows. Encrypted with AES-256-GCM
+- **Local models:** `app/ai/local_models.py` lazily loads fastembed/ONNX
+  Runtime CPU models with a configurable cache directory
+  (`LOCAL_MODEL_CACHE_DIR`, `/models/fastembed` in the cluster). E5
+  `query: `/`passage: ` prefixes are applied by the adapter. The `local`
+  provider has no credentials, no cost and is not a BYO credential provider.
+- **External providers:** only OpenAI, Anthropic and DeepSeek are registered,
+  for chat/reasoning in Phase 5; credential verification calls provider model
+  listing. Keys are decrypted only in server-side call paths and never logged.
+- **Credentials:** tenant scope (owner/admin) and personal scope (private to
+  its owner, hidden from admins, may be disabled by workspace policy) apply
+  to external chat/reasoning providers only. Encrypted with AES-256-GCM
   envelope `v1:<key_id>:<nonce>:<ciphertext>`; deleting clears encrypted
   bytes and hints.
 - **Budgets/usage:** `ai_usage` records token counts, provider, model,
   feature, credential scope, price snapshot and estimated USD cost with 9
-  decimal places; tenant budget applies to tenant-credential usage and user
-  budget to that user's usage. Exceeded hard caps block calls (background
-  embedding stops, search falls back to FTS with `degraded_reason=budget`);
-  zero budget counts as reached. Admin workspace usage excludes personal
-  credential rows.
+  decimal places. Local embedding/rerank rows use provider `local`,
+  credential scope `local`, estimated tokens and cost `0`; they never consume
+  or trigger provider budgets. Tenant/user budgets apply to external provider
+  calls. Admin workspace usage excludes personal credential rows.
 - **Search:** hybrid uses keyword Top-50 (Meilisearch when configured, else
-  PostgreSQL FTS) + vector Top-50 (cosine, zero-similarity excluded) fused
-  with RRF (k=60); rerank (top 20) is optional and applies in both hybrid and
-  keyword-only modes. Responses include `mode`, `degraded`,
-  `degraded_reason`, `reranked` and `semantic_enabled`. Provider/Meili errors
-  and budget blocks fall back to FTS and are visible in the response.
+  PostgreSQL FTS) + vector Top-50 from local query embedding (cosine,
+  zero-similarity excluded) fused with RRF (k=60); local rerank (top 20) is
+  optional and applies in both hybrid and keyword-only modes. Responses include
+  `mode`, `degraded`, `degraded_reason`, `reranked` and `semantic_enabled`.
+  Model or Meili failures fall back to FTS and are visible in the response.
 - **Meilisearch:** self-hosted `getmeili/meilisearch:v1.60.2` in
   `secondbrain-test` (ADR 0024) with a derived search-only key created from
   the sealed master key; tenant filter is always supplied by the API;
@@ -119,19 +115,18 @@ AI provider credentials or external embedding accounts.
 
 ## Phase 4 decisions
 
-- **Providers:** OpenAI, Anthropic and DeepSeek were registered as
-  capability-driven BYO providers for chat/reasoning, and the optional
-  reranker supports Cohere Rerank and Voyage AI (ADR
+- **Providers:** OpenAI, Anthropic and DeepSeek are registered as
+  capability-driven BYO providers for chat/reasoning (ADR
   [0025](decisions/0025-phase4-byo-providers-embeddings-rerank.md)). The
-  embedding choice there (OpenAI `text-embedding-3-small`, 1536 dims) is
-  superseded by ADR [0029](decisions/0029-local-embeddings-e5-small.md):
-  embeddings are local CPU `intfloat/multilingual-e5-small` and no external
-  provider embeddings are supported.
+  embedding and reranker choices in ADR 0025 are superseded by ADR
+  [0029](decisions/0029-local-embeddings-e5-small.md) and ADR
+  [0030](decisions/0030-local-reranker-ms-marco-minilm.md): embeddings are
+  local CPU `intfloat/multilingual-e5-small` and reranking is local CPU
+  `ms-marco-MiniLM-L-6-v2`; no external embedding or rerank providers exist.
 - **Credentials and opt-in:** tenant and personal credentials are supported
-  for external providers (chat/reasoning and optional rerank); owner/admin
-  enables workspace-wide semantic indexing. Embeddings need no credential
-  (local model, ADR [0029](decisions/0029-local-embeddings-e5-small.md));
-  credentials are encrypted with AES-256-GCM using
+  for external chat/reasoning providers only; owner/admin enables
+  workspace-wide semantic indexing and reranking. Local models need no
+  credential; external credentials are encrypted with AES-256-GCM using
   `AI_CREDENTIAL_ENCRYPTION_KEY` from sealed secrets (ADR
   [0026](decisions/0026-credential-scopes-semantic-optin-encryption.md)).
 - **Metering and budgets:** versioned USD price catalog in the repository,
@@ -205,11 +200,13 @@ explicitly opted into semantic indexing.
   (384 dims, MIT), used for both document chunks and search queries with the
   E5 `passage: ` / `query: ` prefixes (ADR
   [0029](decisions/0029-local-embeddings-e5-small.md)); **no external
-  provider embeddings** are supported. Semantic indexing is enabled by the
-  owner/admin with explicit workspace opt-in and a backfill notice. The
-  selected model/dimension is recorded per workspace and chunk; never mix
-  embedding models in one search space. External provider credentials apply
-  only to chat/reasoning and optional reranking.
+  provider embeddings** are supported. Reranking is local CPU only with
+  `ms-marco-MiniLM-L-6-v2` (ADR
+  [0030](decisions/0030-local-reranker-ms-marco-minilm.md)). Semantic
+  indexing and reranking are enabled by the owner/admin with explicit
+  workspace opt-in. The selected model/dimension is recorded per workspace
+  and chunk; never mix embedding models in one search space. External
+  provider credentials apply only to chat/reasoning.
 - Store chunk text, token count, content hash, embedding model and
   dimension. Chunk text is note content and is protected by the same RLS and
   export/delete rules.
@@ -288,17 +285,15 @@ projection. Timing decided: Phase 4.
   configures a provider credential. Core editing, capture and FTS work
   without any provider.
 - Provider registry initial set: **OpenAI**, **Anthropic**, **DeepSeek**,
-  extensible through adapters. Each adapter declares supported capabilities
-  (chat, reasoning, reranking), models, reasoning support and usage
-  metadata. See ADR [0005](decisions/0005-byo-ai-usage-ledger.md). Phase 4
-  registers all three as capability-driven providers (verified against
-  provider docs at implementation time) and adds Cohere Rerank and Voyage AI
-  rerank adapters (ADR
-  [0025](decisions/0025-phase4-byo-providers-embeddings-rerank.md)).
-  **Embeddings are not an external provider capability: they run locally with
-  multilingual-e5-small** (ADR
-  [0029](decisions/0029-local-embeddings-e5-small.md)). External providers
-  remain for chat/reasoning features (Phase 5) and optional reranking.
+  extensible through adapters, plus the non-credentialed `local` provider for
+  CPU embeddings and reranking. External adapters declare chat/reasoning
+  capabilities, models and reasoning support. See ADR
+  [0005](decisions/0005-byo-ai-usage-ledger.md). **Embeddings and reranking
+  are not external provider capabilities: they run locally with
+  multilingual-e5-small and ms-marco-MiniLM-L-6-v2** (ADRs
+  [0029](decisions/0029-local-embeddings-e5-small.md),
+  [0030](decisions/0030-local-reranker-ms-marco-minilm.md)). External
+  providers remain for chat/reasoning features (Phase 5) only.
 
 ### Configuration levels
 
@@ -332,8 +327,8 @@ projection. Timing decided: Phase 4.
 - Ask-your-workspace Q&A with citations to source documents/blocks.
 - Summarize a note or selection.
 - Suggest title, tags, links and next-step checklists.
-- Optional semantic search / reranking (separately enabled, using BYO
-  embedding/reranker-capable provider).
+- Optional semantic search and reranking (separately enabled, using the local
+  CPU models; no external provider required).
 - Optional entity/relation extraction for the graph, off by default and
   stored separately with provenance.
 
@@ -436,8 +431,9 @@ confirming user action. Suggestions are shown as previews.
 - Provider registry expansion and whether custom OpenAI-compatible base URLs
   are allowed for chat/reasoning (not in Phase 4; Q27). External embedding
   providers are excluded by ADR 0029.
-- Local CPU reranker selection (for example a MiniLM cross-encoder via
-  fastembed/FlashRank) as the preferred reranker over external Cohere/Voyage.
+- Future local reranker evaluation (for example a larger or multilingual
+  cross-encoder) to replace or complement the current ms-marco-MiniLM-L-6-v2
+  default; external reranker providers remain excluded by ADR 0030.
 - Chat/text-generation orchestration split between Next.js BFF and Python
   (Q10, Phase 5).
 - Formal search/graph performance benchmarks on a large seeded workspace

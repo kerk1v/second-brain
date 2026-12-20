@@ -11,12 +11,12 @@ self-hosted Hocuspocus/Yjs realtime server (`services/realtime`), local
 Compose stack, CI and the `secondbrain-test` Fleet bundle. Phase 4 delivered
 the BYO provider registry/credentials, opt-in embeddings and hybrid search,
 reranking, usage ledger/budgets, Meilisearch projection and the Cytoscape
-graph (ADRs 0023–0028). ADR [0029](docs/decisions/0029-local-embeddings-e5-small.md)
-supersedes external provider embeddings with local CPU
-`intfloat/multilingual-e5-small` (384 dims, no external embedding providers);
-that change is pending implementation and the deployed build still runs the
-OpenAI embedding path. Do not implement Phase 5+ chat/AI assistant features
-until explicitly approved.
+graph (ADRs 0023–0028). ADRs [0029](docs/decisions/0029-local-embeddings-e5-small.md)
+and [0030](docs/decisions/0030-local-reranker-ms-marco-minilm.md) make
+embeddings (`intfloat/multilingual-e5-small`, 384 dims) and reranking
+(`ms-marco-MiniLM-L-6-v2`) local CPU only; there are no external embedding or
+rerank providers, and external providers are chat/reasoning only. Do not
+implement Phase 5+ chat/AI assistant features until explicitly approved.
 
 When implementation of a phase does begin, the rules below are binding from
 the first commit.

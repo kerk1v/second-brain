@@ -83,8 +83,9 @@ operational checks).
 - [0022 — Presigned-URL hardening deferred to Phase 6](0022-s3-hardening-deferred-phase6.md) — Accepted
 - [0023 — Phase 4 graph: Cytoscape.js, internal links only, local plus capped workspace graph](0023-phase4-graph-cytoscape-links-capped.md) — Accepted
 - [0024 — Deploy Meilisearch as the optional Phase 4 search projection](0024-meilisearch-deployment-phase4.md) — Accepted
-- [0025 — Phase 4 BYO provider registry: capability-driven OpenAI, Anthropic and DeepSeek; OpenAI embeddings; Cohere and Voyage rerankers](0025-phase4-byo-providers-embeddings-rerank.md) — Accepted; embedding-provider portion superseded by [0029](0029-local-embeddings-e5-small.md)
+- [0025 — Phase 4 BYO provider registry: capability-driven OpenAI, Anthropic and DeepSeek; OpenAI embeddings; Cohere and Voyage rerankers](0025-phase4-byo-providers-embeddings-rerank.md) — Accepted; embedding-provider and reranker portions superseded by [0029](0029-local-embeddings-e5-small.md) and [0030](0030-local-reranker-ms-marco-minilm.md)
 - [0026 — BYO credential scopes, workspace semantic opt-in and AES-256-GCM encryption](0026-credential-scopes-semantic-optin-encryption.md) — Accepted
 - [0027 — AI price catalog in USD and optional soft/hard budgets](0027-ai-price-catalog-currency-budgets.md) — Accepted
 - [0028 — Phase 4 retrieval defaults: chunking, hybrid fusion, reranking and graph limits](0028-phase4-chunking-hybrid-graph-defaults.md) — Accepted
-- [0029 — Local CPU embeddings with multilingual-e5-small; no external embedding providers](0029-local-embeddings-e5-small.md) — Accepted; implementation pending
+- [0029 — Local CPU embeddings with multilingual-e5-small; no external embedding providers](0029-local-embeddings-e5-small.md) — Accepted; implemented with [0030](0030-local-reranker-ms-marco-minilm.md)
+- [0030 — Local CPU reranking with ms-marco-MiniLM-L-6-v2; external embedding and rerank providers removed](0030-local-reranker-ms-marco-minilm.md) — Accepted

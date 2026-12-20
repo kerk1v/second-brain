@@ -34,8 +34,9 @@
   available baseline.
 - **Hybrid search** — combining FTS and vector candidates, optionally
   reranked.
-- **Reranker** — an optional model that reorders candidate search results by
-  relevance to the query.
+- **Reranker** — an optional local CPU cross-encoder (`ms-marco-MiniLM-L-6-v2`,
+  ADR 0030) that reorders candidate search results by relevance to the query.
+  No external reranker providers are used.
 - **Yjs / CRDT** — conflict-free replicated data types used for live
   collaboration and offline merging.
 - **Presence / awareness** — ephemeral collaborator state (name, cursor) in a
@@ -57,11 +58,11 @@
   derived projection for instant/typo-tolerant search.
 - **Liveblocks / PartyKit** — candidate realtime providers for Yjs rooms.
 - **Temporal / Inngest** — candidate job/workflow systems.
-- **AI layer** — local CPU embeddings for search (no provider needed) plus
-  bring-your-own (BYO) external providers configured by user/tenant for
-  chat/reasoning and optional reranking: OpenAI, Anthropic, DeepSeek and other
-  registry providers. Model and reasoning effort selectable after
-  configuration; no project AI keys or external embedding accounts.
+- **AI layer** — local CPU embeddings and reranking for search (no provider
+  needed) plus bring-your-own (BYO) external providers configured by
+  user/tenant for chat/reasoning only: OpenAI, Anthropic, DeepSeek. Model and
+  reasoning effort selectable after configuration; no project AI keys or
+  external embedding/rerank accounts.
 - **Provider configuration (tenant/user)** — encrypted credential record and
   defaults owned by a tenant (owner/admin managed) or a user (private).
   Workspace-wide background AI uses tenant credentials only.
