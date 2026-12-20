@@ -119,6 +119,14 @@ const SAMPLE_DOC = {
         },
       ],
     },
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See " },
+        { type: "wikiLink", attrs: { documentId: "doc-target", title: "Target" } },
+        { type: "wikiLink", attrs: { documentId: null, title: "Future" } },
+      ],
+    },
   ],
 };
 
@@ -138,6 +146,10 @@ describe("ProseMirror Yjs conversion", () => {
     expect(text).toContain('"checked":true');
     expect(text).toContain('"attachmentId":"att-1"');
     expect(text).toContain('"type":"image"');
+    expect(text).toContain('"type":"wikiLink"');
+    expect(text).toContain('"documentId":"doc-target"');
+    expect(text).toContain('"title":"Target"');
+    expect(text).toContain('"title":"Future"');
   });
 
   it("does not overwrite an existing Y.Doc and returns an empty doc for an empty fragment", () => {

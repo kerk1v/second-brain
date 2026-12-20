@@ -1,4 +1,4 @@
-import { getSchema, type Extensions } from "@tiptap/core";
+import { getSchema, Node, type Extensions } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import StarterKit from "@tiptap/starter-kit";
@@ -15,11 +15,27 @@ export const ServerAttachmentImage = Image.extend({
   },
 });
 
+/** Inline wiki link node; mirrors apps/web wiki-link extension. */
+export const ServerWikiLink = Node.create({
+  name: "wikiLink",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      documentId: { default: null },
+      title: { default: "" },
+    };
+  },
+});
+
 export const editorExtensions: Extensions = [
   StarterKit,
   TaskList,
   TaskItem.configure({ nested: true }),
   ServerAttachmentImage.configure({ inline: true, allowBase64: false }),
+  ServerWikiLink,
 ];
 
 let cachedSchema: Schema | null = null;
