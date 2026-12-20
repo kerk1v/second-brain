@@ -93,3 +93,4 @@ operational checks).
 - [0032 — Wiki links as inline wikiLink nodes in the editor, synced to document_links and the graph](0032-wikilink-nodes-editor-graph.md) — Accepted
 - [0033 — Deleting notes: soft delete, visible Trash with restore, and permanent delete](0033-note-delete-trash-restore.md) — Accepted
 - [0034 — Four selectable workspace themes with Quiet Rail as the default](0034-four-themes-quiet-rail-default.md) — Accepted
+- [0035 — Graph view: declutter visuals, calmer layouts and canvas controls](0035-graph-view-declutter.md) — Accepted

@@ -210,6 +210,14 @@ page with Restore and confirmed permanent delete (removes attachments/objects,
 derived data and clears incoming link targets). Backend tests: 119; web tests:
 69. Automatic grace-window purge remains future work.
 
+Post-Phase-4 graph visuals (ADR [0035](decisions/0035-graph-view-declutter.md)):
+labels only by exception with a **Show all labels** toggle, degree-scaled
+nodes with a ringed root note and dashed ghosts, theme-aware colours, curved
+faded edges with hover neighbourhood highlight, non-animated spaced `cose`
+layout for ≤48 nodes and degree `concentric` for denser graphs, unlinked notes
+hidden from the workspace canvas until **Show unlinked notes** is on, and a
+taller canvas with zoom/fit controls. Web tests: 97.
+
 Post-Phase-4 layout themes (ADR [0034](decisions/0034-four-themes-quiet-rail-default.md)):
 the four mockup directions are implemented as real themes — Quiet Rail
 (default), Spotlight, Command Deck and Triage Desk — with per-theme shells,

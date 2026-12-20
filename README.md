@@ -28,6 +28,8 @@ Undo and confirmed permanent delete (ADR 0033). The four layout directions —
 Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
 implemented as selectable workspace themes with palettes, shell chrome and Now
 dashboards; the choice is saved per user in workspace preferences (ADR 0034).
+The knowledge graph is decluttered with label-by-exception, degree-scaled
+nodes, calm layouts, hover highlighting and zoom/fit controls (ADR 0035).
 Chat-style AI features (Phase 5) and later phases remain design-only until
 approved.
 

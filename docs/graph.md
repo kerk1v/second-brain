@@ -24,6 +24,33 @@ document and never the primary navigation.
 - Every query is tenant-scoped and excludes soft-deleted documents; node
   payloads contain metadata only, never note bodies.
 
+## Visual presentation
+
+Implemented per ADR [0035](decisions/0035-graph-view-declutter.md):
+
+- **Labels by exception.** All labels show only when the canvas has at most 14
+  nodes; otherwise the root note (local scope), the eight highest-degree
+  linked notes, hovered nodes and nodes enabled with **Show all labels** are
+  labelled. Labels wrap at 120 px with a card-coloured pad and disappear below
+  an 8 px effective font size.
+- **Hierarchy.** Note nodes are primary-coloured and scale with degree
+  (18–40 px); the local root note is 46 px with a thick ring and always
+  labelled. Ghost notes are small, card-coloured, dashed and italic. Edges are
+  curved arrows at 45% opacity; hovering a node highlights its neighbourhood
+  and dims the rest. Colours come from the active theme's CSS variables
+  (`primary`, `card`, `foreground`, `muted-foreground`, `border`, `ring`).
+- **Layouts.** No animation. Up to 48 visible nodes use a spaced `cose` layout;
+  denser views use a `concentric` layout ordered by degree (hubs centre,
+  leaves on outer rings).
+- **Workspace filtering.** Notes with degree 0 are hidden from the canvas in
+  workspace scope by default; **Show unlinked notes** brings them back and a
+  status line states how many are hidden. The accessible connections list
+  always lists all nodes and edges.
+- **Canvas controls.** Taller canvas (32rem, 320 px minimum, 75vh maximum),
+  visual legend, **Show all labels**, **Show unlinked notes** (workspace),
+  **Zoom in** / **Zoom out** (1.25x steps, 0.2–2.5 range) and **Fit view**.
+  Tapping a document node still opens the note; ghost nodes do not navigate.
+
 ## What forms an edge
 
 Explicit, user-created relationships first:
