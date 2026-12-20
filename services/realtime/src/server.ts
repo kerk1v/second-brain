@@ -12,9 +12,9 @@ import {
   loadDocumentFromApi,
   parseRoomName,
   seedYDoc,
-  storeBlocksToApi,
+  storeDocToApi,
   verifyRealtimeToken,
-  yDocToBlocks,
+  yDocToDoc,
 } from "./core";
 import type { onStatelessPayload } from "@hocuspocus/server";
 
@@ -84,8 +84,8 @@ const server = new Server({
       const loaded = await loadDocumentFromApi(apiBaseUrl, secret, room);
       if (loaded.state) {
         Y.applyUpdate(data.document, loaded.state);
-      } else if (loaded.blocks.length > 0) {
-        seedYDoc(data.document, loaded.blocks);
+      } else if (loaded.doc.content && loaded.doc.content.length > 0) {
+        seedYDoc(data.document, loaded.doc);
       }
     } catch (error) {
       console.error("load document failed", data.documentName, error);
@@ -94,9 +94,9 @@ const server = new Server({
   async onStoreDocument(data: onStoreDocumentPayload) {
     const room = parseRoomName(data.documentName);
     if (!room) return;
-    const blocks = yDocToBlocks(data.document);
+    const doc = yDocToDoc(data.document);
     const state = Y.encodeStateAsUpdate(data.document);
-    await storeBlocksToApi(apiBaseUrl, secret, room, blocks, fetch, undefined, state);
+    await storeDocToApi(apiBaseUrl, secret, room, doc, fetch, undefined, state);
   },
   async onStateless(data: onStatelessPayload) {
     let message: { type?: string } | null = null;
@@ -115,13 +115,13 @@ const server = new Server({
       return;
     }
     try {
-      const blocks = yDocToBlocks(data.document);
+      const doc = yDocToDoc(data.document);
       const state = Y.encodeStateAsUpdate(data.document);
-      const result = await storeBlocksToApi(
+      const result = await storeDocToApi(
         apiBaseUrl,
         secret,
         room,
-        blocks,
+        doc,
         fetch,
         undefined,
         state,

@@ -2,11 +2,18 @@ import { randomUUID } from "node:crypto";
 import { createHmac } from "node:crypto";
 import jwt from "jsonwebtoken";
 import * as Y from "yjs";
-import { ServerBlockNoteEditor } from "@blocknote/server-util";
+import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
+import { editorSchema } from "./schema";
 
 export const REALTIME_ISSUER = "second-brain-api";
 export const REALTIME_AUDIENCE = "second-brain-realtime";
-export const DOCUMENT_FRAGMENT = "document-store";
+export const DOCUMENT_FRAGMENT = "default";
+
+export type ProseMirrorDoc = { type: "doc"; content?: Array<Record<string, unknown>> };
+
+export function emptyDoc(): ProseMirrorDoc {
+  return { type: "doc", content: [{ type: "paragraph" }] };
+}
 
 export interface RealtimeClaims {
   sub: string;
@@ -67,40 +74,31 @@ export function verifyRealtimeToken(token: string, secret: string): RealtimeClai
   };
 }
 
-let cachedEditor: ServerBlockNoteEditor | null = null;
-
-function serverEditor(): ServerBlockNoteEditor {
-  if (!cachedEditor) {
-    cachedEditor = ServerBlockNoteEditor.create();
-  }
-  return cachedEditor;
-}
-
-export function seedYDoc(ydoc: Y.Doc, blocks: Array<Record<string, unknown>>): void {
-  if (blocks.length === 0) return;
+export function seedYDoc(ydoc: Y.Doc, doc: ProseMirrorDoc): void {
+  if (!doc || doc.type !== "doc") return;
   const fragment = ydoc.getXmlFragment(DOCUMENT_FRAGMENT);
   if (fragment.length > 0) return;
-  serverEditor().blocksToYXmlFragment(blocks as never, fragment);
+  prosemirrorJSONToYXmlFragment(editorSchema(), doc as never, fragment);
 }
 
-export function yDocToBlocks(ydoc: Y.Doc): Array<Record<string, unknown>> {
+export function yDocToDoc(ydoc: Y.Doc): ProseMirrorDoc {
   const fragment = ydoc.getXmlFragment(DOCUMENT_FRAGMENT);
-  if (fragment.length === 0) return [];
-  return serverEditor().yXmlFragmentToBlocks(fragment) as unknown as Array<
-    Record<string, unknown>
-  >;
+  if (fragment.length === 0) return emptyDoc();
+  const doc = yXmlFragmentToProsemirrorJSON(fragment) as unknown as ProseMirrorDoc;
+  if (!doc.content || doc.content.length === 0) return emptyDoc();
+  return doc;
 }
 
 export interface SnapshotPayload {
   tenant_id: string;
   document_id: string;
   snapshot_id: string;
-  blocks: Array<Record<string, unknown>>;
+  doc: ProseMirrorDoc;
   state?: string;
 }
 
 export interface LoadedDocument {
-  blocks: Array<Record<string, unknown>>;
+  doc: ProseMirrorDoc;
   state: Uint8Array | null;
 }
 
@@ -137,34 +135,34 @@ export async function loadDocumentFromApi(
       headers: { "x-realtime-token": secret, accept: "application/json" },
     },
   );
-  if (response.status === 404) return { blocks: [], state: null };
+  if (response.status === 404) return { doc: emptyDoc(), state: null };
   if (!response.ok) {
     throw new Error(`load document failed: ${response.status}`);
   }
   const data = (await response.json()) as {
-    blocks?: Array<Record<string, unknown>>;
+    doc?: ProseMirrorDoc;
     state?: string | null;
   };
   return {
-    blocks: Array.isArray(data.blocks) ? data.blocks : [],
+    doc: data.doc && data.doc.type === "doc" ? data.doc : emptyDoc(),
     state: decodeStateBase64(data.state),
   };
 }
 
-export async function loadBlocksFromApi(
+export async function loadDocFromApi(
   apiBaseUrl: string,
   secret: string,
   room: ParsedRoom,
   fetchImpl: typeof fetch = fetch,
-): Promise<Array<Record<string, unknown>>> {
-  return (await loadDocumentFromApi(apiBaseUrl, secret, room, fetchImpl)).blocks;
+): Promise<ProseMirrorDoc> {
+  return (await loadDocumentFromApi(apiBaseUrl, secret, room, fetchImpl)).doc;
 }
 
-export async function storeBlocksToApi(
+export async function storeDocToApi(
   apiBaseUrl: string,
   secret: string,
   room: ParsedRoom,
-  blocks: Array<Record<string, unknown>>,
+  doc: ProseMirrorDoc,
   fetchImpl: typeof fetch = fetch,
   snapshotId: string = randomUUID(),
   state?: Uint8Array,
@@ -173,7 +171,7 @@ export async function storeBlocksToApi(
     tenant_id: room.tenantId,
     document_id: room.documentId,
     snapshot_id: snapshotId,
-    blocks,
+    doc,
   };
   if (state) {
     payload.state = Buffer.from(state).toString("base64");

@@ -4,15 +4,16 @@ import * as Y from "yjs";
 import {
   DOCUMENT_FRAGMENT,
   decodeStateBase64,
+  emptyDoc,
   encodeStateBase64,
-  loadBlocksFromApi,
+  loadDocFromApi,
   loadDocumentFromApi,
   parseRoomName,
   seedYDoc,
   signPayload,
-  storeBlocksToApi,
+  storeDocToApi,
   verifyRealtimeToken,
-  yDocToBlocks,
+  yDocToDoc,
 } from "../src/core";
 
 const SECRET = "test-secret";
@@ -84,73 +85,125 @@ describe("verifyRealtimeToken", () => {
   });
 });
 
-describe("BlockNote Yjs conversion", () => {
-  it("seeds a Y.Doc from blocks and converts back", () => {
-    const blocks = [
-      { type: "paragraph", content: [{ type: "text", text: "Hello live" }] },
-      { type: "paragraph", content: [{ type: "text", text: "Second" }] },
-    ];
+const SAMPLE_DOC = {
+  type: "doc" as const,
+  content: [
+    {
+      type: "heading",
+      attrs: { level: 2 },
+      content: [{ type: "text", text: "Hello live" }],
+    },
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "bold ", marks: [{ type: "bold" }] },
+        { type: "text", text: "Second" },
+      ],
+    },
+    {
+      type: "taskList",
+      content: [
+        {
+          type: "taskItem",
+          attrs: { checked: true },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "done" }] }],
+        },
+      ],
+    },
+    {
+      type: "paragraph",
+      content: [
+        {
+          type: "image",
+          attrs: { src: null, attachmentId: "att-1", alt: "cap", title: "cap" },
+        },
+      ],
+    },
+  ],
+};
+
+describe("ProseMirror Yjs conversion", () => {
+  it("seeds a Y.Doc from a ProseMirror doc and converts back with marks and images", () => {
     const ydoc = new Y.Doc();
-    seedYDoc(ydoc, blocks);
+    seedYDoc(ydoc, SAMPLE_DOC);
     expect(ydoc.getXmlFragment(DOCUMENT_FRAGMENT).length).toBeGreaterThan(0);
-    const roundtrip = yDocToBlocks(ydoc);
-    expect(roundtrip.length).toBe(2);
+    const roundtrip = yDocToDoc(ydoc);
+    expect(roundtrip.type).toBe("doc");
+    expect(roundtrip.content?.length).toBeGreaterThanOrEqual(4);
     const text = JSON.stringify(roundtrip);
     expect(text).toContain("Hello live");
     expect(text).toContain("Second");
+    expect(text).toContain('"type":"bold"');
+    expect(text).toContain('"type":"taskList"');
+    expect(text).toContain('"checked":true');
+    expect(text).toContain('"attachmentId":"att-1"');
+    expect(text).toContain('"type":"image"');
   });
 
-  it("does not overwrite an existing Y.Doc and returns empty for an empty doc", () => {
+  it("does not overwrite an existing Y.Doc and returns an empty doc for an empty fragment", () => {
     const ydoc = new Y.Doc();
-    expect(yDocToBlocks(ydoc)).toEqual([]);
-    seedYDoc(ydoc, [
-      { type: "paragraph", content: [{ type: "text", text: "First" }] },
-    ]);
-    seedYDoc(ydoc, [
-      { type: "paragraph", content: [{ type: "text", text: "Second" }] },
-    ]);
-    expect(JSON.stringify(yDocToBlocks(ydoc))).toContain("First");
-    expect(JSON.stringify(yDocToBlocks(ydoc))).not.toContain("Second");
+    expect(yDocToDoc(ydoc)).toEqual(emptyDoc());
+    seedYDoc(ydoc, {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "First" }] }],
+    });
+    seedYDoc(ydoc, {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Second" }] }],
+    });
+    expect(JSON.stringify(yDocToDoc(ydoc))).toContain("First");
+    expect(JSON.stringify(yDocToDoc(ydoc))).not.toContain("Second");
   });
 });
 
 describe("Yjs state encoding", () => {
   it("encodes and decodes binary state round-trip and handles bad input", () => {
     const ydoc = new Y.Doc();
-    seedYDoc(ydoc, [{ type: "paragraph", content: [{ type: "text", text: "state" }] }]);
+    seedYDoc(ydoc, {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "state" }] }],
+    });
     const encoded = encodeStateBase64(ydoc);
     const decoded = decodeStateBase64(encoded);
     expect(decoded).toBeInstanceOf(Uint8Array);
     const clone = new Y.Doc();
     Y.applyUpdate(clone, decoded as Uint8Array);
-    expect(JSON.stringify(yDocToBlocks(clone))).toContain("state");
+    expect(JSON.stringify(yDocToDoc(clone))).toContain("state");
     expect(decodeStateBase64(null)).toBeNull();
     expect(decodeStateBase64(undefined)).toBeNull();
   });
 });
 
 describe("API callbacks", () => {
-  it("loads blocks with the service token header and treats 404 as empty", async () => {
+  it("loads a doc with the service token header and treats 404 as empty", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ blocks: [{ type: "paragraph" }] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            doc: { type: "doc", content: [{ type: "paragraph" }] },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
       )
       .mockResolvedValueOnce(new Response("", { status: 404 }));
     const room = { tenantId: TENANT, documentId: DOC };
-    expect(await loadBlocksFromApi("http://api", SECRET, room, fetchMock as never)).toEqual([
-      { type: "paragraph" },
-    ]);
+    expect(await loadDocFromApi("http://api", SECRET, room, fetchMock as never)).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph" }],
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`http://api/v1/realtime/documents/${TENANT}/${DOC}`);
-    expect((init as RequestInit).headers).toEqual({ "x-realtime-token": SECRET, accept: "application/json" });
-    expect(await loadBlocksFromApi("http://api", SECRET, room, fetchMock as never)).toEqual([]);
+    expect((init as RequestInit).headers).toEqual({
+      "x-realtime-token": SECRET,
+      accept: "application/json",
+    });
+    expect(await loadDocFromApi("http://api", SECRET, room, fetchMock as never)).toEqual(
+      emptyDoc(),
+    );
   });
 
-  it("posts signed snapshots and raises on failure", async () => {
+  it("posts signed snapshots with doc payload and raises on failure", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ status: "updated", version: 2 }), {
         status: 200,
@@ -158,12 +211,12 @@ describe("API callbacks", () => {
       }),
     );
     const room = { tenantId: TENANT, documentId: DOC };
-    const blocks = [{ type: "paragraph" }];
-    const result = await storeBlocksToApi(
+    const doc = { type: "doc" as const, content: [{ type: "paragraph" }] };
+    const result = await storeDocToApi(
       "http://api",
       SECRET,
       room,
-      blocks,
+      doc,
       fetchMock as never,
       "snap-1",
     );
@@ -175,7 +228,7 @@ describe("API callbacks", () => {
       tenant_id: TENANT,
       document_id: DOC,
       snapshot_id: "snap-1",
-      blocks,
+      doc,
     });
     expect(
       ((init as RequestInit).headers as Record<string, string>)["x-realtime-signature"],
@@ -183,17 +236,18 @@ describe("API callbacks", () => {
 
     const failing = vi.fn().mockResolvedValue(new Response("boom", { status: 500 }));
     await expect(
-      storeBlocksToApi("http://api", SECRET, room, blocks, failing as never),
+      storeDocToApi("http://api", SECRET, room, doc, failing as never),
     ).rejects.toThrow("snapshot failed: 500");
   });
 });
 
 describe("document load with state", () => {
-  it("returns decoded state when the API provides one", async () => {
+  it("returns decoded state and doc when the API provides them", async () => {
     const state = Y.encodeStateAsUpdate(new Y.Doc());
+    const doc = { type: "doc", content: [{ type: "paragraph" }] };
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
-        JSON.stringify({ blocks: [], state: Buffer.from(state).toString("base64") }),
+        JSON.stringify({ doc, state: Buffer.from(state).toString("base64") }),
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
@@ -204,6 +258,6 @@ describe("document load with state", () => {
       fetchMock as never,
     );
     expect(loaded.state).toBeInstanceOf(Uint8Array);
-    expect(loaded.blocks).toEqual([]);
+    expect(loaded.doc).toEqual(doc);
   });
 });
