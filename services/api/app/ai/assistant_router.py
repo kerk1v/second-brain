@@ -475,13 +475,17 @@ async def complete_assistant(
             )
 
         status = payload.status
-        input_tokens, output_tokens, estimated = svc.estimate_completion_tokens(
-            dict(session),
-            payload.text,
-            reported=payload.usage_reported,
-            input_tokens=payload.input_tokens,
-            output_tokens=payload.output_tokens,
-        )
+        if status == "ok" or payload.usage_reported:
+            input_tokens, output_tokens, estimated = svc.estimate_completion_tokens(
+                dict(session),
+                payload.text,
+                reported=payload.usage_reported,
+                input_tokens=payload.input_tokens,
+                output_tokens=payload.output_tokens,
+            )
+        else:
+            # Failed or cancelled streams with no provider usage are not billed.
+            input_tokens, output_tokens, estimated = 0, 0, False
         usage_id = await svc.record_assistant_usage(
             conn,
             session=dict(session),

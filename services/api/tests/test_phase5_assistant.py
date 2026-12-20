@@ -676,6 +676,10 @@ async def test_completion_error_status_and_tenant_isolation(app, client, admin_e
             )
         ).mappings().one()
         assert usage["status"] == "error"
+        assert usage["input_tokens"] == 0
+        assert usage["output_tokens"] == 0
+        assert usage["total_tokens"] == 0
+        assert usage["estimated_cost"] == 0
 
     # Cross-tenant user cannot use another workspace's threads, actions or streams.
     other_ids = await setup_workspace(client, admin_engine, app)
