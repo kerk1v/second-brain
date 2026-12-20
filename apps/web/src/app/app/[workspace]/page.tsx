@@ -17,5 +17,6 @@ export default async function WorkspaceHomePage({
     | Workspace
     | undefined;
   if (!workspace) redirect("/app");
-  return <NowView userId={me.user.id} workspace={workspace} />;
+  const userName = me.user.display_name || me.user.email.split("@")[0];
+  return <NowView userId={me.user.id} workspace={workspace} userName={userName} />;
 }

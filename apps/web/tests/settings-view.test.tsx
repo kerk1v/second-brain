@@ -94,6 +94,10 @@ describe("SettingsView", () => {
     renderSettings();
 
     expect(await screen.findByText("Take a break")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Use the Quiet Rail theme" }),
+    ).toHaveAttribute("aria-pressed", "true");
     const quietStart = await screen.findByLabelText("Quiet start");
     expect(quietStart).toHaveValue("22:00");
     expect(screen.getByLabelText("Quiet end")).toHaveValue("08:00");

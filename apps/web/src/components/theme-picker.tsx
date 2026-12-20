@@ -9,16 +9,13 @@ import { DEFAULT_THEME, THEMES, type ThemeId } from "@/lib/themes";
 
 export function ThemePicker() {
   const { t } = useI18n();
-  const { theme, pending, error, setTheme } = useTheme();
+  const { theme, pending, setTheme } = useTheme();
   const [message, setMessage] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
 
   async function choose(next: ThemeId) {
     setMessage(null);
-    setFailed(false);
     const ok = await setTheme(next);
     if (ok) setMessage(t("theme.saved"));
-    else setFailed(true);
   }
 
   return (
@@ -68,11 +65,6 @@ export function ThemePicker() {
       <p role="status" aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
         {pending ? t("theme.saving") : (message ?? "")}
       </p>
-      {failed && error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

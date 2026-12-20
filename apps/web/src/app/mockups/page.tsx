@@ -51,12 +51,13 @@ export default async function MockupsPage() {
               </p>
             ) : (
               <p className="rounded-full border border-dashed border-[#d9d2c5] bg-white px-4 py-2 text-sm text-[#64748b]">
-                No layout chosen yet — pick one below or from inside a mockup.
+                No gallery preview chosen yet — pick one below or choose your live theme in
+                the app settings.
               </p>
             )}
             <p className="text-xs text-[#64748b]">
-              The choice is stored in this browser as a cookie; nothing is changed in the live
-              editor yet.
+              This gallery remembers its preview in a cookie. All four layouts are live themes
+              in the app — pick one in Settings → Appearance (Quiet Rail is the default).
             </p>
           </div>
         </div>

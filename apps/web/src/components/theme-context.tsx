@@ -49,6 +49,7 @@ export function ThemeProvider({
   const [theme, setThemeState] = useState<ThemeId>(initialTheme);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dismissError = useCallback(() => setError(null), []);
 
   useEffect(() => {
     // Sync when the server sends a new theme for this workspace.
@@ -90,21 +91,38 @@ export function ThemeProvider({
     [error, pending, setTheme, theme],
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      {children}
+      {error ? (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md border border-destructive/40 bg-card px-4 py-2 text-sm text-destructive shadow-lg"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={dismissError}
+            aria-label={t("theme.dismiss")}
+            className="rounded px-1 text-base leading-none hover:bg-muted"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+    </ThemeContext.Provider>
+  );
 }
 
 export function ThemeSelect({ className = "" }: { className?: string }) {
   const { t } = useI18n();
-  const { theme, pending, error, setTheme } = useTheme();
+  const { theme, pending, setTheme } = useTheme();
   const [message, setMessage] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
 
   async function handleChange(next: string) {
     setMessage(null);
-    setFailed(false);
     const ok = await setTheme(next as ThemeId);
     if (ok) setMessage(t("theme.saved"));
-    else setFailed(true);
   }
 
   return (
@@ -128,11 +146,6 @@ export function ThemeSelect({ className = "" }: { className?: string }) {
       <span role="status" aria-live="polite" className="sr-only">
         {pending ? t("theme.saving") : (message ?? "")}
       </span>
-      {failed && error ? (
-        <span role="alert" className="max-w-48 text-xs text-destructive">
-          {error}
-        </span>
-      ) : null}
     </span>
   );
 }
