@@ -33,3 +33,22 @@ if (!window.matchMedia) {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
+
+// jsdom lacks layout APIs that ProseMirror's selection scrolling calls.
+function emptyRectList(): DOMRectList {
+  const list = {
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: function* () {},
+  };
+  return list as unknown as DOMRectList;
+}
+
+if (typeof Range !== "undefined") {
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => emptyRectList();
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+  }
+}
