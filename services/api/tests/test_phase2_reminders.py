@@ -66,6 +66,7 @@ async def test_preferences_defaults_and_update(client, admin_engine) -> None:
         "quiet_hours_start": "22:00",
         "quiet_hours_end": "08:00",
         "timezone": "UTC",
+        "theme": "quiet-rail",
     }
     updated = await client.put(
         base,
@@ -76,11 +77,32 @@ async def test_preferences_defaults_and_update(client, admin_engine) -> None:
     assert updated.json()["timezone"] == "Europe/Madrid"
     assert updated.json()["quiet_hours_start"] == "23:00"
     assert updated.json()["quiet_hours_end"] == "08:00"
+    assert updated.json()["theme"] == "quiet-rail"
+
+    # The layout theme is saved per user and survives partial updates.
+    themed = await client.put(base, json={"theme": "triage-desk"}, headers=headers)
+    assert themed.status_code == 200
+    assert themed.json()["theme"] == "triage-desk"
+    assert themed.json()["timezone"] == "Europe/Madrid"
+    fetched = await client.get(base, headers=headers)
+    assert fetched.json()["theme"] == "triage-desk"
+    assert fetched.json()["quiet_hours_start"] == "23:00"
+
+    # Another user in the same workspace keeps their own theme.
+    other_id = await seed_user(admin_engine, "prefs-other@example.test")
+    await seed_membership(admin_engine, tenant_id, other_id, "member")
+    other_headers = await auth_headers(client, "prefs-other@example.test")
+    other_prefs = await client.get(base, headers=other_headers)
+    assert other_prefs.status_code == 200
+    assert other_prefs.json()["theme"] == "quiet-rail"
 
     bad = await client.put(base, json={"quiet_hours_start": "25:00"}, headers=headers)
     assert bad.status_code == 422
     bad_tz = await client.put(base, json={"timezone": "Mars/Olympus"}, headers=headers)
     assert bad_tz.status_code == 422
+    bad_theme = await client.put(base, json={"theme": "neon-rain"}, headers=headers)
+    assert bad_theme.status_code == 422
+    assert (await client.get(base, headers=headers)).json()["theme"] == "triage-desk"
 
 
 async def test_reminders_create_list_cancel_and_scheduler(client, admin_engine, app) -> None:

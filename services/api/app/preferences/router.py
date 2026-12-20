@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Request
@@ -20,11 +20,14 @@ router = APIRouter(prefix="/v1/workspaces/{tenant_id}/preferences", tags=["prefe
 
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
+ThemeId = Literal["quiet-rail", "spotlight", "command-deck", "triage-desk"]
+
 DEFAULT_PREFERENCES: dict = {
     "quiet_hours_enabled": True,
     "quiet_hours_start": "22:00",
     "quiet_hours_end": "08:00",
     "timezone": "UTC",
+    "theme": "quiet-rail",
 }
 
 
@@ -33,6 +36,7 @@ class Preferences(BaseModel):
     quiet_hours_start: str = "22:00"
     quiet_hours_end: str = "08:00"
     timezone: str = "UTC"
+    theme: ThemeId = "quiet-rail"
 
     @field_validator("quiet_hours_start", "quiet_hours_end")
     @classmethod
@@ -56,6 +60,7 @@ class PreferencesUpdate(BaseModel):
     quiet_hours_start: str | None = None
     quiet_hours_end: str | None = None
     timezone: str | None = None
+    theme: ThemeId | None = None
 
     @field_validator("quiet_hours_start", "quiet_hours_end")
     @classmethod
