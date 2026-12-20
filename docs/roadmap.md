@@ -203,6 +203,16 @@ embeddings and reranking, dimension-aware `vector(384)` storage with migration
 `0005_phase4_local_models`, local model cache volume, registry/settings/UI
 simplification and tests. External providers are chat/reasoning only.
 
+Post-Phase-4 editor replacement (ADR [0031](decisions/0031-editor-tiptap-images-v2.md)):
+BlockNote was replaced by TipTap 3 (ProseMirror) with a WYSIWYG toolbar and
+inline attachment images. Content schema is now v2
+(`{schema_version: 2, doc: ProseMirror JSON}`); migration
+`0007_phase4_editor_v2` converts existing documents, versions, plaintext and
+hashes and clears incompatible realtime Yjs states. The realtime server seeds
+and snapshots ProseMirror docs via `@tiptap/y-tiptap`; images use
+`attachmentId` and the authenticated `/attachments/{id}/content` proxy. Backend
+tests: 110; web tests: 53.
+
 ## Phase 5 — AI layer (bring-your-own)
 
 - Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)

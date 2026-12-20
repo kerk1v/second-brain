@@ -144,7 +144,8 @@ Postgres, and operational burden. Record the decision in an ADR.
 ## Implementation (Phase 3)
 
 - **Server:** `services/realtime`, a pnpm workspace package using Hocuspocus
-  v4 with `@blocknote/server-util` and `yjs`, bundled by esbuild to
+  v4 with a ProseMirror/TipTap schema (`@tiptap/core`, StarterKit, list,
+  image extensions) and `@tiptap/y-tiptap` conversions, bundled by esbuild to
   `dist/server.mjs` and shipped as `ghcr.io/kerk1v/second-brain-realtime`
   (non-root, read-only rootfs). Environment: `PORT` (default 1234),
   `API_BASE_URL` (`http://secondbrain-api:8000`), `REALTIME_SECRET`
@@ -163,15 +164,17 @@ Postgres, and operational burden. Record the decision in an ADR.
   signature, issuer/audience, expiry and that the token room matches the
   WebSocket room, then applies `readOnly` and rejects stateless snapshots
   from read-only connections.
-- **Fragment and seeding:** BlockNote state lives in the Yjs fragment
-  `document-store`. On load the server applies persisted Yjs state from
-  `realtime_document_states` when present, otherwise seeds from the current
-  snapshot/document blocks. If the live realtime server is not configured
-  in the web app (token endpoint unavailable), the editor falls back to the
-  Phase 2 debounced-save path.
+- **Fragment and seeding:** ProseMirror state lives in the Yjs fragment
+  `default` (TipTap convention). On load the server applies persisted Yjs
+  state from `realtime_document_states` when present, otherwise seeds from the
+  current v2 document (`doc`) using the TipTap ProseMirror schema. Migration
+  `0007_phase4_editor_v2` clears old BlockNote XML states; clients use a
+  versioned IndexedDB database name (`secondbrain-yjs-v2-…`). If the live
+  realtime server is not configured in the web app (token endpoint
+  unavailable), the editor falls back to the debounced-save path.
 - **Snapshots:** `onStoreDocument` (4 s debounce, 10 s max) and explicit
-  Save / final page hide convert the Yjs fragment to BlockNote blocks and
-  `POST /v1/realtime/snapshot` with an HMAC-SHA256
+  Save / final page hide convert the Yjs fragment to ProseMirror JSON (`doc`)
+  and `POST /v1/realtime/snapshot` with an HMAC-SHA256
   `x-realtime-signature` and service token; the API stores the block JSON as
   a new `document_versions` row with source `realtime` (hash dedupe skips
   unchanged content) and upserts the Yjs state bytes so reconnects merge

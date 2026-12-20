@@ -67,7 +67,8 @@ web publishable/secret keys). Production must not use dev auth
 ## Phase 3 deployment (implemented in `secondbrain-test`)
 
 - `Deployment/secondbrain-realtime` runs `ghcr.io/kerk1v/second-brain-realtime`
-  (Hocuspocus v4 + BlockNote server-util, non-root, read-only rootfs) on port
+  (Hocuspocus v4 + TipTap/ProseMirror schema and y-tiptap, non-root,
+  read-only rootfs) on port
   1234 with `API_BASE_URL=http://secondbrain-api:8000`,
   `REALTIME_DEBOUNCE_MS=4000`, `REALTIME_MAX_DEBOUNCE_MS=10000` and
   `REALTIME_SECRET` from `secondbrain-secrets` (sealed into
@@ -237,7 +238,7 @@ Rules:
 - Inbound only web and BFF on HTTPS; webhook endpoints verify signatures
   (Clerk, realtime, job system).
 - Security headers (CSP, HSTS, frame ancestors) set at the web edge; calibrate
-  CSP for BlockNote and realtime websockets.
+  CSP for the TipTap editor and realtime websockets.
 - No directory listing or public bucket access.
 
 ## Cost guardrails

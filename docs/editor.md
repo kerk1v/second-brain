@@ -1,61 +1,68 @@
-# Editor (BlockNote)
+# Editor (TipTap / ProseMirror)
 
-**Status:** implemented (Phase 2 BlockNote editor; Phase 3 collaborative Yjs editing in [realtime.md](realtime.md)). The notes below describe the BlockNote wrapper and fallback behavior.
-
-The document editor is built on **BlockNote**, a block-based editor for React.
-The canonical saved representation is BlockNote's JSON document stored in
-PostgreSQL (`documents.content jsonb`). Verify BlockNote's exact JSON shape,
-package version and extension APIs against the pinned version when
-implementation begins.
+**Status:** implemented. The editor is **TipTap 3 (ProseMirror)** in
+`apps/web`, replacing the Phase 2–4 BlockNote editor (ADR
+[0031](decisions/0031-editor-tiptap-images-v2.md)). Live collaboration uses
+Yjs via TipTap Collaboration + CollaborationCaret over the self-hosted
+Hocuspocus server ([realtime.md](realtime.md)).
 
 ## Document model
 
-- A document is a list of blocks. Each block has a stable ID, a type, props,
-  inline content and optional children.
-- Stored wrapper in `documents.content`:
+- A document is a ProseMirror JSON document (`{ "type": "doc", "content": [...] }`)
+  with standard nodes: paragraph, heading (levels 1–4), bullet/ordered/task
+  lists, blockquote, code block, horizontal rule, hard break, and an inline
+  **image** node.
+- Stored wrapper in `documents.content` (**schema v2**):
 
 ```json
 {
-  "schema_version": 1,
-  "blocks": [ ... BlockNote blocks ... ]
+  "schema_version": 2,
+  "doc": { "type": "doc", "content": [ ... ProseMirror nodes ... ] }
 }
 ```
 
-- Stable block IDs enable block-level links, backlinks, comments (future) and
-  anchored AI suggestions.
-- On every save, a deterministic extractor derives `plaintext`, outgoing
-  `document_links` and a content hash for embedding freshness.
+- Inline text marks: bold, italic, underline, strike, inline code and link
+  (`mark` type `link` with `href`, `target`, `rel`).
+- **Images are inline nodes backed by attachments.** Node attrs:
+  `attachmentId`, `src` (null for new images), `alt`, `title`, optional
+  `width`/`height`. The rendered `src` is derived at display time from
+  `GET /v1/workspaces/{tenant}/attachments/{id}/content` (authenticated proxy
+  through the Next.js BFF). Presigned URLs are never stored in content.
+- Legacy BlockNote `schema_version: 1` blocks are converted to v2
+  (`app/documents/legacy_blocks.py`, migration
+  `0007_phase4_editor_v2`); the API still accepts v1 payloads on write and
+  normalises them, and all reads return v2.
+- `plaintext`, outgoing `document_links` and the content hash are derived
+  from the v2 document on save.
 
-### Planned block types
+## Supported node types
 
-Standard blocks from BlockNote (paragraphs, headings, lists, checklists,
-quotes, code, dividers, images, tables) plus custom blocks:
-
-| Block | Purpose |
+| Node | Purpose |
 | --- | --- |
-| Callout | Highlighted note with an icon and tone; used sparingly. |
-| Task item | Checkbox with optional due date, shown neutrally. |
-| Wiki link / mention | Reference to another document in the same tenant, with title resolution and create-if-missing. |
-| File / image attachment | References an attachment row; renders preview when ready. |
-| AI suggestion | Non-destructive preview of suggested text, title, tags or links; accept/reject controls. |
-| Focus timer (inline, optional) | Attaches an optional timer to the current note; never auto-starts. |
+| Paragraph, heading (1–4) | Structured text. |
+| Bullet list, ordered list, task list | Lists and checklists (task items carry `checked`). |
+| Blockquote, code block, horizontal rule | Quotes, code, dividers. |
+| Link, bold, italic, underline, strike, code | Inline marks. |
+| Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy. |
 
-Custom blocks are additive and must degrade to readable text if a future
-client does not understand them.
+Future custom nodes (callouts, wiki-link inline nodes, AI suggestions) are
+additive and must degrade to readable text for older clients.
 
 ## Editing experience
 
-- Slash menu with plain-language labels and keyboard navigation.
-- Markdown-style input shortcuts (headings, lists, checklists, code) for fast
-  capture without mouse use.
-- Command palette for document actions (pin to Now, move to space, copy link,
-  export Markdown, focus mode, version history).
-- `/ai` or equivalent slash action opens an explicit AI request; output is
-  inserted as a suggestion block, never directly into the document.
-- Drag-and-drop or paste for images and files uploads through presigned URLs
-  with visible per-file progress and retry.
-- Undo/redo works per user; collaborative undo must not revert other users'
-  edits (delegated to the Yjs binding/editor).
+- WYSIWYG toolbar with marks, headings, lists, quote, code block, divider,
+  link, insert image, undo/redo; aria-pressed state reflects the selection.
+- Images can be inserted at the cursor, pasted from the clipboard or dropped
+  onto the editor. Each image uploads through the existing attachment
+  presign → PUT → confirm flow linked to the current document and is inserted
+  as an inline node with the returned `attachmentId`.
+- Markdown-style input shortcuts come from TipTap StarterKit (headings, lists,
+  blockquote, code block); task lists from `@tiptap/extension-list`.
+- Wiki links `[[Title]]` are extracted from plaintext on save (picker UI is a
+  later enhancement).
+- Undo/redo is local for single-user editing; in collaborative mode the Yjs
+  undo manager (`Collaboration` extension) replaces StarterKit history and
+  does not revert other users' edits.
 
 ## Saving and persistence
 
@@ -130,11 +137,13 @@ never shown as a blocking modal.
 
 ## Attachments in the editor
 
-- Images render inline with alt text support; files render as cards with
-  filename, size and download action.
-- Uploading creates a pending attachment, shows progress, and replaces the
-  placeholder on confirmation. Failed uploads can be retried or removed.
-- Pasted images are stored as attachments, not base64 in JSONB.
+- Images render inline (`alt`/`title` from the filename or caption) through
+  the authenticated content proxy; the attachment is linked to the document.
+- Allowed image types are PNG, JPEG, GIF and WebP (SVG is rejected); files
+  over the attachment limit fail with a visible error. Pasted/dropped images
+  are uploaded as attachments, never stored as base64 in JSONB.
+- Other files (PDF, Office, text) use the Attachments panel.
+- Failed image uploads show an inline error; the document is unchanged.
 
 ## AI assistance in the editor
 
@@ -158,26 +167,29 @@ never shown as a blocking modal.
 
 ## Accessibility and keyboard
 
-- BlockNote/ProseMirror editing must be fully keyboard-operable: block
-  insertion, selection, formatting, moving blocks and leaving the editor.
-- Slash menu and mention picker follow combobox/listbox semantics with
-  announcements.
+- ProseMirror/TipTap editing must be fully keyboard-operable: formatting,
+  list/heading shortcuts, link/image insertion and leaving the editor.
+- Toolbar buttons expose accessible names and `aria-pressed`; the editable
+  region is a labelled multiline textbox.
 - Focus never jumps when realtime updates or suggestions arrive.
 - Reduced motion disables animated presence cursors and block transitions.
 - Save status uses a polite live region.
 
 ## Testing
 
-- Schema round-trip tests: BlockNote JSON -> storage -> renderer, including
-  unknown blocks.
-- Extractor tests for plaintext, links and hashes.
-- Save/collision/offline tests using fake timers and an in-memory API stub.
-- End-to-end typing, upload, slash-menu keyboard and screen-reader smoke
-  tests with Playwright.
-- Collaboration and offline merge tests once the realtime provider is chosen.
+- Schema tests: legacy BlockNote blocks → v2 ProseMirror conversion, v2
+  validation/normalisation, plaintext extraction and plaintext capture.
+- Extension tests: attachment image rendering/parsing through the proxy,
+  task lists, headings, marks and links.
+- Surface tests: editor render, toolbar, inline image insertion from upload,
+  read-only mode.
+- Save/collision/offline tests with API stubs; realtime snapshot/load tests
+  with `doc` payloads and Yjs round-trips (including image attrs).
+- Live verification on `secondbrain-test` covers migration, inline image,
+  and collaborative snapshot.
 
 ## Open decisions
 
-- Realtime provider and Yjs binding specifics.
 - Commenting/mentions scope beyond wiki links.
-- BlockNote version and custom block schema freeze.
+- Slash-command menu and wiki-link picker UI on top of TipTap.
+- Comments/suggestions and AI suggestion nodes in the editor.

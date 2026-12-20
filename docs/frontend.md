@@ -7,7 +7,9 @@
 - **Next.js** (App Router) with **TypeScript** in strict mode.
 - **shadcn/ui** components on **Radix UI** primitives, styled with **Tailwind
   CSS**.
-- **BlockNote** for the document editor.
+- **TipTap 3 (ProseMirror)** for the document editor (ADR
+  [0031](decisions/0031-editor-tiptap-images-v2.md)), with an inline
+  attachment-backed image node.
 - Generated TypeScript API client from the Python OpenAPI schema.
 - PWA capabilities (manifest, service worker, IndexedDB offline queue) from
   the first release; Capacitor wrapper considered later.

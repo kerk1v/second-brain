@@ -11,7 +11,7 @@
 - **RLS (row-level security)** — PostgreSQL policies that restrict every query
   to the current tenant. Enabled and forced on all tenant-owned tables.
 - **Document / note** — the canonical content entity stored in `documents`,
-  with BlockNote JSON content and derived plaintext.
+  with ProseMirror (TipTap) v2 JSON content and derived plaintext.
 - **Block** — one unit inside a BlockNote document (paragraph, heading, task,
   callout, wiki link, attachment, AI suggestion and so on) with a stable ID.
 - **Space** — optional folder-like grouping of documents. Notes can stay in

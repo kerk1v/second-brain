@@ -20,7 +20,7 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
   by default.
 - **Extensions:** `pgcrypto` (if needed for UUID helpers), `vector`
   (pgvector). Search uses built-in `tsvector`/GIN; no extension required.
-- **JSONB:** stored for BlockNote document content, block props, preferences
+- **JSONB:** stored for editor document content (ProseMirror v2), preferences
   and event metadata. JSONB is validated at the application boundary with a
   versioned schema before saving.
 - **Secrets:** user/tenant AI provider credentials are application-encrypted
@@ -42,7 +42,7 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `spaces` | `id`, `tenant_id`, `name`, `icon`, `position`, `created_at`, `deleted_at` | Optional organization (folder-like). A note may live in the inbox with no space. |
-| `documents` | `id`, `tenant_id`, `space_id nullable`, `title`, `content jsonb`, `plaintext text`, `search_vector tsvector`, `language`, `version int`, `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at` | Canonical note. `content` holds the BlockNote document JSON; `plaintext` is extracted for search, previews and embedding. |
+| `documents` | `id`, `tenant_id`, `space_id nullable`, `title`, `content jsonb`, `plaintext text`, `search_vector tsvector`, `language`, `version int`, `created_by`, `updated_by`, `created_at`, `updated_at`, `deleted_at` | Canonical note. `content` holds the v2 editor document (`{schema_version: 2, doc: <ProseMirror JSON>}`); `plaintext` is extracted for search, previews and embedding. |
 | `document_versions` | `id`, `tenant_id`, `document_id`, `version`, `content jsonb`, `title`, `created_by`, `created_at`, `source` | Immutable snapshots for history and conflict recovery. Retained indefinitely while the workspace exists (ADR 0004). |
 | `tags` | `id`, `tenant_id`, `name`, `color`, unique `(tenant_id, lower(name))` | Flat tags; hierarchy is out of scope for phase 1. |
 | `document_tags` | `(tenant_id, document_id, tag_id)` PK | Composite FKs include `tenant_id`. |
@@ -132,18 +132,19 @@ Notes on this snippet:
   planner behavior with filters should be checked on the pinned version
   during implementation (candidate lists can be prefiltered or over-fetched).
 
-## BlockNote document storage
+## Editor document storage (v2)
 
-- `documents.content` stores the BlockNote JSON document (blocks with stable
-  IDs, type, props, inline content and children) alongside a small wrapper
-  with `schema_version` so schema evolutions can migrate lazily.
-- BlockNote's exact JSON shape and custom-block schema must be verified
-  against the pinned library version at implementation time; this document
-  does not freeze a third-party schema.
+- `documents.content` stores `{ "schema_version": 2, "doc": <ProseMirror JSON> }`
+  produced by the TipTap editor (ADR
+  [0031](decisions/0031-editor-tiptap-images-v2.md)). Legacy BlockNote v1
+  blocks are converted by migration `0007_phase4_editor_v2` and on write
+  normalisation; all reads return v2.
+- Inline images are nodes with `attachmentId` (plus alt/title/width/height);
+  they never store presigned URLs. The rendered source is the authenticated
+  `/v1/workspaces/{tenant}/attachments/{id}/content` proxy.
 - `plaintext` is derived deterministically from the document on save and is
   used for search, embeddings, previews and screen-reader summaries.
-- Links are extracted on save into `document_links`; block-level embeds carry
-  stable block IDs so backlinks can anchor to a block.
+- Links and wiki-link mentions are extracted on save into `document_links`.
 
 ## Full-text search
 

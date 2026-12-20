@@ -89,3 +89,4 @@ operational checks).
 - [0028 — Phase 4 retrieval defaults: chunking, hybrid fusion, reranking and graph limits](0028-phase4-chunking-hybrid-graph-defaults.md) — Accepted
 - [0029 — Local CPU embeddings with multilingual-e5-small; no external embedding providers](0029-local-embeddings-e5-small.md) — Accepted; implemented with [0030](0030-local-reranker-ms-marco-minilm.md)
 - [0030 — Local CPU reranking with ms-marco-MiniLM-L-6-v2; external embedding and rerank providers removed](0030-local-reranker-ms-marco-minilm.md) — Accepted
+- [0031 — Editor: TipTap (ProseMirror) replaces BlockNote; content schema v2 with inline attachment images](0031-editor-tiptap-images-v2.md) — Accepted

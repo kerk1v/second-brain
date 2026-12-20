@@ -46,7 +46,7 @@ flowchart LR
 
 | Component | Responsibility |
 | --- | --- |
-| Next.js web app | UI, BlockNote editor, graph view, capture flows, PWA shell. Holds the Clerk session and renders server components. |
+| Next.js web app | UI, TipTap (ProseMirror) editor with inline attachment images, graph view, capture flows, PWA shell. Holds the Clerk session and renders server components. |
 | Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. Provider credentials are never exposed to the browser; AI calls use user/tenant-configured providers and record usage through the API. |
 | Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, local query embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md)), BYO provider configuration and AI usage ledger. |
 | Python workers | Indexing (non-AI), opt-in local embedding jobs (multilingual-e5-small, CPU), search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
@@ -92,7 +92,7 @@ flowchart LR
 3. Edits travel over Yjs. The realtime provider persists updates.
 4. On debounce or disconnect, a snapshot of the document is written back to
    Postgres as a new document version through the API or a signed worker
-   callback. Postgres holds the canonical BlockNote JSON.
+   callback. Postgres holds the canonical ProseMirror v2 JSON document.
 5. Saving marks search state stale; an outbox event triggers reindexing.
    Local embedding jobs run only when the workspace explicitly opted into
    semantic search; they use the local multilingual-e5-small model (ADR

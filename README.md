@@ -52,7 +52,7 @@ until approved.
 | --- | --- |
 | Frontend | Next.js + TypeScript |
 | UI kit | shadcn/ui + Tailwind CSS + Radix UI |
-| Editor | BlockNote (Notion-style block editor) |
+| Editor | TipTap 3 (ProseMirror) WYSIWYG editor with inline attachment images (ADR 0031) |
 | Primary database | PostgreSQL (JSONB + `tsvector`) |
 | Vectors | pgvector |
 | Full-text search | Postgres FTS, projected to Meilisearch (Phase 4 decision) |
@@ -81,7 +81,7 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/multi-tenancy.md](docs/multi-tenancy.md) — tenant model, roles, row-level security, isolation across every subsystem
 - [docs/adhd-friendly.md](docs/adhd-friendly.md) — product and UX principles, accessibility, anti-patterns
 - [docs/frontend.md](docs/frontend.md) — Next.js app structure, UI kit, mobile strategy
-- [docs/editor.md](docs/editor.md) — BlockNote document model, autosave, versioning, collaboration
+- [docs/editor.md](docs/editor.md) — TipTap/ProseMirror v2 document model, inline images, autosave, versioning, collaboration
 - [docs/graph.md](docs/graph.md) — links, backlinks and the knowledge graph
 - [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid vector search, reranking, BYO AI providers, model/reasoning selection, usage ledger and boundaries
 - [docs/realtime.md](docs/realtime.md) — Yjs sync, presence, provider trade-offs, offline behavior
