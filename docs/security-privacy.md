@@ -142,7 +142,10 @@ shipping-blocking defect and a security incident.
   [0018](decisions/0018-viewer-member-permissions.md)); viewers cannot export.
   Delivery is via a short-lived link; the bundle expires and is deleted.
   Exports exclude provider credentials and other tenants' data.
-- **Deletion:** soft delete with grace window; owner-initiated workspace
+- **Deletion:** user deletes are soft deletes (member+ only; viewers cannot
+  delete, list Trash, restore or purge) visible in a tenant-scoped Trash with
+  restore and confirmed permanent delete, which removes data and stored
+  attachments; an automatic grace-window purge is still to be added. Workspace
   deletion triggers a purge across all stores, audited on completion.
 - **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
   platform, observability backend. Embeddings and reranking for search run

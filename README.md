@@ -22,8 +22,10 @@ in this environment). External AI providers are optional and used only for
 chat/reasoning (Phase 5); embeddings and reranking never call external
 providers. The editor is TipTap (ProseMirror) with inline attachment images
 and inline note links (`wikiLink` nodes created from a note picker or
-`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Chat-style
-AI features (Phase 5) and later phases remain design-only until approved.
+`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Notes are
+soft-deleted from lists and the editor into a visible Trash with restore,
+Undo and confirmed permanent delete (ADR 0033). Chat-style AI features
+(Phase 5) and later phases remain design-only until approved.
 
 ## Design goals
 

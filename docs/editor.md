@@ -153,6 +153,24 @@ never shown as a blocking modal.
   in the picker yet.
 - Link extraction ignores code blocks and plain URLs unless explicitly tagged.
 
+## Deleting notes and Trash
+
+- **Delete note** is in the editor top action row (next to Pin/Save) for
+  owner/admin/member roles; it asks for confirmation inline and then opens
+  Trash. The Notes and Inbox lists also have a per-row **Delete note** button
+  with inline confirmation, followed by a status banner offering **Undo**.
+- Deletion is a soft delete (`deleted_at`): the note disappears from lists,
+  search, Now, graph and backlinks, while versions, tags, attachments and body
+  are kept so it can be restored. Derived data cleanup runs through the
+  outbox/worker.
+- **Trash** (`/app/{workspace}/trash`, nav item hidden for viewers) lists
+  deleted notes with deletion time, **Restore** and **Delete forever**
+  (inline confirmation; cannot be undone). Restoring re-queues the note for
+  search/embedding updates; permanent deletion removes the note's data and
+  stored attachments and leaves links to it as unresolved ghosts.
+- Viewers cannot delete, list Trash, restore or purge. See ADR
+  [0033](decisions/0033-note-delete-trash-restore.md).
+
 ## Attachments in the editor
 
 - Images render inline (`alt`/`title` from the filename or caption) through

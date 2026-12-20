@@ -169,9 +169,17 @@ Notes on this snippet:
   [0003](decisions/0003-saas-subscription-tiers.md)):** storage/attachment and
   AI usage quotas derive from the tenant's tier and are enforced server-side.
   Over-quota rejects new writes/uploads without deleting retained data.
-- User-initiated soft deletes are purged after a short grace window; purge
-  removes Postgres rows, S3 objects, search index entries, chunks/embeddings,
-  realtime documents, job data and cached AI context.
+- User-initiated deletes are soft deletes (`deleted_at`) and appear in the
+  workspace Trash, where they can be restored or permanently deleted (ADR
+  [0033](decisions/0033-note-delete-trash-restore.md)). Permanent deletion
+  removes the document row (cascading versions, tags, chunks, realtime state,
+  pins, sync state and outgoing links), attachment rows and S3 objects,
+  reminder notifications, and clears incoming link targets; a
+  `document.deleted` outbox event finalises search projection cleanup.
+- An automatic grace-window purge job that removes soft-deleted rows after a
+  retention window is allowed by ADR [0004](decisions/0004-unlimited-data-retention.md)
+  but not implemented yet; trashed notes remain until restored, permanently
+  deleted, or the workspace is purged.
 - Tenant deletion removes all tenant data across the same stores and is
   audited on completion.
 - `audit_events` are retained with the workspace and removed with tenant

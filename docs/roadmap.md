@@ -203,6 +203,13 @@ embeddings and reranking, dimension-aware `vector(384)` storage with migration
 `0005_phase4_local_models`, local model cache volume, registry/settings/UI
 simplification and tests. External providers are chat/reasoning only.
 
+Post-Phase-4 note deletion (ADR [0033](decisions/0033-note-delete-trash-restore.md)):
+soft delete controls in the Notes/Inbox lists and the editor top action row,
+Undo banner after list deletion, member-only Trash API and `/app/{workspace}/trash`
+page with Restore and confirmed permanent delete (removes attachments/objects,
+derived data and clears incoming link targets). Backend tests: 119; web tests:
+69. Automatic grace-window purge remains future work.
+
 Post-Phase-4 layout exploration: four ADHD-friendly layout mockups are served
 under `/mockups` (index plus quiet-rail, spotlight, command-deck and
 triage-desk variants) with a cookie-backed “Choose this layout” control, for
