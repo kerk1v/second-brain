@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
+import { ThemeProvider } from "@/components/theme-context";
+import { DEFAULT_THEME, type ThemeId } from "@/lib/themes";
 import type { MeResponse, Workspace } from "@/lib/types";
 
 const FocusModeContext = createContext(false);
@@ -14,6 +16,7 @@ interface WorkspaceShellProps {
   me: MeResponse;
   workspace: Workspace;
   devMode: boolean;
+  initialTheme?: ThemeId;
   children: ReactNode;
 }
 
@@ -21,6 +24,7 @@ export function WorkspaceShell({
   me,
   workspace,
   devMode,
+  initialTheme = DEFAULT_THEME,
   children,
 }: WorkspaceShellProps) {
   const [focusMode, setFocusMode] = useState(false);
@@ -42,6 +46,7 @@ export function WorkspaceShell({
   }
 
   return (
+    <ThemeProvider initialTheme={initialTheme} workspaceId={workspace.id}>
     <div className={focusMode ? "min-h-screen bg-background" : "min-h-screen"}>
       <AppHeader
         workspace={workspace}
@@ -64,5 +69,6 @@ export function WorkspaceShell({
         </main>
       </FocusModeContext.Provider>
     </div>
+    </ThemeProvider>
   );
 }

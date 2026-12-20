@@ -60,3 +60,19 @@ export async function getMeServer(): Promise<import("@/lib/types").MeResponse | 
     return null;
   }
 }
+
+export async function getWorkspaceThemeServer(
+  workspaceId: string,
+): Promise<import("@/lib/themes").ThemeId> {
+  const { DEFAULT_THEME, resolveTheme } = await import("@/lib/themes");
+  try {
+    const response = await apiServerFetch(
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/preferences`,
+    );
+    if (!response.ok) return DEFAULT_THEME;
+    const body = (await response.json()) as { theme?: unknown };
+    return resolveTheme(body.theme);
+  } catch {
+    return DEFAULT_THEME;
+  }
+}

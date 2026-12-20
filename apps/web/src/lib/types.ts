@@ -1,3 +1,5 @@
+import type { ThemeId } from "@/lib/themes";
+
 export type AuthMode = "dev" | "clerk";
 
 export interface User {
@@ -134,6 +136,7 @@ export interface Preferences {
   quiet_hours_start: string;
   quiet_hours_end: string;
   timezone: string;
+  theme: ThemeId;
 }
 
 export interface Reminder {

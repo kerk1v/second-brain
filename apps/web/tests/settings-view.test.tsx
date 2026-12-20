@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "@/components/settings-view";
+import { ThemeProvider } from "@/components/theme-context";
 import { I18nProvider } from "@/lib/i18n";
 import type { Workspace } from "@/lib/types";
 
@@ -20,7 +21,9 @@ function renderSettings() {
   return render(
     <QueryClientProvider client={client}>
       <I18nProvider initialLocale="en">
-        <SettingsView userId="user-1" workspace={workspace} />
+        <ThemeProvider initialTheme="quiet-rail" workspaceId="ws-1">
+          <SettingsView userId="user-1" workspace={workspace} />
+        </ThemeProvider>
       </I18nProvider>
     </QueryClientProvider>,
   );

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import { WorkspaceUnavailable } from "@/components/workspace-unavailable";
 import { getAuthMode } from "@/lib/auth-mode";
-import { getMeServer } from "@/lib/server";
+import { getMeServer, getWorkspaceThemeServer } from "@/lib/server";
 import type { Workspace } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +28,13 @@ export default async function WorkspaceLayout({
   if (!workspace) {
     return <WorkspaceUnavailable />;
   }
+  const initialTheme = await getWorkspaceThemeServer(workspace.id);
   return (
     <WorkspaceShell
       me={me}
       workspace={workspace}
       devMode={getAuthMode() === "dev"}
+      initialTheme={initialTheme}
     >
       {children}
     </WorkspaceShell>

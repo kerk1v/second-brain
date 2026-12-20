@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AISettings } from "@/components/ai-settings";
+import { ThemePicker } from "@/components/theme-picker";
 import { SpacesPanel } from "@/components/spaces-panel";
 import { TagsPanel } from "@/components/tags-panel";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -248,6 +249,15 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
               </select>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card id="appearance">
+        <CardHeader>
+          <CardTitle>{t("settings.appearance")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ThemePicker />
         </CardContent>
       </Card>
 

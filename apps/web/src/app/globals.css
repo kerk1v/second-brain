@@ -24,24 +24,92 @@
   --radius-lg: 0.75rem;
 }
 
-:root {
-  --background: #faf9f7;
+/* Quiet Rail is the default theme (ADR 0034). */
+:root,
+[data-theme="quiet-rail"] {
+  --background: #faf8f4;
+  --foreground: #1f2933;
+  --card: #fffdf9;
+  --card-foreground: #1f2933;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --muted: #f1ede4;
+  --muted-foreground: #52606d;
+  --popover: #fffdf9;
+  --popover-foreground: #1f2933;
+  --secondary: #f1ede4;
+  --secondary-foreground: #1f2933;
+  --accent: #e8efff;
+  --accent-foreground: #1d3f8f;
+  --border: #e7e1d6;
+  --input: #e2ddd3;
+  --ring: #1d4ed8;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+}
+
+[data-theme="spotlight"] {
+  --background: #f6f4ee;
   --foreground: #1f2933;
   --card: #ffffff;
   --card-foreground: #1f2933;
   --primary: #1d4ed8;
   --primary-foreground: #ffffff;
-  --muted: #eef2f6;
+  --muted: #efece4;
   --muted-foreground: #52606d;
   --popover: #ffffff;
   --popover-foreground: #1f2933;
-  --secondary: #eef2f6;
+  --secondary: #efece4;
   --secondary-foreground: #1f2933;
-  --accent: #eef2f6;
-  --accent-foreground: #1f2933;
-  --border: #d9e2ec;
-  --input: #d9e2ec;
+  --accent: #e8efff;
+  --accent-foreground: #1d3f8f;
+  --border: #e2ddd3;
+  --input: #d9d2c5;
   --ring: #1d4ed8;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+}
+
+[data-theme="command-deck"] {
+  --background: #f3f5fa;
+  --foreground: #172033;
+  --card: #ffffff;
+  --card-foreground: #172033;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --muted: #eef3ff;
+  --muted-foreground: #52606d;
+  --popover: #ffffff;
+  --popover-foreground: #172033;
+  --secondary: #f8fafc;
+  --secondary-foreground: #172033;
+  --accent: #e7edff;
+  --accent-foreground: #1d3f8f;
+  --border: #dde3ee;
+  --input: #d5dbe7;
+  --ring: #1d4ed8;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+}
+
+[data-theme="triage-desk"] {
+  --background: #f5f3ec;
+  --foreground: #1f2933;
+  --card: #ffffff;
+  --card-foreground: #1f2933;
+  --primary: #6d5bd0;
+  --primary-foreground: #ffffff;
+  --muted: #f3effc;
+  --muted-foreground: #5f5480;
+  --popover: #ffffff;
+  --popover-foreground: #1f2933;
+  --secondary: #f6f3ec;
+  --secondary-foreground: #1f2933;
+  --accent: #f3effc;
+  --accent-foreground: #3b2f7a;
+  --border: #e4ddcf;
+  --input: #d9d2c5;
+  --ring: #6d5bd0;
   --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
 }
