@@ -164,4 +164,108 @@ describe("DocumentsPanel", () => {
     const results = await axe(container);
     expect(results.violations).toEqual([]);
   });
+
+  it("deletes a note with confirmation and offers Undo from the list", async () => {
+    const summary = {
+      id: "doc-1",
+      title: "First note",
+      version: 1,
+      created_at: "2026-12-18T10:00:00Z",
+      updated_at: "2026-12-18T10:00:00Z",
+      space_id: null,
+      inbox: true,
+    };
+    let deleted = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/documents/doc-1") && method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/documents/doc-1/restore") && method === "POST") {
+        deleted = false;
+        return jsonResponse({
+          ...summary,
+          content: {
+            schema_version: 2,
+            doc: { type: "doc", content: [{ type: "paragraph" }] },
+          },
+          plaintext: "",
+          created_by: "user-1",
+          updated_by: "user-1",
+          content_hash: "h",
+          tags: [],
+        });
+      }
+      if (url.includes("/documents")) {
+        return jsonResponse({ items: deleted ? [] : [summary], next_cursor: null });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderWithQuery(<DocumentsPanel userId="user-1" workspace={workspace} />);
+
+    expect(await screen.findByText("First note")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Delete note/ }));
+    expect(screen.getByText("Delete this note?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (call) =>
+            String(call[0]).endsWith("/documents/doc-1") &&
+            (call[1] as RequestInit | undefined)?.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText(/moved to Trash/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("First note")).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (call) =>
+            String(call[0]).endsWith("/documents/doc-1/restore") &&
+            (call[1] as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/moved to Trash/)).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("First note")).toBeInTheDocument();
+  });
+
+  it("does not render delete actions for viewers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          items: [
+            {
+              id: "doc-1",
+              title: "First note",
+              version: 1,
+              created_at: "2026-12-18T10:00:00Z",
+              updated_at: "2026-12-18T10:00:00Z",
+            },
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderWithQuery(
+      <DocumentsPanel
+        userId="user-1"
+        workspace={{ ...workspace, role: "viewer" }}
+      />,
+    );
+    expect(await screen.findByText("First note")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete note/ })).not.toBeInTheDocument();
+  });
 });

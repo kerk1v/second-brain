@@ -359,7 +359,7 @@ describe("DocumentEditor", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
-  it("deletes after confirmation and returns to the workspace", async () => {
+  it("deletes after confirmation and opens Trash", async () => {
     const fetchMock = makeFetch((method, url) => {
       if (url.endsWith("/documents/doc-1") && method === "DELETE") {
         return new Response(null, { status: 204 });
@@ -374,7 +374,7 @@ describe("DocumentEditor", () => {
     await user.click(screen.getByRole("button", { name: "Delete note" }));
     expect(screen.getByText("Delete this note?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/ws-1"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/ws-1/trash"));
     const del = fetchMock.mock.calls.find(
       (call) => (call[1] as RequestInit | undefined)?.method === "DELETE",
     );

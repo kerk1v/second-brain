@@ -50,6 +50,8 @@ export const queryKeys = {
     ["attachments", userId, tenantId, documentId] as const,
   now: (userId: string, tenantId: string) =>
     ["now", userId, tenantId] as const,
+  trash: (userId: string, tenantId: string) =>
+    ["trash", userId, tenantId] as const,
   spaces: (userId: string, tenantId: string) =>
     ["spaces", userId, tenantId] as const,
   tags: (userId: string, tenantId: string) =>

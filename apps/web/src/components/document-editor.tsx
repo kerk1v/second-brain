@@ -376,7 +376,13 @@ export function DocumentEditor({
       await queryClient.invalidateQueries({
         queryKey: ["documents", userId, workspace.id],
       });
-      router.push(`/app/${workspace.id}`);
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.now(userId, workspace.id),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.trash(userId, workspace.id),
+      });
+      router.push(`/app/${workspace.id}/trash`);
     },
     onError: (error) => {
       setErrorMessage(
@@ -494,6 +500,38 @@ export function DocumentEditor({
             >
               {pinned ? t("editor.unpin") : t("editor.pin")}
             </Button>
+          ) : null}
+          {canWrite ? (
+            confirmingDelete ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-sm">{t("docs.confirmDelete")}</span>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => deleteMutation.mutate()}
+                  disabled={deleteMutation.isPending}
+                >
+                  {deleteMutation.isPending
+                    ? t("docs.deleting")
+                    : t("common.delete")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  {t("common.cancel")}
+                </Button>
+              </span>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmingDelete(true)}
+              >
+                {t("docs.deleteNote")}
+              </Button>
+            )
           ) : null}
           {canWrite ? (
             <Button
@@ -640,39 +678,6 @@ export function DocumentEditor({
           </CardContent>
         </Card>
       </div>
-
-      {canWrite ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {confirmingDelete ? (
-            <>
-              <span className="text-sm">{t("docs.confirmDelete")}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => deleteMutation.mutate()}
-                disabled={deleteMutation.isPending}
-              >
-                {deleteMutation.isPending ? t("docs.deleting") : t("common.delete")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setConfirmingDelete(false)}
-              >
-                {t("common.cancel")}
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setConfirmingDelete(true)}
-            >
-              {t("docs.deleteNote")}
-            </Button>
-          )}
-        </div>
-      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <AttachmentsPanel

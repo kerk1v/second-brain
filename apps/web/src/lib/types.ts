@@ -67,6 +67,14 @@ export interface DocumentListResponse {
   next_cursor: string | null;
 }
 
+export interface TrashItem extends DocumentSummary {
+  deleted_at: string;
+}
+
+export interface TrashListResponse {
+  items: TrashItem[];
+}
+
 export interface VersionSummary {
   id: string;
   version: number;

@@ -67,6 +67,7 @@ export function AppHeader({
     { href: `/app/${workspace.id}/notes`, key: "nav.notes" as const },
     { href: `/app/${workspace.id}/search`, key: "nav.search" as const },
     { href: `/app/${workspace.id}/graph`, key: "nav.graph" as const },
+    { href: `/app/${workspace.id}/trash`, key: "nav.trash" as const },
     { href: `/app/${workspace.id}/settings`, key: "nav.settings" as const },
   ];
 
@@ -86,6 +87,7 @@ export function AppHeader({
             <WorkspaceSwitcher workspaces={workspaces} current={workspace} />
             <nav aria-label={t("nav.primary")} className="flex flex-wrap items-center gap-1">
               {navItems.map((item) => (
+                item.key === "nav.trash" && workspace.role === "viewer" ? null : (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -93,6 +95,7 @@ export function AppHeader({
                 >
                   {t(item.key)}
                 </Link>
+                )
               ))}
             </nav>
           </>
