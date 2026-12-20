@@ -406,5 +406,13 @@ export const es: Record<MessageKey, string> = {
   "now.addAnother": "Añade otra cosa cuando quieras",
   "now.dailyRail": "Carril diario",
   "theme.dismiss": "Cerrar",
+  "graph.showAllLabels": "Mostrar todas las etiquetas",
+  "graph.showIsolated": "Mostrar notas sin vínculos",
+  "graph.zoomIn": "Acercar",
+  "graph.zoomOut": "Alejar",
+  "graph.fitView": "Ajustar vista",
+  "graph.isolatedHiddenOne": "1 nota sin vínculos está oculta del lienzo.",
+  "graph.isolatedHiddenMany": "{count} notas sin vínculos están ocultas del lienzo.",
+  "graph.allHidden": "Todas las notas de esta vista no tienen vínculos. Usa «Mostrar notas sin vínculos» para dibujarlas.",
   "trash.movedToTrash": "{title} está en la papelera. Restáurala debajo si has cambiado de opinión.",
 };

@@ -4,7 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useTheme } from "@/components/theme-context";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { documentsEndpoint, queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
@@ -21,15 +24,78 @@ interface CytoscapeNodeData {
   kind: string;
 }
 
+interface GraphCollection {
+  addClass: (classes: string) => void;
+  removeClass: (classes: string) => void;
+}
+
+interface GraphNodeHandle {
+  data?: () => CytoscapeNodeData;
+  addClass?: (classes: string) => void;
+  removeClass?: (classes: string) => void;
+  closedNeighborhood?: () => GraphCollection;
+}
+
+interface GraphInstance {
+  on: (event: string, selector: string, handler: (event: unknown) => void) => void;
+  destroy: () => void;
+  zoom: (level?: number) => number;
+  getZoom?: () => number;
+  fit: (elements?: unknown, padding?: number) => void;
+  elements?: () => GraphCollection;
+}
+
+interface GraphPalette {
+  primary: string;
+  card: string;
+  text: string;
+  muted: string;
+  border: string;
+  ring: string;
+}
+
+const LABEL_ALL_LIMIT = 14;
+const TOP_LABEL_COUNT = 8;
+const CONCENTRIC_THRESHOLD = 48;
+
+function readPalette(container: HTMLElement): GraphPalette {
+  let styles: CSSStyleDeclaration | null = null;
+  try {
+    styles = window.getComputedStyle(container);
+  } catch {
+    styles = null;
+  }
+  const read = (name: string, fallback: string) =>
+    styles?.getPropertyValue(name).trim() || fallback;
+  return {
+    primary: read("--primary", "#1d4ed8"),
+    card: read("--card", "#fffdf9"),
+    text: read("--foreground", "#1f2933"),
+    muted: read("--muted-foreground", "#52606d"),
+    border: read("--border", "#e7e1d6"),
+    ring: read("--ring", "#1d4ed8"),
+  };
+}
+
+function readZoom(instance: GraphInstance): number {
+  const value =
+    typeof instance.getZoom === "function" ? instance.getZoom() : instance.zoom();
+  return typeof value === "number" && Number.isFinite(value) ? value : 1;
+}
+
 export function GraphView({ userId, workspace, initialDocumentId }: GraphViewProps) {
   const { t } = useI18n();
+  const { theme } = useTheme();
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const cyRef = useRef<GraphInstance | null>(null);
   const [scope, setScope] = useState<"local" | "workspace">(
     initialDocumentId ? "local" : "workspace",
   );
   const [selectedDocument, setSelectedDocument] = useState(initialDocumentId ?? "");
   const [depth, setDepth] = useState(1);
+  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showIsolated, setShowIsolated] = useState(false);
 
   const documentsQuery = useQuery({
     queryKey: queryKeys.documents(userId, workspace.id),
@@ -64,37 +130,80 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
     return map;
   }, [data, t]);
 
+  const hideIsolated = scope === "workspace" && !showIsolated;
+  const hiddenIsolatedCount = data
+    ? hideIsolated
+      ? data.nodes.filter((node) => node.degree === 0).length
+      : 0
+    : 0;
+  const visibleNodeCount = data ? data.nodes.length - hiddenIsolatedCount : 0;
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !data) return;
+    const hide = scope === "workspace" && !showIsolated;
+    const visibleNodes = data.nodes.filter(
+      (node) => !(hide && node.degree === 0),
+    );
+    if (visibleNodes.length === 0) return;
+    const visibleIds = new Set(visibleNodes.map((node) => node.id));
+    const root = scope === "local" ? selectedDocument : "";
+    const allLabels = showAllLabels || visibleNodes.length <= LABEL_ALL_LIMIT;
+    const topLabelIds = new Set<string>();
+    if (!allLabels) {
+      if (root) topLabelIds.add(root);
+      const hubs = [...visibleNodes]
+        .filter((node) => node.degree > 0)
+        .sort(
+          (a, b) =>
+            b.degree - a.degree ||
+            a.title.localeCompare(b.title) ||
+            a.id.localeCompare(b.id),
+        )
+        .slice(0, TOP_LABEL_COUNT);
+      for (const node of hubs) topLabelIds.add(node.id);
+    }
+    const palette = readPalette(container);
+
     let cancelled = false;
     let cy: { destroy: () => void } | null = null;
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     import("cytoscape")
       .then((mod) => {
         if (cancelled) return;
         const cytoscape = mod.default;
         const elements = [
-          ...data.nodes.map((node) => ({
-            data: {
-              id: node.id,
-              label: node.title.trim() || t("docs.untitled"),
-              kind: node.kind,
-              degree: node.degree,
-            },
-          })),
-          ...data.edges.map((edge, index) => ({
-            data: {
-              id: `edge-${index}`,
-              source: edge.source,
-              target: edge.target,
-              linkType: edge.link_type,
-            },
-          })),
+          ...visibleNodes.map((node) => {
+            const isRoot = root !== "" && node.id === root;
+            const showLabel =
+              allLabels || isRoot || topLabelIds.has(node.id);
+            const classes = [
+              isRoot ? "root" : "",
+              showLabel ? "always-label" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return {
+              data: {
+                id: node.id,
+                label: node.title.trim() || t("docs.untitled"),
+                kind: node.kind,
+                degree: node.degree,
+              },
+              ...(classes ? { classes } : {}),
+            };
+          }),
+          ...data.edges
+            .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
+            .map((edge, index) => ({
+              data: {
+                id: `edge-${index}`,
+                source: edge.source,
+                target: edge.target,
+                linkType: edge.link_type,
+              },
+            })),
         ];
+        const dense = visibleNodes.length > CONCENTRIC_THRESHOLD;
         const instance = cytoscape({
           container,
           elements,
@@ -102,48 +211,152 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
             {
               selector: "node",
               style: {
-                label: "data(label)",
-                "font-size": 10,
-                "background-color": "#64748b",
-                color: "#0f172a",
+                label: "",
+                "font-size": 11,
+                "font-weight": 500,
+                color: palette.text,
                 "text-valign": "bottom",
-                "text-margin-y": 4,
-                width: 22,
-                height: 22,
+                "text-halign": "center",
+                "text-margin-y": 6,
+                "text-wrap": "wrap",
+                "text-max-width": "120px",
+                "text-background-color": palette.card,
+                "text-background-opacity": 0.92,
+                "text-background-padding": "2px",
+                "text-background-shape": "roundrectangle",
+                "min-zoomed-font-size": 8,
+                "background-color": palette.primary,
+                "border-width": 2,
+                "border-color": palette.card,
+                width: "mapData(degree, 0, 8, 18, 40)",
+                height: "mapData(degree, 0, 8, 18, 40)",
+                "overlay-opacity": 0,
               },
+            },
+            {
+              selector: "node.always-label",
+              style: { label: "data(label)" },
+            },
+            {
+              selector: "node.hover-label",
+              style: { label: "data(label)" },
             },
             {
               selector: 'node[kind = "ghost"]',
               style: {
-                "background-color": "#cbd5e1",
+                "background-color": palette.card,
                 "border-style": "dashed",
-                "border-width": 1,
-                "border-color": "#64748b",
+                "border-width": 2,
+                "border-color": palette.muted,
+                width: 16,
+                height: 16,
+                color: palette.muted,
+                "font-style": "italic",
+              },
+            },
+            {
+              selector: "node.root",
+              style: {
+                "border-width": 4,
+                "border-color": palette.ring,
+                width: 46,
+                height: 46,
+                "z-index": 20,
+              },
+            },
+            {
+              selector: "node.hovered",
+              style: {
+                "border-width": 3,
+                "border-color": palette.ring,
+                "z-index": 30,
               },
             },
             {
               selector: "edge",
               style: {
-                width: 1,
-                "line-color": "#94a3b8",
+                width: 1.2,
+                "line-color": palette.muted,
+                "line-opacity": 0.45,
                 "target-arrow-shape": "triangle",
-                "target-arrow-color": "#94a3b8",
+                "target-arrow-color": palette.muted,
+                "arrow-scale": 0.7,
                 "curve-style": "bezier",
+                "control-point-step-size": 36,
               },
             },
+            {
+              selector: "edge.highlighted",
+              style: {
+                width: 2.4,
+                "line-opacity": 0.95,
+                "line-color": palette.primary,
+                "target-arrow-color": palette.primary,
+                "z-index": 10,
+              },
+            },
+            {
+              selector: ".dimmed",
+              style: { opacity: 0.15 },
+            },
           ],
-          layout: {
-            name: data.nodes.length > 80 ? "grid" : "cose",
-            animate: !reduced,
-            fit: true,
-          },
+          layout: dense
+            ? {
+                name: "concentric",
+                animate: false,
+                fit: true,
+                padding: 32,
+                minNodeSpacing: 14,
+                concentric: (node: { degree: () => number }) => node.degree(),
+              }
+            : {
+                name: "cose",
+                animate: false,
+                fit: true,
+                padding: 40,
+                nodeRepulsion: () => 9000,
+                idealEdgeLength: () => 110,
+                edgeElasticity: () => 90,
+                gravity: 0.35,
+                numIter: 800,
+                initialTemp: 180,
+                coolingFactor: 0.95,
+                minTemp: 1.0,
+                randomize: true,
+                componentSpacing: 80,
+                nodeOverlap: 16,
+              },
+          minZoom: 0.2,
+          maxZoom: 2.5,
+          wheelSensitivity: 0.25,
           userZoomingEnabled: true,
           userPanningEnabled: true,
           boxSelectionEnabled: false,
-        }) as unknown as {
-          on: (event: string, selector: string, handler: (event: unknown) => void) => void;
-          destroy: () => void;
-        };
+        }) as unknown as GraphInstance;
+        cyRef.current = instance;
+        instance.on("mouseover", "node", (event: unknown) => {
+          const target = (event as { target?: GraphNodeHandle }).target;
+          if (!target || typeof target.data !== "function") return;
+          const all = instance.elements?.();
+          if (!all) return;
+          all.addClass("dimmed");
+          const neighbourhood =
+            typeof target.closedNeighborhood === "function"
+              ? target.closedNeighborhood()
+              : target;
+          neighbourhood.removeClass?.("dimmed");
+          neighbourhood.addClass?.("highlighted");
+          target.addClass?.("hover-label");
+          target.addClass?.("hovered");
+        });
+        instance.on("mouseout", "node", (event: unknown) => {
+          const target = (event as { target?: GraphNodeHandle }).target;
+          const all = instance.elements?.();
+          all?.removeClass("dimmed");
+          all?.removeClass("highlighted");
+          target?.removeClass?.("hover-label");
+          target?.removeClass?.("hovered");
+        });
         instance.on("tap", "node", (event: unknown) => {
           const target = (event as { target?: { data?: () => CytoscapeNodeData } }).target;
           const node = typeof target?.data === "function" ? target.data() : null;
@@ -158,9 +371,33 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
       });
     return () => {
       cancelled = true;
+      if (cyRef.current) cyRef.current = null;
       cy?.destroy();
     };
-  }, [data, router, t, workspace.id]);
+  }, [
+    data,
+    router,
+    scope,
+    selectedDocument,
+    showAllLabels,
+    showIsolated,
+    t,
+    theme,
+    workspace.id,
+  ]);
+
+  function zoomBy(factor: number) {
+    const instance = cyRef.current;
+    if (!instance || typeof instance.zoom !== "function") return;
+    const next = Math.min(2.5, Math.max(0.2, readZoom(instance) * factor));
+    instance.zoom(next);
+  }
+
+  function fitView() {
+    const instance = cyRef.current;
+    if (!instance || typeof instance.fit !== "function") return;
+    instance.fit(undefined, 36);
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -240,21 +477,98 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
           <Card>
             <CardHeader>
               <CardTitle>{t("graph.title")}</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                {t("graph.legendDocument")} · {t("graph.legendGhost")}
-              </p>
             </CardHeader>
-            <CardContent className="flex flex-col gap-4">
+            <CardContent className="flex flex-col gap-3">
               {data.nodes.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("graph.empty")}</p>
               ) : (
-                <div
-                  ref={containerRef}
-                  role="img"
-                  aria-label={t("graph.canvasLabel")}
-                  data-testid="graph-canvas"
-                  className="h-80 w-full overflow-hidden rounded-md border border-border bg-card"
-                />
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2.5 w-2.5 rounded-full bg-primary"
+                        />
+                        {t("graph.legendDocument")}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-muted-foreground"
+                        />
+                        {t("graph.legendGhost")}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {scope === "workspace" ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-pressed={showIsolated}
+                          onClick={() => setShowIsolated((value) => !value)}
+                        >
+                          {t("graph.showIsolated")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={showAllLabels}
+                        onClick={() => setShowAllLabels((value) => !value)}
+                      >
+                        {t("graph.showAllLabels")}
+                      </Button>
+                      <span className="inline-flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t("graph.zoomIn")}
+                          title={t("graph.zoomIn")}
+                          onClick={() => zoomBy(1.25)}
+                        >
+                          <ZoomIn aria-hidden="true" className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t("graph.zoomOut")}
+                          title={t("graph.zoomOut")}
+                          onClick={() => zoomBy(0.8)}
+                        >
+                          <ZoomOut aria-hidden="true" className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t("graph.fitView")}
+                          title={t("graph.fitView")}
+                          onClick={fitView}
+                        >
+                          <Maximize2 aria-hidden="true" className="h-4 w-4" />
+                        </Button>
+                      </span>
+                    </div>
+                  </div>
+                  {hiddenIsolatedCount > 0 ? (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {hiddenIsolatedCount === 1
+                        ? t("graph.isolatedHiddenOne")
+                        : t("graph.isolatedHiddenMany", { count: hiddenIsolatedCount })}
+                    </p>
+                  ) : null}
+                  {visibleNodeCount === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("graph.allHidden")}</p>
+                  ) : (
+                    <div
+                      ref={containerRef}
+                      role="img"
+                      aria-label={t("graph.canvasLabel")}
+                      data-testid="graph-canvas"
+                      className="h-[32rem] max-h-[75vh] min-h-[320px] w-full overflow-hidden rounded-xl border border-border bg-card"
+                    />
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

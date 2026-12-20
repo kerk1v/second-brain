@@ -404,6 +404,14 @@ export const en = {
   "now.addAnother": "Add another thing when you are ready",
   "now.dailyRail": "Daily rail",
   "theme.dismiss": "Dismiss",
+  "graph.showAllLabels": "Show all labels",
+  "graph.showIsolated": "Show unlinked notes",
+  "graph.zoomIn": "Zoom in",
+  "graph.zoomOut": "Zoom out",
+  "graph.fitView": "Fit view",
+  "graph.isolatedHiddenOne": "1 unlinked note is hidden from the canvas.",
+  "graph.isolatedHiddenMany": "{count} unlinked notes are hidden from the canvas.",
+  "graph.allHidden": "All notes in this view are unlinked. Use “Show unlinked notes” to draw them.",
   "trash.movedToTrash": "{title} is in Trash. Restore it below if you changed your mind.",
 } as const;
 
