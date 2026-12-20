@@ -3,10 +3,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.documents.content import extract_wiki_links, normalize_content
+from app.documents.content import extract_content_links, extract_wiki_links, normalize_content
 from app.ids import new_uuid7
 from app.models import (
     document_links,
@@ -48,13 +48,30 @@ async def snapshot_version(
     )
 
 
+def _parse_uuid(value: str | None) -> uuid.UUID | None:
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except (ValueError, AttributeError):
+        return None
+
+
 async def sync_wiki_links(
     conn: AsyncConnection,
     *,
     tenant_id: uuid.UUID,
     document_id: uuid.UUID,
     plaintext: str,
+    content: dict[str, Any] | None = None,
 ) -> None:
+    """Sync outgoing wiki links from inline wikiLink nodes and [[Title]] text.
+
+    Nodes with a known ``documentId`` link directly to that document (validated
+    to be a live document in the tenant); links without one resolve by exact
+    title. Unresolved links are stored with a null target so the graph can
+    show ghost nodes in the local view.
+    """
     await conn.execute(
         delete(document_links).where(
             document_links.c.tenant_id == tenant_id,
@@ -62,31 +79,77 @@ async def sync_wiki_links(
             document_links.c.link_type == "wiki",
         )
     )
+    node_links = extract_content_links(content) if content is not None else []
     titles = extract_wiki_links(plaintext)
-    if not titles:
-        return
-    rows = (
-        (
-            await conn.execute(
-                select(documents.c.id, documents.c.title).where(
-                    documents.c.tenant_id == tenant_id,
-                    documents.c.deleted_at.is_(None),
-                    func.lower(documents.c.title).in_([t.lower() for t in titles]),
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
-    resolved = {row["title"].lower(): row["id"] for row in rows if row["title"]}
+
+    by_id: dict[uuid.UUID, str] = {}
+    by_title: dict[str, str] = {}
+    for link in node_links:
+        target_uuid = _parse_uuid(link.get("document_id"))
+        title = str(link.get("title") or "")
+        if target_uuid is not None:
+            by_id.setdefault(target_uuid, title)
+        elif title:
+            by_title.setdefault(title.lower(), title)
     for title in titles:
+        key = title.lower()
+        if key not in by_title:
+            by_title[key] = title
+
+    candidate_ids = set(by_id)
+    candidate_titles = set(by_title)
+    rows: list[Any] = []
+    if candidate_ids or candidate_titles:
+        clauses = []
+        if candidate_ids:
+            clauses.append(documents.c.id.in_(candidate_ids))
+        if candidate_titles:
+            clauses.append(func.lower(documents.c.title).in_(candidate_titles))
+        query = select(documents.c.id, documents.c.title).where(
+            documents.c.tenant_id == tenant_id,
+            documents.c.deleted_at.is_(None),
+            or_(*clauses) if len(clauses) > 1 else clauses[0],
+        )
+        rows = (await conn.execute(query)).mappings().all()
+    live_by_id = {row["id"]: row["title"] for row in rows}
+    live_by_title = {
+        row["title"].lower(): (row["id"], row["title"])
+        for row in rows
+        if isinstance(row["title"], str) and row["title"]
+    }
+
+    entries: dict[tuple[str | None, str], dict[str, Any]] = {}
+
+    def add_entry(target_id: uuid.UUID | None, title: str) -> None:
+        cleaned = " ".join(title.split()).strip()[:200]
+        if not cleaned:
+            return
+        key = (str(target_id) if target_id else None, cleaned.lower())
+        if key in entries:
+            return
+        entries[key] = {
+            "target_document_id": target_id,
+            "target_title": cleaned,
+        }
+
+    for target_uuid, title in by_id.items():
+        if target_uuid in live_by_id:
+            add_entry(target_uuid, title or live_by_id[target_uuid])
+        elif title:
+            match = live_by_title.get(title.lower())
+            add_entry(match[0] if match else None, match[1] if match else title)
+    for key, title in by_title.items():
+        match = live_by_title.get(key)
+        add_entry(match[0] if match else None, match[1] if match else title)
+
+    for entry in entries.values():
         await conn.execute(
             insert(document_links).values(
                 id=new_uuid7(),
                 tenant_id=tenant_id,
                 source_document_id=document_id,
-                target_document_id=resolved.get(title.lower()),
-                target_title=title,
+                target_document_id=entry["target_document_id"],
+                target_title=entry["target_title"],
                 link_type="wiki",
             )
         )

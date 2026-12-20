@@ -17,6 +17,12 @@ def _inline_text(content: Any) -> str:
             return "\n"
         if node_type == "image":
             return ""
+        if node_type == "wikiLink":
+            attrs = content.get("attrs") if isinstance(content.get("attrs"), dict) else {}
+            title = attrs.get("title")
+            if isinstance(title, str) and title.strip():
+                return f"[[{title.strip()}]]"
+            return ""
         text = content.get("text")
         if isinstance(text, str):
             return text
@@ -40,6 +46,9 @@ def _node_lines(node: Any) -> list[str]:
         return [""]
     if node_type == "image":
         return []
+    if node_type == "wikiLink":
+        text = _inline_text(node)
+        return [text] if text else []
     if node_type in TEXT_BLOCK_TYPES:
         text = "".join(_inline_text(child) for child in children)
         return [text] if text else []

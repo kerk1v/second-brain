@@ -95,6 +95,7 @@ async def list_documents(
     cursor: Annotated[str | None, Query()] = None,
     scope: Annotated[Literal["all", "inbox"], Query()] = "all",
     space_id: Annotated[uuid.UUID | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> DocumentListResponse:
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "viewer")
@@ -114,6 +115,8 @@ async def list_documents(
         stmt = stmt.where(documents.c.inbox.is_(True))
     if space_id is not None:
         stmt = stmt.where(documents.c.space_id == space_id)
+    if q is not None and q.strip():
+        stmt = stmt.where(documents.c.title.ilike(f"%{q.strip()}%"))
     if cursor:
         cursor_ts, cursor_id = _decode_cursor(cursor)
         stmt = stmt.where(
@@ -194,7 +197,13 @@ async def create_document(
             user_id=principal.user_id,
             source="create",
         )
-        await sync_wiki_links(conn, tenant_id=tenant_id, document_id=doc_id, plaintext=plaintext)
+        await sync_wiki_links(
+            conn,
+            tenant_id=tenant_id,
+            document_id=doc_id,
+            plaintext=plaintext,
+            content=content,
+        )
         if payload.tag_names:
             await set_document_tags(
                 conn,
@@ -260,7 +269,13 @@ async def quick_capture(
             user_id=principal.user_id,
             source="capture",
         )
-        await sync_wiki_links(conn, tenant_id=tenant_id, document_id=doc_id, plaintext=plaintext)
+        await sync_wiki_links(
+            conn,
+            tenant_id=tenant_id,
+            document_id=doc_id,
+            plaintext=plaintext,
+            content=content,
+        )
         if payload.tag_names:
             await set_document_tags(
                 conn,
@@ -399,6 +414,7 @@ async def update_document(
                 tenant_id=tenant_id,
                 document_id=document_id,
                 plaintext=new_plaintext,
+                content=new_content,
             )
         if new_title != current["title"]:
             await resolve_links_to_renamed_document(
@@ -644,6 +660,7 @@ async def restore_version(
             tenant_id=tenant_id,
             document_id=document_id,
             plaintext=new_plaintext,
+            content=new_content,
         )
         await resolve_links_to_renamed_document(
             conn,

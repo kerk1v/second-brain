@@ -107,6 +107,7 @@ async def persist_realtime_snapshot(
             tenant_id=tenant_id,
             document_id=document_id,
             plaintext=plaintext,
+            content=content,
         )
         await enqueue_outbox(
             conn,

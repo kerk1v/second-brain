@@ -69,6 +69,52 @@ def derive_title(text: str, explicit: str | None = None, max_len: int = 120) -> 
     return ""
 
 
+def _iter_nodes(node: Any):
+    if isinstance(node, dict):
+        yield node
+        for child in node.get("content") or []:
+            yield from _iter_nodes(child)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _iter_nodes(item)
+
+
+def extract_content_links(content: Any) -> list[dict[str, Any]]:
+    """Extract inline wikiLink nodes from a v2 document.
+
+    Returns ordered dicts ``{"document_id": str | None, "title": str}``,
+    deduplicated by (document_id, lower title).
+    """
+    if not isinstance(content, dict):
+        return []
+    doc = content.get("doc")
+    if not isinstance(doc, dict):
+        return []
+    result: list[dict[str, Any]] = []
+    seen: set[tuple[str | None, str]] = set()
+    for node in _iter_nodes(doc):
+        if node.get("type") != "wikiLink":
+            continue
+        attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+        title = attrs.get("title")
+        if not isinstance(title, str):
+            title = ""
+        title = " ".join(title.split())[:200]
+        document_id = attrs.get("documentId")
+        if not isinstance(document_id, str) or not document_id.strip():
+            document_id = None
+        else:
+            document_id = document_id.strip()
+        if not title and not document_id:
+            continue
+        key = (document_id, title.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append({"document_id": document_id, "title": title})
+    return result
+
+
 def extract_wiki_links(plaintext: str) -> list[str]:
     seen: set[str] = set()
     titles: list[str] = []
