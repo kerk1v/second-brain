@@ -30,6 +30,7 @@ services:
       REALTIME_SECRET: local-dev-realtime-secret-change-me
       AI_CREDENTIAL_KEY_ID: v1
       AI_CREDENTIAL_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      LOCAL_MODEL_CACHE_DIR: /models/fastembed
       MEILISEARCH_URL: http://meilisearch:7700
       MEILISEARCH_API_KEY: local-dev-meili-master-key-change-me
       MEILISEARCH_ENABLED: "true"
@@ -41,6 +42,8 @@ services:
       - alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
+    volumes:
+      - modeldata:/models
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,3 +89,4 @@ services:
 volumes:
   pgdata:
   meilidata:
+  modeldata:

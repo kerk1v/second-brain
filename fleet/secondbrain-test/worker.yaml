@@ -70,6 +70,7 @@ spec:
                   name: secondbrain-secrets
                   key: S3_SECRET_ACCESS_KEY
             - { name: AI_CREDENTIAL_KEY_ID, value: "v1" }
+            - { name: LOCAL_MODEL_CACHE_DIR, value: "/models/fastembed" }
             - name: AI_CREDENTIAL_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
@@ -91,7 +92,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: models
+              mountPath: /models
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        - name: models
+          persistentVolumeClaim:
+            claimName: secondbrain-models-data

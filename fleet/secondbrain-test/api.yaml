@@ -118,6 +118,7 @@ spec:
                   name: secondbrain-secrets
                   key: REALTIME_SECRET
             - { name: AI_CREDENTIAL_KEY_ID, value: "v1" }
+            - { name: LOCAL_MODEL_CACHE_DIR, value: "/models/fastembed" }
             - name: AI_CREDENTIAL_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
@@ -163,7 +164,12 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: models
+              mountPath: /models
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 128Mi
+        - name: models
+          persistentVolumeClaim:
+            claimName: secondbrain-models-data

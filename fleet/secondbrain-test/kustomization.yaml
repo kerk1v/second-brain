@@ -13,5 +13,6 @@ resources:
   - web.yaml
   - realtime.yaml
   - meilisearch.yaml
+  - models.yaml
   - services.yaml
   - ingressroute.yaml
