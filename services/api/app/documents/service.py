@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.documents.content import extract_wiki_links
+from app.documents.content import extract_wiki_links, normalize_content
 from app.ids import new_uuid7
 from app.models import (
     document_links,
@@ -248,6 +248,7 @@ async def document_detail_dict(
     if row is None:
         return None
     data = dict(row)
+    data["content"] = normalize_content(data.get("content"))
     data["tags"] = await get_document_tags(conn, tenant_id, document_id)
     return data
 

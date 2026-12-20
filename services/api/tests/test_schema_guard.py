@@ -130,7 +130,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0006_phase4_local_defaults"
+    assert revision == "0007_phase4_editor_v2"
 
 
 async def test_document_chunks_embedding_is_local_384_dimensions(admin_engine) -> None:

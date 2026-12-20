@@ -11,7 +11,12 @@ from sqlalchemy import and_, delete, func, insert, or_, select, update
 
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
-from app.documents.content import content_from_plaintext, content_hash, derive_title
+from app.documents.content import (
+    content_from_plaintext,
+    content_hash,
+    derive_title,
+    normalize_content,
+)
 from app.documents.plaintext import extract_plaintext
 from app.documents.schemas import (
     BacklinkListResponse,
@@ -144,7 +149,7 @@ async def create_document(
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
     content_model = payload.content or DocumentContent()
-    content = content_model.model_dump(mode="json")
+    content = content_model.normalized()
     plaintext = extract_plaintext(content)
     digest = content_hash(payload.title, content)
     doc_id = new_uuid7()
@@ -336,7 +341,7 @@ async def update_document(
 
         new_title = payload.title if payload.title is not None else current["title"]
         new_content = (
-            payload.content.model_dump(mode="json")
+            payload.content.normalized()
             if payload.content is not None
             else current["content"]
         )
@@ -542,7 +547,9 @@ async def get_version(
         )
     if row is None:
         raise ProblemException(404, "version-not-found", "Version not found")
-    return VersionDetail.model_validate(dict(row))
+    data = dict(row)
+    data["content"] = normalize_content(data.get("content"))
+    return VersionDetail.model_validate(data)
 
 
 @router.post(
@@ -600,8 +607,8 @@ async def restore_version(
         if target is None:
             raise ProblemException(404, "version-not-found", "Version not found")
         new_title = target["title"]
-        new_content = target["content"]
-        new_plaintext = target["plaintext"]
+        new_content = normalize_content(target["content"])
+        new_plaintext = extract_plaintext(new_content)
         new_digest = content_hash(new_title, new_content)
         new_version = current["version"] + 1
         await conn.execute(

@@ -297,3 +297,91 @@ async def test_attachment_tenant_isolation_and_viewer(client, admin_engine, app)
     )
     assert denied.status_code == 403
     _ = tenant_b
+
+
+async def test_attachment_content_proxy_auth_types_and_tenant_isolation(
+    client, admin_engine, app
+) -> None:
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    _, tenant_id, headers, doc_id = await _setup(client, admin_engine)
+    base = f"/v1/workspaces/{tenant_id}/attachments"
+    data = _png_bytes(64, 64)
+
+    presign = await client.post(
+        base + "/presign",
+        json={
+            "filename": "inline.png",
+            "content_type": "image/png",
+            "size_bytes": len(data),
+            "document_id": doc_id,
+        },
+        headers=headers,
+    )
+    attachment_id = presign.json()["attachment_id"]
+    key = _key_from_url(presign.json()["upload_url"])
+    storage.put(key, data, "image/png")
+
+    # Not ready yet -> 404.
+    pending = await client.get(f"{base}/{attachment_id}/content", headers=headers)
+    assert pending.status_code == 404
+
+    confirmed = await client.post(f"{base}/{attachment_id}/confirm", json={}, headers=headers)
+    assert confirmed.status_code == 200
+
+    served = await client.get(f"{base}/{attachment_id}/content", headers=headers)
+    assert served.status_code == 200
+    assert served.content == data
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["content-disposition"].startswith("inline")
+    assert served.headers["x-content-type-options"] == "nosniff"
+
+    # A viewer of the same workspace may read; another tenant gets 403.
+    viewer_id = await seed_user(admin_engine, "att-viewer@example.test")
+    await seed_membership(admin_engine, tenant_id, viewer_id, "viewer")
+    viewer_headers = await auth_headers(client, "att-viewer@example.test")
+    assert (
+        await client.get(f"{base}/{attachment_id}/content", headers=viewer_headers)
+    ).status_code == 200
+    assert (
+        await client.get(f"{base}/{attachment_id}/content")
+    ).status_code == 401
+    _, other_tenant, other_headers, _ = await _setup(client, admin_engine, "att-other@example.test")
+    other = await client.get(
+        f"/v1/workspaces/{other_tenant}/attachments/{attachment_id}/content",
+        headers=other_headers,
+    )
+    assert other.status_code == 404
+
+    # Non-inline attachment types are not served by the content proxy.
+    pdf = b"%PDF-1.4 tiny"
+    pdf_presign = await client.post(
+        base + "/presign",
+        json={
+            "filename": "doc.pdf",
+            "content_type": "application/pdf",
+            "size_bytes": len(pdf),
+            "document_id": doc_id,
+        },
+        headers=headers,
+    )
+    pdf_id = pdf_presign.json()["attachment_id"]
+    storage.put(_key_from_url(pdf_presign.json()["upload_url"]), pdf, "application/pdf")
+    # application/pdf is inline-displayable too (browser preview); check text/plain below instead.
+    txt = b"plain text"
+    txt_presign = await client.post(
+        base + "/presign",
+        json={
+            "filename": "note.txt",
+            "content_type": "text/plain",
+            "size_bytes": len(txt),
+            "document_id": doc_id,
+        },
+        headers=headers,
+    )
+    txt_id = txt_presign.json()["attachment_id"]
+    storage.put(_key_from_url(txt_presign.json()["upload_url"]), txt, "text/plain")
+    await client.post(f"{base}/{txt_id}/confirm", json={}, headers=headers)
+    blocked = await client.get(f"{base}/{txt_id}/content", headers=headers)
+    assert blocked.status_code == 404
+    _ = pdf_id

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -336,6 +337,50 @@ async def get_attachment(
     if row is None:
         raise ProblemException(404, "attachment-not-found", "Attachment not found")
     return _attachment_out(dict(row), request)
+
+
+@router.get("/{attachment_id}/content")
+async def get_attachment_content(
+    tenant_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    """Authenticated inline proxy for editor images (no presigned URL in content)."""
+    engine = get_engine(request)
+    storage = _storage(request)
+    await authorize_workspace(engine, principal, tenant_id, "viewer")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(attachments).where(
+                        attachments.c.id == attachment_id,
+                        attachments.c.tenant_id == tenant_id,
+                        attachments.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if (
+        row is None
+        or row["status"] != "ready"
+        or row["content_type"] not in INLINE_DISPLAY_MIME_TYPES
+    ):
+        raise ProblemException(404, "attachment-not-found", "Attachment not found")
+    data, _stored_type = await asyncio.to_thread(storage.get_object, row["s3_key"])
+    safe_name = str(row["filename"]).replace('"', "")
+    return Response(
+        content=data,
+        media_type=row["content_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.delete("/{attachment_id}", status_code=204)

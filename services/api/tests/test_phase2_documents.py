@@ -132,7 +132,7 @@ async def test_capture_lands_in_inbox_and_space_moves_out(client, admin_engine) 
     assert doc["plaintext"] == "First thought\nSecond line about [[Later]]"
     assert doc["inbox"] is True
     assert doc["space_id"] is None
-    assert len(doc["content"]["blocks"]) == 2
+    assert len(doc["content"]["doc"]["content"]) == 2
 
     inbox = await client.get(f"{base}/documents", params={"scope": "inbox"}, headers=headers)
     assert [item["id"] for item in inbox.json()["items"]] == [doc["id"]]

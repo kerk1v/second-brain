@@ -14,19 +14,26 @@ from app.models import documents, memberships, tenants, users
 
 def _welcome_content(title: str) -> dict:
     return {
-        "schema_version": 1,
-        "blocks": [
-            {"type": "heading", "content": [{"type": "text", "text": title}]},
-            {
-                "type": "paragraph",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": "Capture a thought first. Organizing can wait.",
-                    }
-                ],
-            },
-        ],
+        "schema_version": 2,
+        "doc": {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "heading",
+                    "attrs": {"level": 1},
+                    "content": [{"type": "text", "text": title}],
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Capture a thought first. Organizing can wait.",
+                        }
+                    ],
+                },
+            ],
+        },
     }
 
 

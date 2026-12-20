@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
+from app.documents.content import normalize_content
 from app.documents.service import get_tags_for_documents
 from app.models import attachments, documents
 from app.tenancy import tenant_transaction
@@ -49,7 +50,7 @@ async def export_workspace(
             {
                 "id": str(row["id"]),
                 "title": row["title"],
-                "content": row["content"],
+                "content": normalize_content(row["content"]),
                 "plaintext": row["plaintext"],
                 "version": row["version"],
                 "space_id": str(row["space_id"]) if row["space_id"] else None,

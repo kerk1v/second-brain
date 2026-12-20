@@ -27,6 +27,16 @@ def _blocks(*texts: str) -> list[dict]:
     return [{"type": "paragraph", "content": [{"type": "text", "text": text}]} for text in texts]
 
 
+def _doc(*texts: str) -> dict:
+    return {
+        "type": "doc",
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+            for text in texts
+        ],
+    }
+
+
 async def _setup(client, admin_engine, email: str = "rt@example.test", role: str = "owner"):
     user_id = await seed_user(admin_engine, email, display_name="Rita Tester")
     tenant_id = await seed_tenant(admin_engine, name="Realtime", slug=f"rt-{uuid.uuid4().hex[:8]}")
@@ -34,7 +44,10 @@ async def _setup(client, admin_engine, email: str = "rt@example.test", role: str
     headers = await auth_headers(client, email)
     doc = await client.post(
         f"/v1/workspaces/{tenant_id}/documents",
-        json={"title": "Live note", "content": {"schema_version": 1, "blocks": _blocks("start")}},
+        json={
+            "title": "Live note",
+            "content": {"schema_version": 2, "doc": _doc("start")},
+        },
         headers=headers,
     )
     assert doc.status_code == 201, doc.text
@@ -192,7 +205,7 @@ async def test_service_snapshot_updates_document_versions_and_dedupes(
         "tenant_id": str(tenant_id),
         "document_id": doc_id,
         "snapshot_id": "snap-1",
-        "blocks": _blocks("First live edit", "Second line"),
+        "doc": _doc("First live edit", "Second line"),
     }
     raw = json.dumps(payload, separators=(",", ":")).encode()
     headers = {"x-realtime-signature": _sign(secret, raw), "content-type": "application/json"}
@@ -206,7 +219,7 @@ async def test_service_snapshot_updates_document_versions_and_dedupes(
     body = doc.json()
     assert body["version"] == 2
     assert body["plaintext"] == "First live edit\nSecond line"
-    assert body["content"]["blocks"][0]["content"][0]["text"] == "First live edit"
+    assert body["content"]["doc"]["content"][0]["content"][0]["text"] == "First live edit"
     assert body["updated_by"] == str(ids["user_id"])
 
     # Same snapshot id is idempotent.
@@ -226,7 +239,7 @@ async def test_service_snapshot_updates_document_versions_and_dedupes(
     assert unchanged.json() == {"status": "unchanged", "version": 2}
 
     # New content creates version 3.
-    payload3 = {**payload, "snapshot_id": "snap-3", "blocks": _blocks("Updated again")}
+    payload3 = {**payload, "snapshot_id": "snap-3", "doc": _doc("Updated again")}
     raw3 = json.dumps(payload3, separators=(",", ":")).encode()
     updated = await client.post(
         "/v1/realtime/snapshot",
@@ -270,7 +283,7 @@ async def test_service_snapshot_auth_validation_and_tenant_isolation(
         "tenant_id": str(tenant_id),
         "document_id": doc_id,
         "snapshot_id": "snap-auth",
-        "blocks": _blocks("x"),
+        "doc": _doc("x"),
     }
     raw = json.dumps(payload, separators=(",", ":")).encode()
 
@@ -297,8 +310,8 @@ async def test_service_snapshot_auth_validation_and_tenant_isolation(
     )
     assert not_found.status_code == 404
 
-    invalid_blocks = {**payload, "blocks": "not-a-list"}
-    raw_invalid = json.dumps(invalid_blocks, separators=(",", ":")).encode()
+    invalid_doc = {**payload, "doc": {"type": "not-a-doc"}}
+    raw_invalid = json.dumps(invalid_doc, separators=(",", ":")).encode()
     invalid = await client.post(
         "/v1/realtime/snapshot",
         content=raw_invalid,
@@ -311,7 +324,7 @@ async def test_service_snapshot_auth_validation_and_tenant_isolation(
     assert doc.json()["version"] == 1
 
 
-async def test_service_load_document_requires_token_and_returns_blocks(
+async def test_service_load_document_requires_token_and_returns_doc(
     client, admin_engine, settings
 ) -> None:
     ids = await _setup(client, admin_engine)
@@ -327,7 +340,7 @@ async def test_service_load_document_requires_token_and_returns_blocks(
     body = ok.json()
     assert body["document_id"] == ids["doc_id"]
     assert body["title"] == "Live note"
-    assert body["blocks"][0]["content"][0]["text"] == "start"
+    assert body["doc"]["content"][0]["content"][0]["text"] == "start"
 
     missing_doc = await client.get(
         f"/v1/realtime/documents/{ids['tenant_id']}/{uuid.uuid4()}",
@@ -345,7 +358,7 @@ async def test_user_realtime_snapshot_permissions(client, admin_engine) -> None:
     viewer_id = await seed_user(admin_engine, "rt-viewer2@example.test")
     await seed_membership(admin_engine, tenant_id, viewer_id, "viewer")
     viewer_headers = await auth_headers(client, "rt-viewer2@example.test")
-    denied = await client.post(endpoint, json={"blocks": _blocks("nope")}, headers=viewer_headers)
+    denied = await client.post(endpoint, json={"doc": _doc("nope")}, headers=viewer_headers)
     assert denied.status_code == 403
 
     member_id = await seed_user(admin_engine, "rt-member2@example.test")
@@ -353,7 +366,7 @@ async def test_user_realtime_snapshot_permissions(client, admin_engine) -> None:
     member_headers = await auth_headers(client, "rt-member2@example.test")
     saved = await client.post(
         endpoint,
-        json={"blocks": _blocks("Manual collaborative save"), "snapshot_id": "manual-1"},
+        json={"doc": _doc("Manual collaborative save"), "snapshot_id": "manual-1"},
         headers=member_headers,
     )
     assert saved.status_code == 200, saved.text
@@ -392,7 +405,7 @@ async def test_service_snapshot_persists_and_loads_yjs_state(
         "tenant_id": str(tenant_id),
         "document_id": doc_id,
         "snapshot_id": "snap-state-1",
-        "blocks": _blocks("With state"),
+        "doc": _doc("With state"),
         "state": base64.b64encode(state_bytes).decode(),
     }
     raw = json.dumps(payload, separators=(",", ":")).encode()
@@ -410,7 +423,7 @@ async def test_service_snapshot_persists_and_loads_yjs_state(
     assert loaded.status_code == 200
     body = loaded.json()
     assert body["state"] == base64.b64encode(state_bytes).decode()
-    assert body["blocks"][0]["content"][0]["text"] == "With state"
+    assert body["doc"]["content"][0]["content"][0]["text"] == "With state"
 
     # Updating state with same blocks still updates stored state.
     new_state = b"\x04\x05state-v2"

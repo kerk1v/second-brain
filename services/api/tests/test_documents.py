@@ -38,8 +38,8 @@ async def test_create_read_update_delete_document(client, admin_engine) -> None:
     doc_id = doc["id"]
     assert doc["title"] == "First note"
     assert doc["version"] == 1
-    assert doc["content"]["schema_version"] == 1
-    assert len(doc["content"]["blocks"]) == 2
+    assert doc["content"]["schema_version"] == 2
+    assert len(doc["content"]["doc"]["content"]) == 2
     assert doc["plaintext"] == "Hello\nSecond line"
     assert doc["created_by"] == str(user_id)
     assert doc["updated_by"] == str(user_id)
@@ -97,14 +97,17 @@ async def test_create_read_update_delete_document(client, admin_engine) -> None:
     assert (await client.delete(f"{base}/{doc_id}", headers=headers)).status_code == 404
 
 
-async def test_create_without_content_uses_empty_blocknote_document(client, admin_engine) -> None:
+async def test_create_without_content_uses_empty_v2_document(client, admin_engine) -> None:
     _, tenant_id, headers = await _setup(client, admin_engine)
     response = await client.post(
         f"/v1/workspaces/{tenant_id}/documents", json={"title": "Empty"}, headers=headers
     )
     assert response.status_code == 201
     body = response.json()
-    assert body["content"] == {"schema_version": 1, "blocks": []}
+    assert body["content"] == {
+        "schema_version": 2,
+        "doc": {"type": "doc", "content": [{"type": "paragraph"}]},
+    }
     assert body["plaintext"] == ""
 
 

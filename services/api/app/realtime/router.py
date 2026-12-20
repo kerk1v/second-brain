@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
+from app.documents.content import normalize_content
 from app.documents.schemas import DocumentContent
 from app.errors import ProblemException
 from app.models import documents, realtime_document_states
@@ -49,24 +50,36 @@ class RealtimeTokenResponse(BaseModel):
 
 
 class UserSnapshotRequest(BaseModel):
-    blocks: list[dict[str, Any]] = Field(max_length=10000)
+    doc: dict[str, Any] | None = None
+    blocks: list[dict[str, Any]] | None = Field(default=None, max_length=10000)
     snapshot_id: str | None = Field(default=None, max_length=100)
 
-    def validated_blocks(self) -> list[dict[str, Any]]:
-        content = DocumentContent.model_validate({"schema_version": 1, "blocks": self.blocks})
-        return content.model_dump(mode="json")["blocks"]
+    def validated_content(self) -> dict[str, Any]:
+        if self.doc is not None:
+            content = DocumentContent.model_validate({"schema_version": 2, "doc": self.doc})
+            return content.normalized()
+        if self.blocks is not None:
+            content = DocumentContent.model_validate({"schema_version": 1, "blocks": self.blocks})
+            return content.normalized()
+        raise ValueError("doc is required")
 
 
 class ServiceSnapshotRequest(BaseModel):
     tenant_id: uuid.UUID
     document_id: uuid.UUID
     snapshot_id: str = Field(min_length=1, max_length=100)
-    blocks: list[dict[str, Any]] = Field(max_length=10000)
+    doc: dict[str, Any] | None = None
+    blocks: list[dict[str, Any]] | None = Field(default=None, max_length=10000)
     state: str | None = Field(default=None, max_length=5_000_000)
 
-    def validated_blocks(self) -> list[dict[str, Any]]:
-        content = DocumentContent.model_validate({"schema_version": 1, "blocks": self.blocks})
-        return content.model_dump(mode="json")["blocks"]
+    def validated_content(self) -> dict[str, Any]:
+        if self.doc is not None:
+            content = DocumentContent.model_validate({"schema_version": 2, "doc": self.doc})
+            return content.normalized()
+        if self.blocks is not None:
+            content = DocumentContent.model_validate({"schema_version": 1, "blocks": self.blocks})
+            return content.normalized()
+        raise ValueError("doc is required")
 
     def state_bytes(self) -> bytes | None:
         if self.state is None:
@@ -137,13 +150,16 @@ async def snapshot_document(
 ) -> dict[str, Any]:
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
-    blocks = payload.validated_blocks()
+    try:
+        content = payload.validated_content()
+    except ValidationError as exc:
+        raise ProblemException(422, "validation-error", "Invalid snapshot payload") from exc
     snapshot_id = payload.snapshot_id or uuid.uuid4().hex
     return await persist_realtime_snapshot(
         engine,
         tenant_id=tenant_id,
         document_id=document_id,
-        blocks=blocks,
+        content=content,
         snapshot_id=snapshot_id,
         actor_user_id=principal.user_id,
     )
@@ -185,7 +201,7 @@ async def service_snapshot(request: Request) -> dict[str, Any]:
     )
     try:
         payload = ServiceSnapshotRequest.model_validate_json(raw_body)
-        blocks = payload.validated_blocks()
+        content = payload.validated_content()
         state_bytes = payload.state_bytes()
     except (ValidationError, json.JSONDecodeError, ValueError) as exc:
         raise ProblemException(422, "validation-error", "Invalid snapshot payload") from exc
@@ -194,7 +210,7 @@ async def service_snapshot(request: Request) -> dict[str, Any]:
         engine,
         tenant_id=payload.tenant_id,
         document_id=payload.document_id,
-        blocks=blocks,
+        content=content,
         snapshot_id=payload.snapshot_id,
         state_bytes=state_bytes,
     )
@@ -233,14 +249,13 @@ async def service_load_document(
         ).scalar_one_or_none()
     if row is None:
         raise ProblemException(404, "document-not-found", "Document not found")
-    content = row["content"] if isinstance(row["content"], dict) else {}
-    blocks = content.get("blocks") if isinstance(content.get("blocks"), list) else []
+    normalized = normalize_content(row["content"] if isinstance(row["content"], dict) else {})
     state_b64 = (
         base64.b64encode(bytes(state_row)).decode("ascii") if state_row is not None else None
     )
     return {
         "document_id": str(document_id),
         "title": row["title"],
-        "blocks": blocks,
+        "doc": normalized["doc"],
         "state": state_b64,
     }

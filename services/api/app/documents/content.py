@@ -5,21 +5,48 @@ import json
 import re
 from typing import Any
 
+from app.documents.legacy_blocks import convert_blocks, empty_doc
+
 WIKI_LINK_RE = re.compile(r"\[\[([^\[\]\n]{1,200})\]\]")
+SCHEMA_VERSION = 2
+
+
+def empty_content() -> dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "doc": empty_doc()}
 
 
 def content_from_plaintext(text: str) -> dict[str, Any]:
     if not text:
-        return {"schema_version": 1, "blocks": []}
-    blocks = []
+        return empty_content()
+    paragraphs: list[dict[str, Any]] = []
     for line in text.split("\n"):
-        blocks.append(
-            {
-                "type": "paragraph",
-                "content": [{"type": "text", "text": line}] if line else [],
-            }
-        )
-    return {"schema_version": 1, "blocks": blocks}
+        if line:
+            paragraphs.append(
+                {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+            )
+        else:
+            paragraphs.append({"type": "paragraph"})
+    return {"schema_version": SCHEMA_VERSION, "doc": {"type": "doc", "content": paragraphs}}
+
+
+def normalize_content(content: Any) -> dict[str, Any]:
+    """Return a v2 ``{schema_version, doc}`` content wrapper.
+
+    v1 BlockNote payloads/stored rows are converted best-effort; malformed
+    values become an empty v2 document.
+    """
+    if not isinstance(content, dict):
+        return empty_content()
+    version = content.get("schema_version")
+    doc = content.get("doc")
+    if version == SCHEMA_VERSION and isinstance(doc, dict) and doc.get("type") == "doc":
+        return {"schema_version": SCHEMA_VERSION, "doc": doc}
+    if version == 1 or isinstance(content.get("blocks"), list):
+        blocks = content.get("blocks") if isinstance(content.get("blocks"), list) else []
+        return {"schema_version": SCHEMA_VERSION, "doc": convert_blocks(blocks)}
+    if isinstance(doc, dict) and doc.get("type") == "doc":
+        return {"schema_version": SCHEMA_VERSION, "doc": doc}
+    return empty_content()
 
 
 def content_hash(title: str, content: dict[str, Any]) -> str:

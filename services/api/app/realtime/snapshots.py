@@ -7,7 +7,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.documents.content import content_hash
+from app.documents.content import content_hash, normalize_content
 from app.documents.plaintext import extract_plaintext
 from app.documents.service import enqueue_outbox, snapshot_version, sync_wiki_links
 from app.errors import ProblemException
@@ -20,12 +20,12 @@ async def persist_realtime_snapshot(
     *,
     tenant_id: uuid.UUID,
     document_id: uuid.UUID,
-    blocks: list[dict[str, Any]],
+    content: dict[str, Any],
     snapshot_id: str,
     actor_user_id: uuid.UUID | None = None,
     state_bytes: bytes | None = None,
 ) -> dict[str, Any]:
-    content = {"schema_version": 1, "blocks": blocks}
+    content = normalize_content(content)
     plaintext = extract_plaintext(content)
     service_session = actor_user_id or uuid.UUID(int=0)
     async with tenant_transaction(engine, tenant_id, service_session) as conn:
