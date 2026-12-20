@@ -119,6 +119,8 @@ spec:
                   key: REALTIME_SECRET
             - { name: AI_CREDENTIAL_KEY_ID, value: "v1" }
             - { name: LOCAL_MODEL_CACHE_DIR, value: "/models/fastembed" }
+            - { name: HF_HOME, value: "/models/huggingface" }
+            - { name: HF_HUB_DISABLE_XET, value: "1" }
             - name: AI_CREDENTIAL_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:

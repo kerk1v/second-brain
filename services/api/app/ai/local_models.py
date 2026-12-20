@@ -9,8 +9,10 @@ fastembed into the configured cache directory.
 from __future__ import annotations
 
 import asyncio
+import os
 import threading
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Protocol
 
 from app.ai.registry import (
@@ -70,6 +72,10 @@ class LocalModelRuntime:
         self.cache_dir: str | None = (
             getattr(settings, "local_model_cache_dir", None) if settings is not None else None
         )
+        if self.cache_dir:
+            # huggingface_hub/xet write logs and metadata under HF_HOME; keep it
+            # on the writable model volume for read-only root filesystems.
+            os.environ.setdefault("HF_HOME", str(Path(self.cache_dir).parent / "huggingface"))
         self._lock = threading.Lock()
         self._embedder: Any | None = None
         self._reranker: Any | None = None

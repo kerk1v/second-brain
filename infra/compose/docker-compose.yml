@@ -31,6 +31,8 @@ services:
       AI_CREDENTIAL_KEY_ID: v1
       AI_CREDENTIAL_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
       LOCAL_MODEL_CACHE_DIR: /models/fastembed
+      HF_HOME: /models/huggingface
+      HF_HUB_DISABLE_XET: "1"
       MEILISEARCH_URL: http://meilisearch:7700
       MEILISEARCH_API_KEY: local-dev-meili-master-key-change-me
       MEILISEARCH_ENABLED: "true"
