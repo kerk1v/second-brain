@@ -84,7 +84,8 @@ how that was implemented.
     target title, before/after previews and content-changed flags.
   The action block is stripped from the displayed message text. Error or
   cancelled completions record usage with that status and create no assistant
-  message or actions.
+  message or actions; when the provider reported no usage they are recorded
+  with zero tokens and zero cost.
 - `POST /actions/{id}/confirm` and `/cancel`: owning user only (member+).
   Confirm applies the change inside one tenant transaction using the same
   document helpers as normal edits: create inserts a v2 ProseMirror document
