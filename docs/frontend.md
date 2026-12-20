@@ -195,3 +195,27 @@ Playwright, accessibility and keyboard flows included; see
 - Provider registry expansion/custom endpoints and price catalog maintenance.
 - i18n library choice and translation catalog format (implementation detail
   for Phase 2).
+
+## Layout mockups (`/mockups`)
+
+Four ADHD-friendly layout directions for the workspace are served as static
+mockups under `/mockups` (public test route, sample data only):
+
+- `/mockups` — index comparing the four directions with wireframe previews.
+- `/mockups/quiet-rail` — stable left sidebar, focused main column, quiet
+  daily rail (reminders/focus/spaces).
+- `/mockups/spotlight` — minimal chrome, single centered column, one “continue
+  where you left off” hero card and a capture box.
+- `/mockups/command-deck` — keyboard-first three-pane layout with command bar,
+  pinned/recent list, editor preview, command palette and status dock.
+- `/mockups/triage-desk` — Inbox / Doing now (WIP limit of 3) / Later board.
+
+Shared ADHD-friendly rules in all four: one primary action per view, pinned
+working set capped at three notes, status with icon plus text (no red counters
+or streaks), capture without required metadata, Focus Mode one action away,
+reduced-motion respected, optional quiet reminders/timer.
+
+Each mockup and index card has a “Choose this layout” button that stores the
+choice in a `sb_mockup_choice` cookie (one year, path `/`); the index and each
+mockup read the cookie server-side to show the current selection. The choice is
+only a design signal — no application layout is switched automatically.

@@ -203,6 +203,12 @@ embeddings and reranking, dimension-aware `vector(384)` storage with migration
 `0005_phase4_local_models`, local model cache volume, registry/settings/UI
 simplification and tests. External providers are chat/reasoning only.
 
+Post-Phase-4 layout exploration: four ADHD-friendly layout mockups are served
+under `/mockups` (index plus quiet-rail, spotlight, command-deck and
+triage-desk variants) with a cookie-backed “Choose this layout” control, for
+the owner to pick a direction before replacing the current chrome. See
+[frontend.md](frontend.md#layout-mockups-mockups).
+
 Post-Phase-4 note linking (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)):
 inline `wikiLink` nodes in the TipTap editor, toolbar note picker with
 title-filtered document search, `[[Title]]` input rule, backend sync of nodes
