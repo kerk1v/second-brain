@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     ai_assistant_context_chars: int = 1500
     ai_assistant_rate_per_minute: int = 20
     ai_assistant_stream_ttl_seconds: int = 120
+    ai_assistant_max_output_tokens: int = 1200
     local_model_cache_dir: str | None = None
 
     meilisearch_url: str | None = None

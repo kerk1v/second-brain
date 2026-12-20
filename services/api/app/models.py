@@ -443,6 +443,7 @@ ai_stream_sessions = Table(
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("consumed_at", DateTime(timezone=True), nullable=True),
     Column("completed_at", DateTime(timezone=True), nullable=True),
+    Column("assistant_message_id", UUID(as_uuid=True), nullable=True),
 )
 
 document_chunks = Table(

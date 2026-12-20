@@ -139,6 +139,7 @@ def upgrade() -> None:
           expires_at timestamptz NOT NULL,
           consumed_at timestamptz,
           completed_at timestamptz,
+          assistant_message_id uuid,
           FOREIGN KEY (tenant_id, thread_id) REFERENCES ai_threads (tenant_id, id)
             ON DELETE CASCADE
         )

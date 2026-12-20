@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.assistant_router import internal_router as ai_internal_router
+from app.ai.assistant_router import router as ai_assistant_router
 from app.ai.local_models import default_local_runtime
 from app.ai.router import router as ai_router
 from app.attachments.router import router as attachments_router
@@ -111,6 +113,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tags_router)
     app.include_router(now_router)
     app.include_router(ai_router)
+    app.include_router(ai_assistant_router)
+    app.include_router(ai_internal_router)
     app.include_router(graph_router)
     app.include_router(search_router)
     app.include_router(attachments_router)

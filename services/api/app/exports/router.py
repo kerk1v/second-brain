@@ -11,7 +11,14 @@ from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
 from app.documents.content import normalize_content
 from app.documents.service import get_tags_for_documents
-from app.models import attachments, documents
+from app.models import (
+    ai_messages,
+    ai_pending_actions,
+    ai_threads,
+    ai_usage,
+    attachments,
+    documents,
+)
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}", tags=["exports"])
@@ -43,6 +50,89 @@ async def export_workspace(
             (await conn.execute(att_stmt.order_by(attachments.c.created_at))).mappings().all()
         )
         tag_map = await get_tags_for_documents(conn, tenant_id, [row["id"] for row in doc_rows])
+        thread_stmt = select(ai_threads).where(
+            ai_threads.c.tenant_id == tenant_id,
+            ai_threads.c.deleted_at.is_(None),
+        )
+        if not workspace_scope:
+            thread_stmt = thread_stmt.where(ai_threads.c.user_id == principal.user_id)
+        thread_rows = (
+            (await conn.execute(thread_stmt.order_by(ai_threads.c.created_at))).mappings().all()
+        )
+        thread_ids = [row["id"] for row in thread_rows]
+        message_rows: list = []
+        action_rows: list = []
+        if thread_ids:
+            message_rows = (
+                (
+                    await conn.execute(
+                        select(ai_messages)
+                        .where(
+                            ai_messages.c.tenant_id == tenant_id,
+                            ai_messages.c.thread_id.in_(thread_ids),
+                        )
+                        .order_by(ai_messages.c.created_at)
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            action_rows = (
+                (
+                    await conn.execute(
+                        select(ai_pending_actions)
+                        .where(
+                            ai_pending_actions.c.tenant_id == tenant_id,
+                            ai_pending_actions.c.thread_id.in_(thread_ids),
+                        )
+                        .order_by(ai_pending_actions.c.created_at)
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        usage_stmt = select(ai_usage).where(ai_usage.c.tenant_id == tenant_id)
+        if not workspace_scope:
+            usage_stmt = usage_stmt.where(ai_usage.c.user_id == principal.user_id)
+        usage_rows = (
+            (await conn.execute(usage_stmt.order_by(ai_usage.c.created_at))).mappings().all()
+        )
+    messages_by_thread: dict = {}
+    for row in message_rows:
+        messages_by_thread.setdefault(row["thread_id"], []).append(
+            {
+                "id": str(row["id"]),
+                "role": row["role"],
+                "mode": row["mode"],
+                "content": row["content"],
+                "citations": row.get("citations") or [],
+                "provider": row.get("provider"),
+                "model": row.get("model"),
+                "reasoning_effort": row.get("reasoning_effort"),
+                "created_at": row["created_at"].isoformat(),
+            }
+        )
+    actions_by_thread: dict = {}
+    for row in action_rows:
+        actions_by_thread.setdefault(row["thread_id"], []).append(
+            {
+                "id": str(row["id"]),
+                "action_type": row["action_type"],
+                "target_document_id": (
+                    str(row["target_document_id"]) if row.get("target_document_id") else None
+                ),
+                "payload": row.get("payload") or {},
+                "preview": row.get("preview") or {},
+                "status": row["status"],
+                "result_document_id": (
+                    str(row["result_document_id"]) if row.get("result_document_id") else None
+                ),
+                "created_at": row["created_at"].isoformat(),
+                "resolved_at": (
+                    row["resolved_at"].isoformat() if row.get("resolved_at") else None
+                ),
+            }
+        )
     return {
         "scope": "workspace" if workspace_scope else "own",
         "exported_at": datetime.now(UTC).isoformat(),
@@ -78,5 +168,42 @@ async def export_workspace(
                 "created_at": row["created_at"].isoformat(),
             }
             for row in att_rows
+        ],
+        "ai_threads": [
+            {
+                "id": str(row["id"]),
+                "user_id": str(row["user_id"]),
+                "title": row["title"],
+                "created_at": row["created_at"].isoformat(),
+                "updated_at": row["updated_at"].isoformat(),
+                "messages": messages_by_thread.get(row["id"], []),
+                "pending_actions": actions_by_thread.get(row["id"], []),
+            }
+            for row in thread_rows
+        ],
+        "ai_usage": [
+            {
+                "id": str(row["id"]),
+                "user_id": str(row["user_id"]) if row.get("user_id") else None,
+                "feature": row["feature"],
+                "provider": row["provider"],
+                "model": row["model"],
+                "reasoning_effort": row.get("reasoning_effort"),
+                "credential_scope": row.get("credential_scope"),
+                "input_tokens": row["input_tokens"],
+                "output_tokens": row["output_tokens"],
+                "cached_input_tokens": row["cached_input_tokens"],
+                "reasoning_tokens": row["reasoning_tokens"],
+                "total_tokens": row["total_tokens"],
+                "request_units": row["request_units"],
+                "usage_is_estimated": row["usage_is_estimated"],
+                "price_version": row["price_version"],
+                "currency": row["currency"],
+                "estimated_cost": float(row["estimated_cost"] or 0),
+                "latency_ms": row.get("latency_ms"),
+                "status": row["status"],
+                "created_at": row["created_at"].isoformat(),
+            }
+            for row in usage_rows
         ],
     }
