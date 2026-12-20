@@ -25,7 +25,7 @@ afterEach(() => {
 describe("realtime helpers", () => {
   it("builds tenant/doc room names and deterministic local database names", () => {
     expect(realtimeRoomName("t1", "d1")).toBe("tenant:t1:doc:d1");
-    expect(yjsDatabaseName("t1", "d1")).toBe("secondbrain-yjs-t1-d1");
+    expect(yjsDatabaseName("t1", "d1")).toBe("secondbrain-yjs-v2-t1-d1");
   });
 
   it("maps socket status to user-facing sync states", () => {
@@ -56,8 +56,8 @@ describe("offline recent-note cache", () => {
     expect(recent).not.toContain("doc-0");
     expect(recent).not.toContain("doc-1");
     expect(deleted).toEqual([
-      "secondbrain-yjs-ws-1-doc-0",
-      "secondbrain-yjs-ws-1-doc-1",
+      "secondbrain-yjs-v2-ws-1-doc-0",
+      "secondbrain-yjs-v2-ws-1-doc-1",
     ]);
 
     // Re-opening a note moves it to the front without duplicating.

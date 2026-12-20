@@ -1,14 +1,22 @@
 "use client";
 
-import "@blocknote/shadcn/style.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { withCollaboration } from "@blocknote/core/yjs";
-import { useCreateBlockNote } from "@blocknote/react";
-import { BlockNoteView } from "@blocknote/shadcn";
+import { Collaboration } from "@tiptap/extension-collaboration";
+import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { defaultSelectionBuilder } from "@tiptap/y-tiptap";
+import { EditorToolbar } from "@/components/editor-toolbar";
+import { buildEditorExtensions } from "@/components/editor-extensions";
+import {
+  useEditorImageInsert,
+  type InsertedImage,
+} from "@/components/use-editor-image-insert";
+import { imageFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
+import type { EditorDoc } from "@/lib/types";
 import { recordRecentNote } from "@/lib/offline-cache";
 import {
   mapSocketStatus,
@@ -35,9 +43,10 @@ export interface CollaborativeSurfaceProps {
   editable: boolean;
   showPresence: boolean;
   ariaLabel: string;
-  onChange: (blocks: Array<Record<string, unknown>>) => void;
+  onChange: (doc: EditorDoc) => void;
   onStatus: (status: SyncStatus) => void;
   onReady?: (handle: CollaborativeHandle | null) => void;
+  uploadImage: (file: File) => Promise<InsertedImage>;
 }
 
 interface Bundle {
@@ -69,6 +78,7 @@ export default function CollaborativeSurface({
   onChange,
   onStatus,
   onReady,
+  uploadImage,
 }: CollaborativeSurfaceProps) {
   const { t } = useI18n();
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -254,12 +264,14 @@ export default function CollaborativeSurface({
       </div>
       {bundle ? (
         <CollaborativeEditor
+          tenantId={tenantId}
           bundle={bundle}
           realtime={realtime}
           editable={editable}
           showPresence={showPresence}
           ariaLabel={ariaLabel}
           onChange={onChange}
+          uploadImage={uploadImage}
         />
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
@@ -271,63 +283,146 @@ export default function CollaborativeSurface({
 }
 
 function CollaborativeEditor({
+  tenantId,
   bundle,
   realtime,
   editable,
   showPresence,
   ariaLabel,
   onChange,
+  uploadImage,
 }: {
+  tenantId: string;
   bundle: Bundle;
   realtime: RealtimeToken;
   editable: boolean;
   showPresence: boolean;
   ariaLabel: string;
-  onChange: (blocks: Array<Record<string, unknown>>) => void;
+  onChange: (doc: EditorDoc) => void;
+  uploadImage: (file: File) => Promise<InsertedImage>;
 }) {
-  const options = useMemo(
-    () =>
-      withCollaboration({
-        collaboration: {
-          fragment: bundle.ydoc.getXmlFragment("document-store"),
-          provider: bundle.provider.awareness
-            ? { awareness: bundle.provider.awareness }
-            : undefined,
-          user: {
-            id: realtime.user.id,
-            name: realtime.user.name,
-            color: realtime.user.color,
-          } as { name: string; color: string; [key: string]: string },
-          renderCursor: showPresence
-            ? undefined
-            : () => {
-                const hidden = window.document.createElement("span");
-                hidden.style.display = "none";
-                return hidden;
-              },
-          showCursorLabels: showPresence ? "activity" : undefined,
-        },
-      }),
-    [bundle, realtime.user.id, realtime.user.name, realtime.user.color, showPresence],
-  );
-  const editor = useCreateBlockNote(options, [bundle]);
+  const { t } = useI18n();
   const onChangeRef = useRef(onChange);
+  const uploadRef = useRef(uploadImage);
   useEffect(() => {
     onChangeRef.current = onChange;
-  }, [onChange]);
+    uploadRef.current = uploadImage;
+  }, [onChange, uploadImage]);
+
+  const extensions = useMemo(
+    () => [
+      ...buildEditorExtensions({
+        tenantId,
+        collaborative: true,
+        placeholder: t("editor.placeholder"),
+      }),
+      Collaboration.configure({
+        document: bundle.ydoc,
+        field: "default",
+      }),
+      CollaborationCaret.configure({
+        provider: bundle.provider,
+        user: {
+          id: realtime.user.id,
+          name: realtime.user.name,
+          color: realtime.user.color,
+        },
+        render: (user: { name: string; color: string }) => {
+          const cursor = window.document.createElement("span");
+          cursor.classList.add("collaboration-carets__caret");
+          if (!showPresence) {
+            cursor.style.display = "none";
+            return cursor;
+          }
+          cursor.style.borderColor = user.color;
+          const label = window.document.createElement("div");
+          label.classList.add("collaboration-carets__label");
+          label.style.backgroundColor = user.color;
+          label.textContent = user.name;
+          cursor.appendChild(label);
+          return cursor;
+        },
+        selectionRender: (user: { name: string; color: string }) =>
+          showPresence && /^#[0-9a-fA-F]{6}$/.test(user.color)
+            ? defaultSelectionBuilder({ name: user.name, color: user.color })
+            : {},
+      }),
+    ],
+    [
+      bundle,
+      realtime.user.id,
+      realtime.user.name,
+      realtime.user.color,
+      tenantId,
+      t,
+      showPresence,
+    ],
+  );
+
+  const editor = useEditor({
+    extensions,
+    editable,
+    immediatelyRender: false,
+    editorProps: {
+      attributes: {
+        "aria-label": ariaLabel,
+        role: "textbox",
+        "aria-multiline": "true",
+        class: "tiptap-editor-content",
+      },
+    },
+    onUpdate: ({ editor: current }) => {
+      onChangeRef.current(current.getJSON() as unknown as EditorDoc);
+    },
+  }, [extensions]);
+
+  useEffect(() => {
+    editor?.setEditable(editable);
+  }, [editor, editable]);
+
+  const { uploading, error, insertFiles } = useEditorImageInsert(editor, (file) =>
+    uploadRef.current(file),
+  );
 
   return (
-    <div aria-label={ariaLabel} className="blocknote-surface">
-      <BlockNoteView
-        editor={editor}
-        editable={editable}
-        theme="light"
-        onChange={() => {
-          onChangeRef.current(
-            editor.document as unknown as Array<Record<string, unknown>>,
-          );
-        }}
-      />
+    <div
+      className="tiptap-surface flex flex-col gap-2"
+      onPaste={(event) => {
+        const files = imageFilesFrom(event.clipboardData);
+        if (files.length > 0) {
+          event.preventDefault();
+          void insertFiles(files);
+        }
+      }}
+      onDrop={(event) => {
+        const files = imageFilesFrom(event.dataTransfer);
+        if (files.length > 0) {
+          event.preventDefault();
+          void insertFiles(files);
+        }
+      }}
+      onDragOver={(event) => {
+        if (Array.from(event.dataTransfer?.types ?? []).includes("Files")) {
+          event.preventDefault();
+        }
+      }}
+    >
+      {editor ? (
+        <EditorToolbar
+          editor={editor}
+          editable={editable}
+          uploading={uploading}
+          onImageFiles={(files) => {
+            void insertFiles(files);
+          }}
+        />
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("editor.imageUploadFailed")}
+        </p>
+      ) : null}
+      <EditorContent editor={editor} />
     </div>
   );
 }

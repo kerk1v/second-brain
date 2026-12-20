@@ -24,7 +24,7 @@ vi.mock("@/components/collaborative-surface", () => ({
     editable,
     ariaLabel,
   }: {
-    onChange: (blocks: Array<Record<string, unknown>>) => void;
+    onChange: (doc: { type: "doc"; content: Array<Record<string, unknown>> }) => void;
     onReady?: (
       handle: { snapshot: () => Promise<{ status: string; version?: number }> } | null,
     ) => void;
@@ -51,35 +51,36 @@ vi.mock("@/components/collaborative-surface", () => ({
         value={text}
         onChange={(event) => {
           setText(event.target.value);
-          onChange([
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: event.target.value }],
-            },
-          ]);
+          onChange({
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: event.target.value }],
+              },
+            ],
+          });
         }}
       />
     );
   },
 }));
 
-vi.mock("@/components/blocknote-surface", () => ({
-  default: function MockBlockNote({
-    initialBlocks,
+vi.mock("@/components/tiptap-surface", () => ({
+  default: function MockTiptap({
+    initialDoc,
     onChange,
     editable,
     ariaLabel,
   }: {
-    initialBlocks: Array<Record<string, unknown>>;
-    onChange: (blocks: Array<Record<string, unknown>>) => void;
+    initialDoc: { type: "doc"; content?: Array<Record<string, unknown>> };
+    onChange: (doc: { type: "doc"; content: Array<Record<string, unknown>> }) => void;
     editable: boolean;
     ariaLabel: string;
   }) {
-    const text = initialBlocks
-      .map((block) => {
-        const content = block.content as
-          | Array<{ text?: string }>
-          | undefined;
+    const text = (initialDoc?.content ?? [])
+      .map((node) => {
+        const content = node.content as Array<{ text?: string }> | undefined;
         return Array.isArray(content)
           ? content.map((item) => item.text ?? "").join("")
           : "";
@@ -91,12 +92,14 @@ vi.mock("@/components/blocknote-surface", () => ({
         readOnly={!editable}
         value={text}
         onChange={(event) =>
-          onChange(
-            event.target.value.split("\n").map((line) => ({
-              type: "paragraph",
-              content: line ? [{ type: "text", text: line }] : [],
-            })),
-          )
+          onChange({
+            type: "doc",
+            content: event.target.value.split("\n").map((line) =>
+              line
+                ? { type: "paragraph", content: [{ type: "text", text: line }] }
+                : { type: "paragraph" },
+            ),
+          })
         }
       />
     );
@@ -115,13 +118,16 @@ const baseDocument: DocumentDetail = {
   title: "First note",
   version: 1,
   content: {
-    schema_version: 1,
-    blocks: [
-      {
-        type: "paragraph",
-        content: [{ type: "text", text: "Hello" }],
-      },
-    ],
+    schema_version: 2,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Hello" }],
+        },
+      ],
+    },
   },
   plaintext: "Hello",
   created_by: "user-1",
@@ -190,7 +196,7 @@ afterEach(() => {
 });
 
 describe("DocumentEditor", () => {
-  it("loads a document and saves title, blocks, tags and space with BlockNote content", async () => {
+  it("loads a document and saves title, doc, tags and space with v2 content", async () => {
     const fetchMock = makeFetch((method, url, init) => {
       if (url.endsWith("/documents/doc-1") && method === "PATCH") {
         const body = JSON.parse((init?.body as string) ?? "{}");
@@ -234,8 +240,9 @@ describe("DocumentEditor", () => {
     expect(body.expected_version).toBe(1);
     expect(body.title).toBe("Renamed");
     expect(body.save_source).toBe("manual");
-    expect(body.content.schema_version).toBe(1);
-    expect(body.content.blocks).toHaveLength(2);
+    expect(body.content.schema_version).toBe(2);
+    expect(body.content.doc.type).toBe("doc");
+    expect(body.content.doc.content).toHaveLength(2);
     expect(body.tag_names).toEqual(["idea", "urgent"]);
     expect(body.space_id).toBeNull();
   });
@@ -276,10 +283,13 @@ describe("DocumentEditor", () => {
           version: 3,
           title: "Remote title",
           content: {
-            schema_version: 1,
-            blocks: [
-              { type: "paragraph", content: [{ type: "text", text: "Remote text" }] },
-            ],
+            schema_version: 2,
+            doc: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "Remote text" }] },
+              ],
+            },
           },
         });
       }

@@ -18,9 +18,22 @@ export interface MeResponse {
   workspaces: Workspace[];
 }
 
+export type EditorNode = {
+  type?: string;
+  attrs?: Record<string, unknown>;
+  content?: EditorNode[];
+  text?: string;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+};
+
+export interface EditorDoc {
+  type: "doc";
+  content?: EditorNode[];
+}
+
 export interface DocumentContent {
-  schema_version: 1;
-  blocks: Array<Record<string, unknown>>;
+  schema_version: 2;
+  doc: EditorDoc;
 }
 
 export interface DocumentSummary {

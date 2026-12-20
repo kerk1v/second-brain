@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@source "../../node_modules/@blocknote/shadcn/dist";
 
 @theme inline {
   --color-background: var(--background);
@@ -73,4 +72,149 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.tiptap-surface .tiptap-editor-content {
+  min-height: 12rem;
+}
+
+.tiptap-surface .ProseMirror {
+  min-height: 12rem;
+  outline: none;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.tiptap-surface .ProseMirror:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tiptap-surface .ProseMirror > * + * {
+  margin-top: 0.5rem;
+}
+
+.tiptap-surface .ProseMirror h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tiptap-surface .ProseMirror h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tiptap-surface .ProseMirror h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.tiptap-surface .ProseMirror ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+
+.tiptap-surface .ProseMirror ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+
+.tiptap-surface .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.tiptap-surface .ProseMirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tiptap-surface .ProseMirror blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.tiptap-surface .ProseMirror pre {
+  background: var(--muted);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875rem;
+}
+
+.tiptap-surface .ProseMirror code {
+  background: var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+}
+
+.tiptap-surface .ProseMirror pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.tiptap-surface .ProseMirror a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.tiptap-surface .ProseMirror img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  vertical-align: middle;
+}
+
+.tiptap-surface .ProseMirror img.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+}
+
+.tiptap-surface .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1rem 0;
+}
+
+.tiptap-surface .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+
+.collaboration-carets__caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 1px solid;
+  border-right: 1px solid;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-carets__label {
+  position: absolute;
+  top: -1.4em;
+  left: -1px;
+  border-radius: 3px 3px 3px 0;
+  padding: 0.1rem 0.3rem;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  user-select: none;
 }

@@ -20,7 +20,7 @@ export function realtimeRoomName(tenantId: string, documentId: string): string {
 }
 
 export function yjsDatabaseName(tenantId: string, documentId: string): string {
-  return `secondbrain-yjs-${tenantId}-${documentId}`;
+  return `secondbrain-yjs-v2-${tenantId}-${documentId}`;
 }
 
 export function fetchRealtimeToken(

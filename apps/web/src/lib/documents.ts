@@ -1,15 +1,38 @@
-import type { DocumentContent } from "@/lib/types";
+import type { DocumentContent, EditorDoc } from "@/lib/types";
+
+export function emptyEditorDoc(): EditorDoc {
+  return { type: "doc", content: [{ type: "paragraph" }] };
+}
+
+export function normalizeEditorDoc(doc: unknown): EditorDoc {
+  if (doc && typeof doc === "object") {
+    const candidate = doc as { type?: unknown; content?: unknown };
+    if (candidate.type === "doc") {
+      return {
+        type: "doc",
+        content: Array.isArray(candidate.content)
+          ? (candidate.content as EditorDoc["content"])
+          : [],
+      };
+    }
+  }
+  return emptyEditorDoc();
+}
 
 export function contentFromPlainText(text: string): DocumentContent {
   if (text.length === 0) {
-    return { schema_version: 1, blocks: [] };
+    return { schema_version: 2, doc: emptyEditorDoc() };
   }
   return {
-    schema_version: 1,
-    blocks: text.split("\n").map((line) => ({
-      type: "paragraph",
-      content: line ? [{ type: "text", text: line }] : [],
-    })),
+    schema_version: 2,
+    doc: {
+      type: "doc",
+      content: text.split("\n").map((line) =>
+        line
+          ? { type: "paragraph", content: [{ type: "text", text: line }] }
+          : { type: "paragraph" },
+      ),
+    },
   };
 }
 

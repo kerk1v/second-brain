@@ -13,8 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { uploadImageAttachment } from "@/lib/attachments";
 import {
   documentEndpoint,
+  emptyEditorDoc,
+  normalizeEditorDoc,
   queryKeys,
   workspaceEndpoint,
 } from "@/lib/documents";
@@ -25,13 +28,14 @@ import {
 } from "@/lib/realtime";
 import type {
   DocumentDetail,
+  EditorDoc,
   NowResponse,
   Space,
   Workspace,
 } from "@/lib/types";
 
-const BlockNoteSurface = dynamic(
-  () => import("@/components/blocknote-surface"),
+const TiptapSurface = dynamic(
+  () => import("@/components/tiptap-surface"),
   {
     ssr: false,
     loading: () => <p className="text-sm text-muted-foreground">Loading...</p>,
@@ -83,7 +87,7 @@ export function DocumentEditor({
   });
 
   const [title, setTitle] = useState("");
-  const [blocks, setBlocks] = useState<Array<Record<string, unknown>>>([]);
+  const [doc, setDoc] = useState<EditorDoc>(emptyEditorDoc);
   const [tagsText, setTagsText] = useState("");
   const [spaceId, setSpaceId] = useState("");
   const [version, setVersion] = useState(1);
@@ -111,7 +115,7 @@ export function DocumentEditor({
 
   const latest = useRef({
     title,
-    blocks,
+    doc,
     tagsText,
     spaceId,
     version,
@@ -121,18 +125,18 @@ export function DocumentEditor({
   useEffect(() => {
     latest.current = {
       title,
-      blocks,
+      doc,
       tagsText,
       spaceId,
       version,
       saveState,
       documentId,
     };
-  }, [title, blocks, tagsText, spaceId, version, saveState, documentId]);
+  }, [title, doc, tagsText, spaceId, version, saveState, documentId]);
 
   const hydrate = useCallback((doc: DocumentDetail) => {
     setTitle(doc.title);
-    setBlocks(doc.content.blocks ?? []);
+    setDoc(normalizeEditorDoc(doc.content?.doc));
     setTagsText(doc.tags.map((tag) => tag.name).join(", "));
     setSpaceId(doc.space_id ?? "");
     setVersion(doc.version);
@@ -168,7 +172,7 @@ export function DocumentEditor({
           method: "PATCH",
           body: JSON.stringify({
             title: snapshot.title,
-            content: { schema_version: 1, blocks: snapshot.blocks },
+            content: { schema_version: 2, doc: snapshot.doc },
             expected_version: snapshot.version,
             tag_names: tagNames,
             space_id: snapshot.spaceId || null,
@@ -292,7 +296,7 @@ export function DocumentEditor({
       void runSaveRef.current("autosave");
     }, 800);
     return () => clearTimeout(timer);
-  }, [title, blocks, tagsText, spaceId, saveState, canWrite, isCollaborative]);
+  }, [title, doc, tagsText, spaceId, saveState, canWrite, isCollaborative]);
 
   useEffect(() => {
     const flush = () => {
@@ -560,8 +564,11 @@ export function DocumentEditor({
                   editable={canWrite && !realtime.readonly}
                   showPresence={!focusMode}
                   ariaLabel={t("docs.contentLabel")}
-                  onChange={(nextBlocks) => {
-                    setBlocks(nextBlocks);
+                  uploadImage={(file) =>
+                    uploadImageAttachment(workspace.id, documentId, file)
+                  }
+                  onChange={(nextDoc) => {
+                    setDoc(nextDoc);
                   }}
                   onStatus={setSyncStatus}
                   onReady={(handle) => {
@@ -569,15 +576,19 @@ export function DocumentEditor({
                   }}
                 />
               ) : ready ? (
-                <BlockNoteSurface
+                <TiptapSurface
                   key={`${documentId}-${editorKey}`}
-                  initialBlocks={blocks}
+                  tenantId={workspace.id}
+                  initialDoc={doc}
                   editable={canWrite}
                   ariaLabel={t("docs.contentLabel")}
-                  onChange={(nextBlocks) => {
-                    setBlocks(nextBlocks);
+                  onChange={(nextDoc) => {
+                    setDoc(nextDoc);
                     markDirty();
                   }}
+                  uploadImage={(file) =>
+                    uploadImageAttachment(workspace.id, documentId, file)
+                  }
                 />
               ) : null}
             </div>

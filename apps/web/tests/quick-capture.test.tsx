@@ -38,7 +38,10 @@ describe("QuickCapture", () => {
           id: "doc-1",
           title: "Thought",
           version: 1,
-          content: { schema_version: 1, blocks: [] },
+          content: {
+            schema_version: 2,
+            doc: { type: "doc", content: [{ type: "paragraph" }] },
+          },
           plaintext: "Thought",
           created_by: "user-1",
           updated_by: "user-1",
