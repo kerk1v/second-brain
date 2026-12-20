@@ -10,72 +10,21 @@ from sqlalchemy import select, text
 from app.ai.embedding import embed_workspace_document
 from app.models import ai_usage, document_chunks
 from app.search.meili import MeiliClient
-from app.search.projection import delete_document_derived, project_document, reindex_workspace
-from tests.helpers import auth_headers, seed_membership, seed_tenant, seed_user
+from app.search.projection import (
+    delete_document_derived,
+    project_document,
+    reindex_workspace,
+)
+from tests.helpers import (
+    FakeLocalRuntime,
+    auth_headers,
+    seed_membership,
+    seed_tenant,
+    seed_user,
+)
 
-TENANT_KEY = "valid-tenant-key-for-search"
-
-
-def make_ai_transport(state: dict | None = None) -> httpx.MockTransport:
-    state = state if state is not None else {
-        "embed_calls": 0,
-        "rerank_calls": 0,
-        "fail_embeddings": False,
-        "fail_rerank": False,
-        "rerank_documents": [],
-    }
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        auth = request.headers.get("authorization", "")
-        if not auth.startswith("Bearer valid-"):
-            return httpx.Response(401, json={"error": {"message": "invalid api key"}})
-        body = json.loads(request.content)
-        if path.endswith("/embeddings"):
-            state["embed_calls"] += 1
-            if state["fail_embeddings"]:
-                return httpx.Response(500, json={"error": {"message": "embedding down"}})
-            inputs = body["input"]
-            dims = int(body.get("dimensions", 1536))
-            data = []
-            for index, item in enumerate(inputs):
-                lower = item.lower()
-                vector = [0.0] * dims
-                if any(word in lower for word in ("zebra", "equine", "stripes")):
-                    vector[0] = 1.0
-                elif "quantum" in lower:
-                    vector[1] = 1.0
-                else:
-                    vector[2] = 1.0
-                data.append({"index": index, "embedding": vector})
-            tokens = sum(max(1, len(item) // 4) for item in inputs)
-            return httpx.Response(
-                200,
-                json={"data": data, "usage": {"prompt_tokens": tokens, "total_tokens": tokens}},
-            )
-        if path.endswith("/rerank"):
-            state["rerank_calls"] += 1
-            if state["fail_rerank"]:
-                return httpx.Response(500, json={"error": {"message": "rerank down"}})
-            docs = body["documents"]
-            state["rerank_documents"] = docs
-            results = [
-                {"index": index, "relevance_score": round(0.1 + index * 0.1, 2)}
-                for index in range(len(docs))
-            ]
-            if path.endswith("/v2/rerank"):
-                return httpx.Response(
-                    200,
-                    json={"results": results, "meta": {"billed_units": {"search_units": 1}}},
-                )
-            return httpx.Response(
-                200, json={"data": results, "usage": {"total_tokens": 42}}
-            )
-        return httpx.Response(404, json={"error": {"message": "not found"}})
-
-    transport = httpx.MockTransport(handler)
-    transport.state = state
-    return transport
+LOCAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+LOCAL_RERANK_MODEL = "ms-marco-MiniLM-L-6-v2"
 
 
 def _content(text_body: str) -> dict:
@@ -110,20 +59,10 @@ async def _add_doc(client, env, title, text_body, tag_names=None):
     return uuid.UUID(response.json()["id"])
 
 
-async def _enable_semantic(client, env, transport):
-    cred = await client.post(
-        f"{env['base']}/ai/credentials",
-        json={"provider": "openai", "api_key": TENANT_KEY, "scope": "tenant"},
-        headers=env["headers"],
-    )
-    assert cred.status_code == 201, cred.text
+async def _enable_semantic(client, env, app):
     settings = await client.patch(
         f"{env['base']}/ai/settings",
-        json={
-            "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-small",
-        },
+        json={"semantic_enabled": True},
         headers=env["headers"],
     )
     assert settings.status_code == 200, settings.text
@@ -134,9 +73,11 @@ async def test_hybrid_search_fuses_vector_and_keyword_and_meters_usage(
     app, client, admin_engine
 ) -> None:
     env = await _setup(client, admin_engine)
-    transport = make_ai_transport()
-    app.state.ai_transport = transport
-    await _enable_semantic(client, env, transport)
+    runtime = FakeLocalRuntime()
+    app.state.local_runtime = runtime
+    settings = await _enable_semantic(client, env, app)
+    assert settings["embedding_provider"] == "local"
+    assert settings["embedding_model"] == LOCAL_EMBEDDING_MODEL
     semantic_only = await _add_doc(
         client, env, "Equine notes", "Striped equine animals roam the savannah", ["alpha"]
     )
@@ -148,7 +89,7 @@ async def test_hybrid_search_fuses_vector_and_keyword_and_meters_usage(
             app.state.settings,
             env["tenant_id"],
             doc_id,
-            transport=transport,
+            runtime=runtime,
         )
         assert result["status"] == "embedded", result
 
@@ -163,9 +104,10 @@ async def test_hybrid_search_fuses_vector_and_keyword_and_meters_usage(
     ids = [item["id"] for item in body["items"]]
     assert set(ids) == {str(semantic_only), str(literal)}
     assert str(unrelated) not in ids
-    # Keyword + vector agreement puts the literal match first.
     assert ids[0] == str(literal)
     assert body["total"] == 2
+    assert "query: zebra" in runtime.embed_inputs
+    assert runtime.embed_calls >= 4
 
     async with admin_engine.connect() as conn:
         rows = (
@@ -179,13 +121,14 @@ async def test_hybrid_search_fuses_vector_and_keyword_and_meters_usage(
         assert len(rows) == 1
         usage = rows[0]
         assert usage["user_id"] == env["user_id"]
-        assert usage["credential_scope"] == "tenant"
-        assert usage["provider"] == "openai"
-        assert usage["model"] == "text-embedding-3-small"
+        assert usage["credential_scope"] == "local"
+        assert usage["provider_config_id"] is None
+        assert usage["provider"] == "local"
+        assert usage["model"] == LOCAL_EMBEDDING_MODEL
         assert usage["input_tokens"] > 0
-        assert usage["estimated_cost"] > 0
+        assert usage["estimated_cost"] == 0
+        assert usage["usage_is_estimated"] is True
 
-    # Filters apply to the vector candidate query as well.
     filtered = await client.get(
         f"{env['base']}/search",
         params={"q": "zebra", "tag": "alpha"},
@@ -196,13 +139,13 @@ async def test_hybrid_search_fuses_vector_and_keyword_and_meters_usage(
     assert filtered_ids == [str(semantic_only)]
 
 
-async def test_hybrid_search_falls_back_to_fts_on_provider_failure_and_budget(
+async def test_hybrid_search_falls_back_to_fts_on_local_model_failure(
     app, client, admin_engine
 ) -> None:
     env = await _setup(client, admin_engine)
-    transport = make_ai_transport()
-    app.state.ai_transport = transport
-    await _enable_semantic(client, env, transport)
+    runtime = FakeLocalRuntime()
+    app.state.local_runtime = runtime
+    await _enable_semantic(client, env, app)
     semantic_only = await _add_doc(client, env, "Equine notes", "Striped equine animals")
     literal = await _add_doc(client, env, "Zebra facts", "Zebra facts and stripes")
     for doc_id in (semantic_only, literal):
@@ -211,10 +154,10 @@ async def test_hybrid_search_falls_back_to_fts_on_provider_failure_and_budget(
             app.state.settings,
             env["tenant_id"],
             doc_id,
-            transport=transport,
+            runtime=runtime,
         )
 
-    transport.state["fail_embeddings"] = True
+    runtime.fail_embeddings = True
     failed = await client.get(
         f"{env['base']}/search", params={"q": "zebra"}, headers=env["headers"]
     )
@@ -222,7 +165,7 @@ async def test_hybrid_search_falls_back_to_fts_on_provider_failure_and_budget(
     failed_body = failed.json()
     assert failed_body["mode"] == "fts"
     assert failed_body["degraded"] is True
-    assert failed_body["degraded_reason"] == "provider-error"
+    assert failed_body["degraded_reason"] == "embedding-unavailable"
     assert [item["id"] for item in failed_body["items"]] == [str(literal)]
     async with admin_engine.connect() as conn:
         error_rows = (
@@ -235,58 +178,33 @@ async def test_hybrid_search_falls_back_to_fts_on_provider_failure_and_budget(
             )
         ).mappings().all()
         assert len(error_rows) == 1
+        assert error_rows[0]["provider"] == "local"
 
-    transport.state["fail_embeddings"] = False
-    from decimal import Decimal
-
-    from app.models import ai_usage as usage_table
-
-    async with admin_engine.begin() as conn:
-        await conn.execute(
-            usage_table.insert().values(
-                id=uuid.uuid4(),
-                tenant_id=env["tenant_id"],
-                credential_scope="tenant",
-                feature="embedding",
-                provider="openai",
-                model="text-embedding-3-small",
-                input_tokens=100,
-                total_tokens=100,
-                estimated_cost=Decimal("0.01"),
-                currency="USD",
-                status="ok",
-            )
-        )
+    # Local embeddings have zero cost and are not blocked by provider budgets.
+    runtime.fail_embeddings = False
     await client.patch(
         f"{env['base']}/ai/settings",
-        json={"monthly_budget_usd": 0.005},
+        json={"monthly_budget_usd": 0.000000001},
         headers=env["headers"],
     )
-    calls_before = transport.state["embed_calls"]
+    calls_before = runtime.embed_calls
     budgeted = await client.get(
         f"{env['base']}/search", params={"q": "zebra"}, headers=env["headers"]
     )
     assert budgeted.status_code == 200
     budget_body = budgeted.json()
-    assert budget_body["mode"] == "fts"
-    assert budget_body["degraded"] is True
-    assert budget_body["degraded_reason"] == "budget"
-    assert transport.state["embed_calls"] == calls_before
-    assert [item["id"] for item in budget_body["items"]] == [str(literal)]
+    assert budget_body["mode"] == "hybrid"
+    assert budget_body["degraded"] is False
+    assert runtime.embed_calls == calls_before + 1
+    assert str(semantic_only) in [item["id"] for item in budget_body["items"]]
 
 
 async def test_rerank_reorders_results_records_usage_and_falls_back(
     app, client, admin_engine
 ) -> None:
     env = await _setup(client, admin_engine)
-    transport = make_ai_transport()
-    app.state.ai_transport = transport
-    cred = await client.post(
-        f"{env['base']}/ai/credentials",
-        json={"provider": "cohere", "api_key": TENANT_KEY, "scope": "tenant"},
-        headers=env["headers"],
-    )
-    assert cred.status_code == 201, cred.text
+    runtime = FakeLocalRuntime()
+    app.state.local_runtime = runtime
     first = await _add_doc(client, env, "Zebra one", "zebra alpha")
     second = await _add_doc(client, env, "Zebra two", "zebra beta")
     baseline = await client.get(
@@ -297,14 +215,12 @@ async def test_rerank_reorders_results_records_usage_and_falls_back(
     assert baseline.json()["reranked"] is False
     settings = await client.patch(
         f"{env['base']}/ai/settings",
-        json={
-            "rerank_enabled": True,
-            "rerank_provider": "cohere",
-            "rerank_model": "rerank-v3.5",
-        },
+        json={"rerank_enabled": True},
         headers=env["headers"],
     )
     assert settings.status_code == 200, settings.text
+    assert settings.json()["rerank_provider"] == "local"
+    assert settings.json()["rerank_model"] == LOCAL_RERANK_MODEL
 
     reranked = await client.get(
         f"{env['base']}/search", params={"q": "zebra"}, headers=env["headers"]
@@ -313,9 +229,9 @@ async def test_rerank_reorders_results_records_usage_and_falls_back(
     body = reranked.json()
     assert body["reranked"] is True
     assert body["degraded"] is False
-    # Fake reranker gives later candidates higher scores; order is reversed.
     assert [item["id"] for item in body["items"]] == list(reversed(baseline_ids))
-    assert transport.state["rerank_calls"] == 1
+    assert runtime.rerank_calls == 1
+    assert runtime.rerank_inputs and len(runtime.rerank_inputs[0]) == 2
     async with admin_engine.connect() as conn:
         rows = (
             await conn.execute(
@@ -327,14 +243,16 @@ async def test_rerank_reorders_results_records_usage_and_falls_back(
         ).mappings().all()
         assert len(rows) == 1
         usage = rows[0]
-        assert usage["provider"] == "cohere"
-        assert usage["model"] == "rerank-v3.5"
-        assert usage["credential_scope"] == "tenant"
+        assert usage["provider"] == "local"
+        assert usage["model"] == LOCAL_RERANK_MODEL
+        assert usage["credential_scope"] == "local"
+        assert usage["provider_config_id"] is None
         assert usage["user_id"] == env["user_id"]
         assert usage["request_units"] == 1
-        assert usage["estimated_cost"] > 0
+        assert usage["estimated_cost"] == 0
+        assert usage["usage_is_estimated"] is True
 
-    transport.state["fail_rerank"] = True
+    runtime.fail_rerank = True
     fallback = await client.get(
         f"{env['base']}/search", params={"q": "zebra"}, headers=env["headers"]
     )
@@ -486,7 +404,6 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
     assert sync["status"] == "ok"
     assert sync["indexed_version"] == 1
 
-    # Search for tenant A uses Meili with the derived search-only key and tenant filter.
     found = await client.get(
         f"{env_a['base']}/search", params={"q": "zebra"}, headers=env_a["headers"]
     )
@@ -498,14 +415,12 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
     assert f'tenant_id = "{env_a["tenant_id"]}"' in meili_state["search_filters"][-1]
     assert str(env_b["tenant_id"]) not in meili_state["search_filters"][-1]
 
-    # Tag filter is passed to Meili.
     tagged = await client.get(
         f"{env_a['base']}/search", params={"q": "zebra", "tag": "beta"}, headers=env_a["headers"]
     )
     assert tagged.status_code == 200
     assert 'tags = "beta"' in meili_state["search_filters"][-1]
 
-    # Meili failure falls back to PostgreSQL FTS with degraded flag.
     meili_state["fail_search"] = True
     fallback = await client.get(
         f"{env_a['base']}/search", params={"q": "zebra"}, headers=env_a["headers"]
@@ -517,7 +432,6 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
     assert [item["id"] for item in fallback_body["items"]] == [str(doc_a)]
     meili_state["fail_search"] = False
 
-    # Reindex endpoint authorization and outbox event.
     reindex = await client.post(f"{env_a['base']}/search/reindex", headers=env_a["headers"])
     assert reindex.status_code == 202
     async with admin_engine.connect() as conn:
@@ -532,7 +446,6 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
         ).scalars().all()
     assert events == ["search.reindex"]
 
-    # Delete soft-deletes the document and removes projection state + Meili doc.
     deleted = await client.delete(f"{env_a['base']}/documents/{doc_a}", headers=env_a["headers"])
     assert deleted.status_code == 204
     gone = await project_document(
@@ -541,7 +454,6 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
     assert gone["status"] == "deleted"
     assert str(doc_a) not in meili_state["documents"]
 
-    # Reindex projects all live documents of the tenant.
     extra = await _add_doc(client, env_b, "Second B", "zebra b2", [])
     result = await reindex_workspace(
         app.state.engine, meili_settings, env_b["tenant_id"], meili=meili
@@ -550,7 +462,6 @@ async def test_meilisearch_projection_tenant_filter_fallback_reindex_and_delete(
     assert result["documents"] == 2
     assert str(extra) in meili_state["documents"]
 
-    # Derived data deletion clears embeddings and search state and Meili entry.
     async with admin_engine.connect() as conn:
         await conn.execute(
             text(

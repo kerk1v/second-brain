@@ -55,9 +55,8 @@ class Settings(BaseSettings):
     ai_openai_base_url: str = "https://api.openai.com/v1"
     ai_anthropic_base_url: str = "https://api.anthropic.com"
     ai_deepseek_base_url: str = "https://api.deepseek.com"
-    ai_cohere_base_url: str = "https://api.cohere.com"
-    ai_voyage_base_url: str = "https://api.voyageai.com"
     ai_provider_timeout_seconds: float = 20.0
+    local_model_cache_dir: str | None = None
 
     meilisearch_url: str | None = None
     meilisearch_api_key: str | None = None

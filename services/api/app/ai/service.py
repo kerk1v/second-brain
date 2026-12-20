@@ -23,13 +23,13 @@ from app.tenancy import tenant_transaction
 
 DEFAULT_WORKSPACE_SETTINGS: dict[str, Any] = {
     "semantic_enabled": False,
-    "embedding_provider": None,
-    "embedding_model": None,
-    "embedding_dimensions": 1536,
+    "embedding_provider": "local",
+    "embedding_model": "intfloat/multilingual-e5-small",
+    "embedding_dimensions": 384,
     "embedding_generation": "gen-default",
     "rerank_enabled": False,
-    "rerank_provider": None,
-    "rerank_model": None,
+    "rerank_provider": "local",
+    "rerank_model": "ms-marco-MiniLM-L-6-v2",
     "monthly_budget_usd": None,
     "soft_warning_percent": 80,
     "allow_personal_credentials": True,

@@ -20,6 +20,7 @@ async def process_document_event(
     document_id: uuid.UUID,
     event_type: str,
     *,
+    runtime=None,
     transport=None,
     meili=None,
 ) -> dict[str, Any]:
@@ -29,7 +30,7 @@ async def process_document_event(
         )
         return {"embedding": "deleted", "projection": removed.get("status")}
     embed_result = await embed_workspace_document(
-        engine, settings, tenant_id, document_id, transport=transport
+        engine, settings, tenant_id, document_id, runtime=runtime
     )
     projection = await project_document(
         engine, settings, tenant_id, document_id, meili=meili, transport=transport
@@ -48,7 +49,7 @@ async def run_semantic_backfill(
     provider: str,
     model: str,
     *,
-    transport=None,
+    runtime=None,
 ) -> dict[str, Any]:
     return await backfill_workspace(
         engine,
@@ -57,7 +58,7 @@ async def run_semantic_backfill(
         generation=generation,
         provider=provider,
         model=model,
-        transport=transport,
+        runtime=runtime,
     )
 
 

@@ -161,3 +161,50 @@ class FakeScheduler:
 
     async def cancel_reminder(self, workflow_id):
         self.cancelled.append(workflow_id)
+
+
+class FakeLocalRuntime:
+    """Deterministic CPU-model stand-in for local embeddings and reranking."""
+
+    def __init__(self) -> None:
+        self.embed_calls = 0
+        self.rerank_calls = 0
+        self.embed_inputs: list[str] = []
+        self.rerank_inputs: list[list[str]] = []
+        self.embed_batch_sizes: list[int] = []
+        self.fail_embeddings = False
+        self.fail_rerank = False
+
+    def embed_texts(self, texts: list[str], model: str) -> list[list[float]]:
+        from app.ai.local_models import LocalModelError
+        from app.ai.registry import LOCAL_EMBEDDING_MODEL
+
+        assert model == LOCAL_EMBEDDING_MODEL
+        self.embed_calls += 1
+        self.embed_batch_sizes.append(len(texts))
+        self.embed_inputs.extend(texts)
+        if self.fail_embeddings:
+            raise LocalModelError("local embedding unavailable")
+        vectors: list[list[float]] = []
+        for text in texts:
+            lower = text.lower()
+            vector = [0.0] * 384
+            if any(word in lower for word in ("zebra", "equine", "stripes")):
+                vector[0] = 1.0
+            elif "quantum" in lower:
+                vector[1] = 1.0
+            else:
+                vector[2] = 1.0
+            vectors.append(vector)
+        return vectors
+
+    def rerank(self, query: str, documents: list[str], model: str) -> list[float]:
+        from app.ai.local_models import LocalModelError
+        from app.ai.registry import LOCAL_RERANK_MODEL
+
+        assert model == LOCAL_RERANK_MODEL
+        self.rerank_calls += 1
+        self.rerank_inputs.append(list(documents))
+        if self.fail_rerank:
+            raise LocalModelError("local rerank model unavailable")
+        return [round(0.1 + index * 0.1, 2) for index in range(len(documents))]

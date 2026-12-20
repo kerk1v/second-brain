@@ -12,6 +12,7 @@ from temporalio.common import WorkflowIDConflictPolicy
 from temporalio.worker import Worker
 
 from app.ai.activities import process_document_event, run_search_reindex, run_semantic_backfill
+from app.ai.local_models import default_local_runtime
 from app.attachments.activities import generate_attachment_preview
 from app.attachments.storage import S3Storage
 from app.config import Settings, get_settings
@@ -31,6 +32,7 @@ logger = logging.getLogger("second_brain.worker")
 _engine: AsyncEngine | None = None
 _storage = None
 _settings: Settings | None = None
+_local_runtime = None
 
 
 @activity.defn(name="deliver_reminder")
@@ -53,7 +55,12 @@ async def process_document_event_activity(
 ) -> dict:
     assert _engine is not None and _settings is not None
     return await process_document_event(
-        _engine, _settings, uuid.UUID(tenant_id), uuid.UUID(document_id), event_type
+        _engine,
+        _settings,
+        uuid.UUID(tenant_id),
+        uuid.UUID(document_id),
+        event_type,
+        runtime=_local_runtime,
     )
 
 
@@ -63,7 +70,13 @@ async def backfill_workspace_activity(
 ) -> dict:
     assert _engine is not None and _settings is not None
     return await run_semantic_backfill(
-        _engine, _settings, uuid.UUID(tenant_id), generation, provider, model
+        _engine,
+        _settings,
+        uuid.UUID(tenant_id),
+        generation,
+        provider,
+        model,
+        runtime=_local_runtime,
     )
 
 
@@ -159,11 +172,12 @@ async def relay_outbox(engine: AsyncEngine, client: Client, task_queue: str) -> 
 
 
 async def run_worker(settings: Settings) -> None:
-    global _engine, _storage, _settings
+    global _engine, _storage, _settings, _local_runtime
     if not settings.temporal_target:
         raise RuntimeError("TEMPORAL_TARGET is required to run the worker")
     _engine = create_db_engine(settings.database_url)
     _settings = settings
+    _local_runtime = default_local_runtime(settings)
     if (
         settings.s3_endpoint
         and settings.s3_bucket

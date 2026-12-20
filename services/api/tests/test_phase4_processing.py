@@ -10,30 +10,13 @@ from app.ai.activities import process_document_event
 from app.models import document_chunks, outbox_events
 from app.search.meili import MeiliClient
 from app.worker import dispatch_outbox_event
-from tests.helpers import auth_headers, seed_membership, seed_tenant, seed_user
-
-TENANT_KEY = "valid-tenant-key-for-processing"
-
-
-def make_transport() -> httpx.MockTransport:
-    def handler(request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        if path.endswith("/embeddings"):
-            body = json.loads(request.content)
-            dims = int(body.get("dimensions", 1536))
-            inputs = body["input"]
-            data = [
-                {"index": index, "embedding": [1.0] + [0.0] * (dims - 1)}
-                for index in range(len(inputs))
-            ]
-            tokens = sum(max(1, len(item) // 4) for item in inputs)
-            return httpx.Response(
-                200,
-                json={"data": data, "usage": {"prompt_tokens": tokens, "total_tokens": tokens}},
-            )
-        return httpx.Response(404, json={"message": "not found"})
-
-    return httpx.MockTransport(handler)
+from tests.helpers import (
+    FakeLocalRuntime,
+    auth_headers,
+    seed_membership,
+    seed_tenant,
+    seed_user,
+)
 
 
 def make_meili_transport(store: dict) -> httpx.MockTransport:
@@ -127,8 +110,8 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
     app, client, admin_engine
 ) -> None:
     env = await _setup(client, admin_engine)
-    ai_transport = make_transport()
-    app.state.ai_transport = ai_transport
+    runtime = FakeLocalRuntime()
+    app.state.local_runtime = runtime
     meili_settings = app.state.settings.model_copy(
         update={
             "meilisearch_url": "http://meili.test",
@@ -140,19 +123,9 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
     store: dict = {}
     meili = MeiliClient(meili_settings, transport=make_meili_transport(store))
 
-    cred = await client.post(
-        f"{env['base']}/ai/credentials",
-        json={"provider": "openai", "api_key": TENANT_KEY, "scope": "tenant"},
-        headers=env["headers"],
-    )
-    assert cred.status_code == 201, cred.text
     settings = await client.patch(
         f"{env['base']}/ai/settings",
-        json={
-            "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-small",
-        },
+        json={"semantic_enabled": True},
         headers=env["headers"],
     )
     assert settings.status_code == 200, settings.text
@@ -180,7 +153,7 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
         env["tenant_id"],
         doc_id,
         "changed",
-        transport=ai_transport,
+        runtime=runtime,
         meili=meili,
     )
     assert result == {"embedding": "embedded", "projection": "projected"}, result
@@ -194,6 +167,8 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
             )
         ).mappings().all()
     assert len(chunks) == 1
+    assert chunks[0]["embedding_provider"] == "local"
+    assert chunks[0]["embedding_dimensions"] == 384
     assert str(doc_id) in store
     assert store[str(doc_id)]["tenant_id"] == str(env["tenant_id"])
 
@@ -204,7 +179,7 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
         env["tenant_id"],
         doc_id,
         "deleted",
-        transport=ai_transport,
+        runtime=runtime,
         meili=meili,
     )
     assert deleted == {"embedding": "deleted", "projection": "deleted"}
@@ -221,33 +196,29 @@ async def test_process_document_event_embeds_and_projects_and_cleans_up(
     assert remaining == []
 
 
-async def test_process_document_event_makes_no_ai_or_search_calls_when_disabled(
+async def test_process_document_event_makes_no_model_or_search_calls_when_disabled(
     app, client, admin_engine
 ) -> None:
     env = await _setup(client, admin_engine)
+    runtime = FakeLocalRuntime()
+    app.state.local_runtime = runtime
     created = await client.post(
         f"{env['base']}/documents",
         json={"title": "Plain note", "content": {"schema_version": 1, "blocks": []}},
         headers=env["headers"],
     )
     doc_id = uuid.UUID(created.json()["id"])
-    state = {"embed_calls": 0}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        state["embed_calls"] += 1
-        return httpx.Response(500)
-
     result = await process_document_event(
         app.state.engine,
         app.state.settings,
         env["tenant_id"],
         doc_id,
         "changed",
-        transport=httpx.MockTransport(handler),
+        runtime=runtime,
     )
     assert result["embedding"] == "skipped"
     assert result["projection"] == "disabled"
-    assert state["embed_calls"] == 0
+    assert runtime.embed_calls == 0
     async with admin_engine.connect() as conn:
         usage_count = await conn.scalar(
             text("select count(*) from ai_usage where tenant_id = :tid"),
@@ -298,8 +269,8 @@ async def test_dispatch_outbox_event_maps_events_to_workflows() -> None:
             "aggregate_id": tenant_id,
             "payload": {
                 "generation": "gen-1",
-                "provider": "openai",
-                "model": "text-embedding-3-small",
+                "provider": "local",
+                "model": "intfloat/multilingual-e5-small",
             },
         },
         {
@@ -329,8 +300,8 @@ async def test_dispatch_outbox_event_maps_events_to_workflows() -> None:
     assert by_name["SemanticBackfillWorkflow.run"]["args"] == [
         str(tenant_id),
         "gen-1",
-        "openai",
-        "text-embedding-3-small",
+        "local",
+        "intfloat/multilingual-e5-small",
     ]
     assert by_name["SearchReindexWorkflow.run"]["args"] == [str(tenant_id)]
     assert by_name["AttachmentPreviewWorkflow.run"]["args"] == [

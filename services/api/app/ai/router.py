@@ -14,7 +14,10 @@ from app.ai.adapters import ProviderCallError, verify_credential
 from app.ai.crypto import CredentialCipher, credential_hint
 from app.ai.pricing import PricingError, get_price, load_catalog
 from app.ai.registry import (
-    STORAGE_EMBEDDING_DIMENSIONS,
+    LOCAL_EMBEDDING_DIMENSIONS,
+    LOCAL_EMBEDDING_MODEL,
+    LOCAL_PROVIDER_ID,
+    LOCAL_RERANK_MODEL,
     get_provider,
     provider_catalog,
     validate_model_selection,
@@ -37,7 +40,6 @@ from app.ai.service import (
     credential_public,
     ensure_workspace_settings,
     fetch_workspace_settings,
-    find_tenant_credential,
     get_user_settings,
     list_credentials,
     month_bounds,
@@ -73,6 +75,11 @@ def _validate_model_choice(
 
 
 def _validate_embedding_selection(provider: str, model: str) -> None:
+    if provider != LOCAL_PROVIDER_ID:
+        raise _invalid(
+            "invalid-provider",
+            "Embeddings are local only (ADR 0029); external embedding providers are not supported",
+        )
     try:
         spec = get_provider(provider)
         model_spec = spec.model(model)
@@ -82,10 +89,10 @@ def _validate_embedding_selection(provider: str, model: str) -> None:
         raise _invalid(
             "unsupported-capability", f"Model {model!r} does not support embeddings"
         )
-    if STORAGE_EMBEDDING_DIMENSIONS not in model_spec.dimensions:
+    if LOCAL_EMBEDDING_DIMENSIONS not in model_spec.dimensions:
         raise _invalid(
             "unsupported-dimensions",
-            f"Model {model!r} cannot produce {STORAGE_EMBEDDING_DIMENSIONS}-dimension embeddings",
+            f"Model {model!r} cannot produce {LOCAL_EMBEDDING_DIMENSIONS}-dimension embeddings",
         )
     try:
         get_price(provider, model, "embeddings")
@@ -94,6 +101,11 @@ def _validate_embedding_selection(provider: str, model: str) -> None:
 
 
 def _validate_rerank_selection(provider: str, model: str) -> None:
+    if provider != LOCAL_PROVIDER_ID:
+        raise _invalid(
+            "invalid-provider",
+            "Reranking is local only (ADR 0030); external reranker providers are not supported",
+        )
     try:
         spec = get_provider(provider)
         model_spec = spec.model(model)
@@ -107,29 +119,6 @@ def _validate_rerank_selection(provider: str, model: str) -> None:
         raise _invalid("model-not-priced", str(exc)) from exc
 
 
-async def _has_visible_credential(
-    conn: AsyncConnection,
-    tenant_id: uuid.UUID,
-    user_id: uuid.UUID,
-    provider: str,
-) -> bool:
-    if await find_tenant_credential(conn, tenant_id, provider) is not None:
-        return True
-    row = (
-        await conn.execute(
-            select(ai_provider_configs.c.id).where(
-                ai_provider_configs.c.tenant_id == tenant_id,
-                ai_provider_configs.c.scope == "user",
-                ai_provider_configs.c.owner_user_id == user_id,
-                ai_provider_configs.c.provider == provider,
-                ai_provider_configs.c.deleted_at.is_(None),
-                ai_provider_configs.c.status != "invalid",
-            )
-        )
-    ).first()
-    return row is not None
-
-
 async def _settings_payload(
     conn: AsyncConnection,
     tenant_id: uuid.UUID,
@@ -137,24 +126,13 @@ async def _settings_payload(
 ) -> dict[str, Any]:
     settings = await fetch_workspace_settings(conn, tenant_id)
     user_settings = await get_user_settings(conn, tenant_id, user_id)
-    embedding_configured = False
-    if settings.get("embedding_provider"):
-        embedding_configured = (
-            await find_tenant_credential(conn, tenant_id, settings["embedding_provider"])
-            is not None
-        )
-    rerank_configured = False
-    if settings.get("rerank_provider"):
-        rerank_configured = await _has_visible_credential(
-            conn, tenant_id, user_id, settings["rerank_provider"]
-        )
     return {
         **settings,
         "monthly_budget_usd": float(settings["monthly_budget_usd"])
         if settings.get("monthly_budget_usd") is not None
         else None,
-        "embedding_credential_configured": embedding_configured,
-        "rerank_credential_configured": rerank_configured,
+        "embedding_ready": True,
+        "rerank_ready": True,
         "user_monthly_budget_usd": user_settings["monthly_budget_usd"],
     }
 
@@ -200,9 +178,14 @@ async def create_credential(
             403, "insufficient-role", "Only workspace owners or admins can add tenant credentials"
         )
     try:
-        get_provider(payload.provider)
+        provider_spec = get_provider(payload.provider)
     except ValueError as exc:
         raise _invalid("invalid-provider", str(exc)) from exc
+    if not provider_spec.requires_credentials:
+        raise _invalid(
+            "invalid-provider",
+            "The local provider needs no credentials; embeddings and reranking run locally",
+        )
     reasoning = payload.default_reasoning_effort
     default_model = payload.default_model
     if reasoning and not default_model:
@@ -448,19 +431,9 @@ async def update_ai_settings(
         )
 
         if semantic_enabled:
-            if not emb_provider or not emb_model:
-                raise _invalid(
-                    "embedding-not-configured",
-                    "Select an embedding provider and model before enabling semantic search",
-                )
+            emb_provider = emb_provider or LOCAL_PROVIDER_ID
+            emb_model = emb_model or LOCAL_EMBEDDING_MODEL
             _validate_embedding_selection(emb_provider, emb_model)
-            credential = await find_tenant_credential(conn, tenant_id, emb_provider)
-            if credential is None:
-                raise _invalid(
-                    "provider-not-configured",
-                    "Add a tenant credential for the embedding provider before "
-                    "enabling semantic search",
-                )
             already_enabled = bool(current["semantic_enabled"])
             same_selection = (
                 current.get("embedding_provider") == emb_provider
@@ -473,7 +446,7 @@ async def update_ai_settings(
                         "semantic_enabled": True,
                         "embedding_provider": emb_provider,
                         "embedding_model": emb_model,
-                        "embedding_dimensions": STORAGE_EMBEDDING_DIMENSIONS,
+                        "embedding_dimensions": LOCAL_EMBEDDING_DIMENSIONS,
                         "embedding_generation": generation,
                         "reembed_status": None,
                         "reembed_target_provider": None,
@@ -519,16 +492,15 @@ async def update_ai_settings(
             if ("embedding_provider" in fields or "embedding_model" in fields) and (
                 emb_provider or emb_model
             ):
-                if not emb_provider or not emb_model:
-                    raise _invalid(
-                        "embedding-not-configured",
-                        "Embedding provider and model must be provided together",
-                    )
+                emb_provider = emb_provider or LOCAL_PROVIDER_ID
+                emb_model = emb_model or LOCAL_EMBEDDING_MODEL
                 _validate_embedding_selection(emb_provider, emb_model)
                 updates["embedding_provider"] = emb_provider
                 updates["embedding_model"] = emb_model
             if "semantic_enabled" in fields:
                 updates["semantic_enabled"] = False
+                updates.setdefault("embedding_provider", LOCAL_PROVIDER_ID)
+                updates.setdefault("embedding_model", LOCAL_EMBEDDING_MODEL)
                 if current.get("reembed_status") == "pending":
                     updates.update(
                         {
@@ -554,11 +526,8 @@ async def update_ai_settings(
             payload.rerank_model if "rerank_model" in fields else current.get("rerank_model")
         )
         if rerank_enabled:
-            if not rerank_provider or not rerank_model:
-                raise _invalid(
-                    "rerank-not-configured",
-                    "Select a reranker provider and model before enabling reranking",
-                )
+            rerank_provider = rerank_provider or LOCAL_PROVIDER_ID
+            rerank_model = rerank_model or LOCAL_RERANK_MODEL
             _validate_rerank_selection(rerank_provider, rerank_model)
             updates.update(
                 {
@@ -570,14 +539,13 @@ async def update_ai_settings(
         else:
             if "rerank_enabled" in fields:
                 updates["rerank_enabled"] = False
+                updates.setdefault("rerank_provider", LOCAL_PROVIDER_ID)
+                updates.setdefault("rerank_model", LOCAL_RERANK_MODEL)
             if ("rerank_provider" in fields or "rerank_model" in fields) and (
                 rerank_provider or rerank_model
             ):
-                if not rerank_provider or not rerank_model:
-                    raise _invalid(
-                        "rerank-not-configured",
-                        "Reranker provider and model must be provided together",
-                    )
+                rerank_provider = rerank_provider or LOCAL_PROVIDER_ID
+                rerank_model = rerank_model or LOCAL_RERANK_MODEL
                 _validate_rerank_selection(rerank_provider, rerank_model)
                 updates["rerank_provider"] = rerank_provider
                 updates["rerank_model"] = rerank_model

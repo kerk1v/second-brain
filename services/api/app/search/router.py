@@ -9,20 +9,23 @@ from pydantic import BaseModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.ai.adapters import LatencyTimer, ProviderCallError, embed_texts, rerank_documents
-from app.ai.crypto import CredentialCipher
+from app.ai.adapters import LatencyTimer
+from app.ai.chunking import estimate_tokens
+from app.ai.local_models import (
+    LocalModelError,
+    embed_local_texts,
+    rerank_local_documents,
+    with_e5_prefix,
+)
 from app.ai.pricing import get_price
-from app.ai.registry import STORAGE_EMBEDDING_DIMENSIONS
+from app.ai.registry import LOCAL_PROVIDER_ID
 from app.ai.service import (
-    check_budget_for_scope,
     fetch_workspace_settings,
     record_usage_standalone,
-    resolve_provider_credential,
 )
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
 from app.documents.service import enqueue_outbox
-from app.errors import ProblemException
 from app.models import documents
 from app.search.meili import MeiliError
 from app.tenancy import tenant_transaction
@@ -178,25 +181,6 @@ async def _hydrate_documents(
     return {row["id"]: dict(row) for row in rows}
 
 
-async def _resolve_ai_credential(
-    conn: AsyncConnection,
-    *,
-    tenant_id: uuid.UUID,
-    provider: str,
-    user_id: uuid.UUID,
-    allow_personal: bool,
-    tenant_only: bool = False,
-) -> dict[str, Any] | None:
-    return await resolve_provider_credential(
-        conn,
-        tenant_id=tenant_id,
-        provider=provider,
-        user_id=user_id,
-        allow_personal=allow_personal,
-        tenant_only=tenant_only,
-    )
-
-
 async def _query_embedding(
     engine,
     settings,
@@ -204,84 +188,56 @@ async def _query_embedding(
     tenant_id: uuid.UUID,
     ws: dict[str, Any],
     q: str,
-    transport,
+    runtime,
 ) -> tuple[list[float] | None, str | None]:
     provider = ws.get("embedding_provider")
     model = ws.get("embedding_model")
-    if not provider or not model:
-        return None, "provider-not-configured"
-    try:
-        cipher = CredentialCipher.from_settings(settings)
-    except ProblemException:
-        return None, "provider-not-configured"
-    try:
-        async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-            credential = await _resolve_ai_credential(
-                conn,
-                tenant_id=tenant_id,
-                provider=provider,
-                user_id=principal.user_id,
-                allow_personal=bool(ws.get("allow_personal_credentials", True)),
-            )
-            if credential is None:
-                return None, "provider-not-configured"
-            try:
-                api_key = cipher.decrypt(bytes(credential["encrypted_credentials"]))
-            except Exception:  # noqa: BLE001
-                return None, "credential-unavailable"
-            scope = str(credential["scope"])
-            credential_id = credential["id"]
-            await check_budget_for_scope(conn, tenant_id, principal.user_id, scope)
-    except ProblemException as exc:
-        if exc.status == 429:
-            return None, "budget"
+    if provider != LOCAL_PROVIDER_ID or not model:
         return None, "provider-not-configured"
     price = get_price(provider, model, "embeddings")
+    prefixed = with_e5_prefix("query", q)
+    tokens = estimate_tokens(prefixed)
     with LatencyTimer() as timer:
         try:
-            result = await embed_texts(
-                settings,
-                api_key=api_key,
-                provider=provider,
-                model=model,
-                inputs=[q],
-                dimensions=STORAGE_EMBEDDING_DIMENSIONS,
-                transport=transport,
+            vectors = await embed_local_texts(
+                [prefixed], model=model, runtime=runtime, settings=settings
             )
-        except ProviderCallError:
+        except LocalModelError:
             await record_usage_standalone(
                 engine,
                 tenant_id=tenant_id,
                 user_id=principal.user_id,
                 actor_user_id=principal.user_id,
-                provider_config_id=credential_id,
-                credential_scope=scope,
+                provider_config_id=None,
+                credential_scope="local",
                 feature="query_embedding",
-                provider=provider,
+                provider=LOCAL_PROVIDER_ID,
                 model=model,
                 price=price,
                 input_tokens=0,
+                request_units=1,
+                usage_is_estimated=True,
                 status="error",
                 latency_ms=timer.latency_ms,
             )
-            return None, "provider-error"
+            return None, "embedding-unavailable"
     await record_usage_standalone(
         engine,
         tenant_id=tenant_id,
         user_id=principal.user_id,
         actor_user_id=principal.user_id,
-        provider_config_id=credential_id,
-        credential_scope=scope,
+        provider_config_id=None,
+        credential_scope="local",
         feature="query_embedding",
-        provider=provider,
+        provider=LOCAL_PROVIDER_ID,
         model=model,
         price=price,
-        input_tokens=result.input_tokens,
+        input_tokens=tokens,
         request_units=1,
-        usage_is_estimated=result.estimated_tokens,
+        usage_is_estimated=True,
         latency_ms=timer.latency_ms,
     )
-    return result.vectors[0], None
+    return vectors[0], None
 
 
 async def _vector_candidates(
@@ -330,66 +286,39 @@ async def _rerank_candidates(
     ws: dict[str, Any],
     q: str,
     candidates: list[tuple[uuid.UUID, str]],
-    transport,
+    runtime,
 ) -> tuple[list[int] | None, str | None]:
     provider = ws.get("rerank_provider")
     model = ws.get("rerank_model")
-    if not provider or not model:
-        return None, "rerank-not-configured"
-    try:
-        cipher = CredentialCipher.from_settings(settings)
-    except ProblemException:
-        return None, "rerank-not-configured"
-    try:
-        async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-            credential = await _resolve_ai_credential(
-                conn,
-                tenant_id=tenant_id,
-                provider=provider,
-                user_id=principal.user_id,
-                allow_personal=bool(ws.get("allow_personal_credentials", True)),
-            )
-            if credential is None:
-                return None, "rerank-not-configured"
-            try:
-                api_key = cipher.decrypt(bytes(credential["encrypted_credentials"]))
-            except Exception:  # noqa: BLE001
-                return None, "rerank-not-configured"
-            scope = str(credential["scope"])
-            credential_id = credential["id"]
-            await check_budget_for_scope(conn, tenant_id, principal.user_id, scope)
-    except ProblemException as exc:
-        if exc.status == 429:
-            return None, "rerank-budget"
+    if provider != LOCAL_PROVIDER_ID or not model:
         return None, "rerank-not-configured"
     price = get_price(provider, model, "rerank")
     documents_text = [text_value[:1200] for _, text_value in candidates]
+    tokens = estimate_tokens(q) + sum(estimate_tokens(value) for value in documents_text)
     with LatencyTimer() as timer:
         try:
-            result = await rerank_documents(
-                settings,
-                api_key=api_key,
-                provider=provider,
+            scores = await rerank_local_documents(
+                q,
+                documents_text,
                 model=model,
-                query=q,
-                documents=documents_text,
-                top_n=len(documents_text),
-                transport=transport,
+                runtime=runtime,
+                settings=settings,
             )
-        except ProviderCallError:
+        except LocalModelError:
             await record_usage_standalone(
                 engine,
                 tenant_id=tenant_id,
                 user_id=principal.user_id,
                 actor_user_id=principal.user_id,
-                provider_config_id=credential_id,
-                credential_scope=scope,
+                provider_config_id=None,
+                credential_scope="local",
                 feature="rerank",
-                provider=provider,
+                provider=LOCAL_PROVIDER_ID,
                 model=model,
                 price=price,
                 input_tokens=0,
                 request_units=1,
+                usage_is_estimated=True,
                 status="error",
                 latency_ms=timer.latency_ms,
             )
@@ -399,18 +328,19 @@ async def _rerank_candidates(
         tenant_id=tenant_id,
         user_id=principal.user_id,
         actor_user_id=principal.user_id,
-        provider_config_id=credential_id,
-        credential_scope=scope,
+        provider_config_id=None,
+        credential_scope="local",
         feature="rerank",
-        provider=provider,
+        provider=LOCAL_PROVIDER_ID,
         model=model,
         price=price,
-        input_tokens=result.input_tokens,
-        request_units=result.request_units,
-        usage_is_estimated=result.estimated_tokens,
+        input_tokens=tokens,
+        request_units=1,
+        usage_is_estimated=True,
         latency_ms=timer.latency_ms,
     )
-    return [item.index for item in result.items], None
+    order = sorted(range(len(scores)), key=lambda index: (-scores[index], index))
+    return order, None
 
 
 async def _keyword_search(
@@ -527,7 +457,7 @@ async def search_documents(
     engine = get_engine(request)
     settings = request.app.state.settings
     await authorize_workspace(engine, principal, tenant_id, "viewer")
-    transport = getattr(request.app.state, "ai_transport", None)
+    runtime = getattr(request.app.state, "local_runtime", None)
 
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         ws = await fetch_workspace_settings(conn, tenant_id)
@@ -563,7 +493,7 @@ async def search_documents(
                 for item in candidates
             ]
             order, rerank_reason = await _rerank_candidates(
-                engine, settings, principal, tenant_id, ws, q, rerank_inputs, transport
+                engine, settings, principal, tenant_id, ws, q, rerank_inputs, runtime
             )
             if order is not None:
                 by_id = {item["id"]: item for item in candidates}
@@ -599,7 +529,7 @@ async def search_documents(
 
     degraded_reason: str | None = None
     vector, vector_reason = await _query_embedding(
-        engine, settings, principal, tenant_id, ws, q, transport
+        engine, settings, principal, tenant_id, ws, q, runtime
     )
     if vector is None:
         degraded_reason = vector_reason
@@ -668,7 +598,7 @@ async def search_documents(
             for doc_id in candidates
         ]
         order, rerank_reason = await _rerank_candidates(
-            engine, settings, principal, tenant_id, ws, q, rerank_inputs, transport
+            engine, settings, principal, tenant_id, ws, q, rerank_inputs, runtime
         )
         if order is not None:
             new_top: list[uuid.UUID] = []

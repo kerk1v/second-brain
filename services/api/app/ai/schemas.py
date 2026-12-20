@@ -21,6 +21,7 @@ class ProviderOut(BaseModel):
     label: str
     capabilities: list[str]
     default_models: dict[str, str]
+    requires_credentials: bool = True
     models: list[ProviderModelOut]
 
 
@@ -88,8 +89,8 @@ class WorkspaceAISettingsOut(BaseModel):
     reembed_target_provider: str | None
     reembed_target_model: str | None
     reembed_target_generation: str | None
-    embedding_credential_configured: bool
-    rerank_credential_configured: bool
+    embedding_ready: bool = True
+    rerank_ready: bool = True
     user_monthly_budget_usd: float | None
 
 

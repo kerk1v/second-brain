@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.local_models import default_local_runtime
 from app.ai.router import router as ai_router
 from app.attachments.router import router as attachments_router
 from app.attachments.storage import S3Storage
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.local_runtime = default_local_runtime(settings)
     if settings.temporal_target:
         app.state.scheduler = TemporalScheduler(
             settings.temporal_target,

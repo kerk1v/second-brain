@@ -2,6 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+LOCAL_PROVIDER_ID = "local"
+LOCAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+LOCAL_EMBEDDING_DIMENSIONS = 384
+LOCAL_RERANK_MODEL = "ms-marco-MiniLM-L-6-v2"
+LOCAL_RERANK_SOURCE = "Xenova/ms-marco-MiniLM-L-6-v2"
+#: Backwards-compatible alias; local embeddings are 384-dimensional.
+STORAGE_EMBEDDING_DIMENSIONS = LOCAL_EMBEDDING_DIMENSIONS
+
+REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high")
+
 
 @dataclass(frozen=True)
 class ModelSpec:
@@ -19,6 +29,7 @@ class ProviderSpec:
     capabilities: frozenset[str]
     models: tuple[ModelSpec, ...]
     default_models: dict[str, str]
+    requires_credentials: bool = True
 
     def model(self, model_id: str) -> ModelSpec:
         for item in self.models:
@@ -27,13 +38,11 @@ class ProviderSpec:
         raise ValueError(f"Unknown model {model_id!r} for provider {self.id!r}")
 
 
-REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high")
-
 PROVIDERS: dict[str, ProviderSpec] = {
     "openai": ProviderSpec(
         id="openai",
         label="OpenAI",
-        capabilities=frozenset({"chat", "embeddings", "reasoning"}),
+        capabilities=frozenset({"chat", "reasoning"}),
         models=(
             ModelSpec(
                 model="gpt-4.1",
@@ -46,18 +55,8 @@ PROVIDERS: dict[str, ProviderSpec] = {
                 reasoning_efforts=REASONING_EFFORTS,
                 context_window=200_000,
             ),
-            ModelSpec(
-                model="text-embedding-3-small",
-                capabilities=frozenset({"embeddings"}),
-                dimensions=(1536,),
-            ),
-            ModelSpec(
-                model="text-embedding-3-large",
-                capabilities=frozenset({"embeddings"}),
-                dimensions=(1024, 1536, 3072),
-            ),
         ),
-        default_models={"chat": "gpt-4.1", "embeddings": "text-embedding-3-small"},
+        default_models={"chat": "gpt-4.1"},
     ),
     "anthropic": ProviderSpec(
         id="anthropic",
@@ -98,33 +97,28 @@ PROVIDERS: dict[str, ProviderSpec] = {
         ),
         default_models={"chat": "deepseek-chat"},
     ),
-    "cohere": ProviderSpec(
-        id="cohere",
-        label="Cohere",
-        capabilities=frozenset({"rerank"}),
+    LOCAL_PROVIDER_ID: ProviderSpec(
+        id=LOCAL_PROVIDER_ID,
+        label="Local (CPU)",
+        capabilities=frozenset({"embeddings", "rerank"}),
         models=(
             ModelSpec(
-                model="rerank-v3.5",
+                model=LOCAL_EMBEDDING_MODEL,
+                capabilities=frozenset({"embeddings"}),
+                dimensions=(LOCAL_EMBEDDING_DIMENSIONS,),
+            ),
+            ModelSpec(
+                model=LOCAL_RERANK_MODEL,
                 capabilities=frozenset({"rerank"}),
             ),
         ),
-        default_models={"rerank": "rerank-v3.5"},
-    ),
-    "voyage": ProviderSpec(
-        id="voyage",
-        label="Voyage AI",
-        capabilities=frozenset({"rerank"}),
-        models=(
-            ModelSpec(model="rerank-2.5", capabilities=frozenset({"rerank"})),
-            ModelSpec(model="rerank-2.5-lite", capabilities=frozenset({"rerank"})),
-        ),
-        default_models={"rerank": "rerank-2.5"},
+        default_models={
+            "embeddings": LOCAL_EMBEDDING_MODEL,
+            "rerank": LOCAL_RERANK_MODEL,
+        },
+        requires_credentials=False,
     ),
 }
-
-#: Fixed storage dimension for Phase 4 pgvector chunks. Models that support other
-#: dimensions can be requested at this dimension (OpenAI embeddings `dimensions`).
-STORAGE_EMBEDDING_DIMENSIONS = 1536
 
 
 def get_provider(provider_id: str) -> ProviderSpec:
@@ -171,6 +165,7 @@ def provider_catalog() -> list[dict]:
                 "label": spec.label,
                 "capabilities": sorted(spec.capabilities),
                 "default_models": dict(spec.default_models),
+                "requires_credentials": spec.requires_credentials,
                 "models": [
                     {
                         "model": model.model,

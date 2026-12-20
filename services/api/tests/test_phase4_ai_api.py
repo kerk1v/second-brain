@@ -15,28 +15,17 @@ from tests.helpers import auth_headers, seed_membership, seed_tenant, seed_user
 
 VALID_TENANT_KEY = "valid-tenant-key-123456"
 VALID_PERSONAL_KEY = "valid-personal-key-abcdef"
+LOCAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
+LOCAL_RERANK_MODEL = "ms-marco-MiniLM-L-6-v2"
 
 
 def make_provider_transport() -> httpx.MockTransport:
+    """Fake HTTP transport for external provider credential verification only."""
+
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         auth = request.headers.get("authorization", "")
         api_key = request.headers.get("x-api-key", "")
-        if path.endswith("/embeddings"):
-            if not auth.startswith("Bearer valid-"):
-                return httpx.Response(401, json={"error": {"message": "invalid api key"}})
-            body = json.loads(request.content)
-            dims = int(body.get("dimensions", 1536))
-            inputs = body["input"]
-            data = [
-                {"index": index, "embedding": [1.0] + [0.0] * (dims - 1)}
-                for index in range(len(inputs))
-            ]
-            tokens = sum(max(1, len(text) // 4) for text in inputs)
-            return httpx.Response(
-                200,
-                json={"data": data, "usage": {"prompt_tokens": tokens, "total_tokens": tokens}},
-            )
         if path.endswith("/models"):
             if api_key:
                 if not api_key.startswith("valid-"):
@@ -44,24 +33,6 @@ def make_provider_transport() -> httpx.MockTransport:
             elif not auth.startswith("Bearer valid-"):
                 return httpx.Response(401, json={"error": {"message": "invalid api key"}})
             return httpx.Response(200, json={"data": [{"id": "test-model"}]})
-        if path.endswith("/rerank"):
-            if not auth.startswith("Bearer valid-"):
-                return httpx.Response(401, json={"error": {"message": "invalid api key"}})
-            body = json.loads(request.content)
-            documents = body["documents"]
-            results = [
-                {"index": index, "relevance_score": round(1.0 - index * 0.1, 2)}
-                for index in range(len(documents))
-            ]
-            if path.startswith("/v1/"):
-                return httpx.Response(
-                    200,
-                    json={"data": results, "usage": {"total_tokens": 42}},
-                )
-            return httpx.Response(
-                200,
-                json={"results": results, "meta": {"billed_units": {"search_units": 1}}},
-            )
         return httpx.Response(404, json={"error": {"message": "not found"}})
 
     return httpx.MockTransport(handler)
@@ -96,13 +67,16 @@ async def test_provider_catalog_and_viewer_denied(client, admin_engine) -> None:
     response = await client.get(f"{base}/providers", headers=ids["member"])
     assert response.status_code == 200, response.text
     providers = {item["id"]: item for item in response.json()["providers"]}
-    assert {"openai", "anthropic", "deepseek", "cohere", "voyage"} <= set(providers)
-    assert "embeddings" in providers["openai"]["capabilities"]
-    assert "rerank" in providers["cohere"]["capabilities"]
-    assert any(
-        model["model"] == "text-embedding-3-large" and 1536 in model["dimensions"]
-        for model in providers["openai"]["models"]
-    )
+    assert set(providers) == {"openai", "anthropic", "deepseek", "local"}
+    assert "cohere" not in providers and "voyage" not in providers
+    assert "embeddings" not in providers["openai"]["capabilities"]
+    assert "rerank" not in providers["openai"]["capabilities"]
+    assert providers["openai"]["requires_credentials"] is True
+    assert providers["local"]["requires_credentials"] is False
+    assert {"embeddings", "rerank"} <= set(providers["local"]["capabilities"])
+    local_models = {m["model"]: m for m in providers["local"]["models"]}
+    assert local_models[LOCAL_EMBEDDING_MODEL]["dimensions"] == [384]
+    assert "rerank" in local_models[LOCAL_RERANK_MODEL]["capabilities"]
     assert providers["anthropic"]["label"] == "Anthropic"
 
     for path in ("/providers", "/credentials", "/settings", "/usage"):
@@ -122,7 +96,7 @@ async def test_credential_crud_scopes_write_only_and_verify(app, client, admin_e
             "api_key": VALID_TENANT_KEY,
             "scope": "tenant",
             "label": "Workspace OpenAI",
-            "default_model": "text-embedding-3-small",
+            "default_model": "gpt-4.1",
         },
         headers=ids["owner"],
     )
@@ -131,7 +105,7 @@ async def test_credential_crud_scopes_write_only_and_verify(app, client, admin_e
     assert body["scope"] == "tenant"
     assert body["credential_hint"] == "val…3456"
     assert "api_key" not in body
-    assert body["config"]["default_model"] == "text-embedding-3-small"
+    assert body["config"]["default_model"] == "gpt-4.1"
     credential_id = body["id"]
 
     async with admin_engine.connect() as conn:
@@ -153,6 +127,15 @@ async def test_credential_crud_scopes_write_only_and_verify(app, client, admin_e
         headers=ids["member"],
     )
     assert forbidden.status_code == 403
+
+    # Local provider is not credential-configurable.
+    local_credential = await client.post(
+        f"{base}/credentials",
+        json={"provider": "local", "api_key": VALID_TENANT_KEY, "scope": "user"},
+        headers=ids["member"],
+    )
+    assert local_credential.status_code == 422
+    assert local_credential.json()["type"].endswith("invalid-provider")
 
     # Members can add a personal credential, visible only to themselves.
     personal = await client.post(
@@ -244,10 +227,11 @@ async def test_credential_validation_and_personal_policy(app, client, admin_engi
             headers=ids["member"],
         )
     ).status_code == 422
+    # External embedding models are no longer valid default chat models.
     assert (
         await client.post(
             f"{base}/credentials",
-            json={**valid, "default_model": "not-a-model"},
+            json={**valid, "default_model": "text-embedding-3-small"},
             headers=ids["member"],
         )
     ).status_code == 422
@@ -268,7 +252,7 @@ async def test_credential_validation_and_personal_policy(app, client, admin_engi
             f"{base}/credentials",
             json={
                 **valid,
-                "default_model": "text-embedding-3-small",
+                "default_model": "gpt-4.1",
                 "default_reasoning_effort": "high",
             },
             headers=ids["member"],
@@ -308,16 +292,6 @@ async def test_credential_validation_and_personal_policy(app, client, admin_engi
     assert blocked.json()["type"].endswith("personal-credentials-disabled")
 
 
-async def _add_tenant_credential(client, ids, base, provider, api_key=VALID_TENANT_KEY):
-    response = await client.post(
-        f"{base}/credentials",
-        json={"provider": provider, "api_key": api_key, "scope": "tenant"},
-        headers=ids["owner"],
-    )
-    assert response.status_code == 201, response.text
-    return response.json()["id"]
-
-
 async def _outbox_events(admin_engine, tenant_id):
     from sqlalchemy import text
 
@@ -334,7 +308,7 @@ async def _outbox_events(admin_engine, tenant_id):
     return [(row["event_type"], row["payload"]) for row in rows]
 
 
-async def test_workspace_settings_enable_semantic_and_reembed_events(
+async def test_workspace_settings_enable_semantic_locally_without_credentials(
     app, client, admin_engine
 ) -> None:
     ids = await _setup_workspace(client, admin_engine)
@@ -344,22 +318,24 @@ async def test_workspace_settings_enable_semantic_and_reembed_events(
     assert defaults.status_code == 200
     data = defaults.json()
     assert data["semantic_enabled"] is False
-    assert data["embedding_dimensions"] == 1536
+    assert data["embedding_provider"] == "local"
+    assert data["embedding_model"] == LOCAL_EMBEDDING_MODEL
+    assert data["embedding_dimensions"] == 384
+    assert data["rerank_provider"] == "local"
+    assert data["rerank_model"] == LOCAL_RERANK_MODEL
+    assert data["embedding_ready"] is True
+    assert data["rerank_ready"] is True
     assert data["allow_personal_credentials"] is True
     assert data["user_monthly_budget_usd"] is None
 
     member_patch = await client.patch(
         f"{base}/settings",
-        json={
-            "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-small",
-        },
+        json={"semantic_enabled": True},
         headers=ids["member"],
     )
     assert member_patch.status_code == 403
 
-    no_credential = await client.patch(
+    invalid_provider = await client.patch(
         f"{base}/settings",
         json={
             "semantic_enabled": True,
@@ -368,27 +344,25 @@ async def test_workspace_settings_enable_semantic_and_reembed_events(
         },
         headers=ids["owner"],
     )
-    assert no_credential.status_code == 422
-    assert no_credential.json()["type"].endswith("provider-not-configured")
+    assert invalid_provider.status_code == 422
+    assert invalid_provider.json()["type"].endswith("invalid-provider")
 
-    await _add_tenant_credential(client, ids, base, "openai")
     invalid_model = await client.patch(
         f"{base}/settings",
         json={
             "semantic_enabled": True,
-            "embedding_provider": "openai",
+            "embedding_provider": "local",
             "embedding_model": "gpt-4.1",
         },
         headers=ids["owner"],
     )
     assert invalid_model.status_code == 422
 
+    # Enabling semantic search works with no credentials at all (local model).
     enabled = await client.patch(
         f"{base}/settings",
         json={
             "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-small",
             "monthly_budget_usd": 10,
             "soft_warning_percent": 75,
         },
@@ -397,51 +371,18 @@ async def test_workspace_settings_enable_semantic_and_reembed_events(
     assert enabled.status_code == 200, enabled.text
     body = enabled.json()
     assert body["semantic_enabled"] is True
-    assert body["embedding_model"] == "text-embedding-3-small"
-    assert body["embedding_dimensions"] == 1536
+    assert body["embedding_provider"] == "local"
+    assert body["embedding_model"] == LOCAL_EMBEDDING_MODEL
+    assert body["embedding_dimensions"] == 384
     assert body["monthly_budget_usd"] == 10.0
     assert body["soft_warning_percent"] == 75
-    assert body["embedding_credential_configured"] is True
-    first_generation = body["embedding_generation"]
+    generation = body["embedding_generation"]
+    assert generation != "gen-default"
     events = await _outbox_events(admin_engine, ids["tenant_id"])
     assert [event for event, _ in events] == ["semantic.backfill"]
-    assert events[0][1]["generation"] == first_generation
-    assert events[0][1]["model"] == "text-embedding-3-small"
-
-    # Changing the model starts a re-embed; active model and generation stay until completion.
-    changed = await client.patch(
-        f"{base}/settings",
-        json={
-            "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-large",
-        },
-        headers=ids["owner"],
-    )
-    assert changed.status_code == 200, changed.text
-    changed_body = changed.json()
-    assert changed_body["embedding_model"] == "text-embedding-3-small"
-    assert changed_body["embedding_generation"] == first_generation
-    assert changed_body["reembed_status"] == "pending"
-    assert changed_body["reembed_target_model"] == "text-embedding-3-large"
-    assert changed_body["reembed_target_generation"] != first_generation
-    events = await _outbox_events(admin_engine, ids["tenant_id"])
-    assert [event for event, _ in events] == ["semantic.backfill", "semantic.reembed"]
-    assert events[1][1]["model"] == "text-embedding-3-large"
-    assert events[1][1]["generation"] == changed_body["reembed_target_generation"]
-
-    # Re-sending the same request while pending does not enqueue another re-embed.
-    repeated = await client.patch(
-        f"{base}/settings",
-        json={
-            "semantic_enabled": True,
-            "embedding_provider": "openai",
-            "embedding_model": "text-embedding-3-large",
-        },
-        headers=ids["owner"],
-    )
-    assert repeated.status_code == 200
-    assert len(await _outbox_events(admin_engine, ids["tenant_id"])) == 2
+    assert events[0][1]["generation"] == generation
+    assert events[0][1]["provider"] == "local"
+    assert events[0][1]["model"] == LOCAL_EMBEDDING_MODEL
 
     backfill = await client.post(f"{base}/semantic/backfill", headers=ids["owner"])
     assert backfill.status_code == 202
@@ -453,35 +394,35 @@ async def test_workspace_settings_enable_semantic_and_reembed_events(
     )
     assert disabled.status_code == 200
     assert disabled.json()["semantic_enabled"] is False
-    assert disabled.json()["reembed_status"] is None
+    assert disabled.json()["embedding_provider"] == "local"
 
 
-async def test_rerank_settings_validation(app, client, admin_engine) -> None:
+async def test_rerank_settings_are_local_only(app, client, admin_engine) -> None:
     ids = await _setup_workspace(client, admin_engine)
     base = f"/v1/workspaces/{ids['tenant_id']}/ai"
-    invalid_capability = await client.patch(
+    invalid_provider = await client.patch(
         f"{base}/settings",
-        json={"rerank_enabled": True, "rerank_provider": "openai", "rerank_model": "gpt-4.1"},
+        json={"rerank_enabled": True, "rerank_provider": "cohere", "rerank_model": "rerank-v3.5"},
         headers=ids["owner"],
     )
-    assert invalid_capability.status_code == 422
+    assert invalid_provider.status_code == 422
+    assert invalid_provider.json()["type"].endswith("invalid-provider")
+    invalid_model = await client.patch(
+        f"{base}/settings",
+        json={"rerank_enabled": True, "rerank_provider": "local", "rerank_model": "gpt-4.1"},
+        headers=ids["owner"],
+    )
+    assert invalid_model.status_code == 422
     ok = await client.patch(
         f"{base}/settings",
-        json={
-            "rerank_enabled": True,
-            "rerank_provider": "cohere",
-            "rerank_model": "rerank-v3.5",
-        },
+        json={"rerank_enabled": True},
         headers=ids["owner"],
     )
     assert ok.status_code == 200, ok.text
     assert ok.json()["rerank_enabled"] is True
-    assert ok.json()["rerank_provider"] == "cohere"
-    assert ok.json()["rerank_credential_configured"] is False
-
-    await _add_tenant_credential(client, ids, base, "cohere")
-    configured = await client.get(f"{base}/settings", headers=ids["owner"])
-    assert configured.json()["rerank_credential_configured"] is True
+    assert ok.json()["rerank_provider"] == "local"
+    assert ok.json()["rerank_model"] == LOCAL_RERANK_MODEL
+    assert ok.json()["rerank_ready"] is True
 
 
 async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_engine) -> None:
@@ -513,9 +454,9 @@ async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_eng
                         "tenant_id": ids["tenant_id"],
                         "user_id": ids["owner_id"],
                         "credential_scope": "tenant",
-                        "feature": "embedding",
+                        "feature": "chat",
                         "provider": "openai",
-                        "model": "text-embedding-3-small",
+                        "model": "gpt-4.1",
                         "input_tokens": 1000,
                         "total_tokens": 1000,
                         "estimated_cost": Decimal("2.000000"),
@@ -528,9 +469,9 @@ async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_eng
                         "tenant_id": ids["tenant_id"],
                         "user_id": ids["owner_id"],
                         "credential_scope": "user",
-                        "feature": "query_embedding",
+                        "feature": "chat",
                         "provider": "openai",
-                        "model": "text-embedding-3-small",
+                        "model": "gpt-4.1",
                         "input_tokens": 500,
                         "total_tokens": 500,
                         "estimated_cost": Decimal("3.000000"),
@@ -543,9 +484,9 @@ async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_eng
                         "tenant_id": ids["tenant_id"],
                         "user_id": ids["member_id"],
                         "credential_scope": "tenant",
-                        "feature": "rerank",
-                        "provider": "cohere",
-                        "model": "rerank-v3.5",
+                        "feature": "chat",
+                        "provider": "openai",
+                        "model": "gpt-4.1",
                         "input_tokens": 0,
                         "total_tokens": 0,
                         "estimated_cost": Decimal("1.000000"),
@@ -568,10 +509,8 @@ async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_eng
 
     owner_usage = await client.get(f"{base}/usage", headers=ids["owner"])
     owner_body = owner_usage.json()
-    # User summary contains own rows (tenant + personal).
     assert owner_body["user"]["requests"] == 2
     assert owner_body["user"]["estimated_cost"] == 5.0
-    # Workspace aggregate only exposes tenant-scoped usage (not personal usage).
     assert owner_body["workspace"]["requests"] == 2
     assert owner_body["workspace"]["estimated_cost"] == 3.0
     assert owner_body["workspace"]["budget"]["spent_usd"] == 3.0
@@ -585,7 +524,6 @@ async def test_user_budget_usage_privacy_and_budget_state(app, client, admin_eng
     invalid = await client.get(f"{base}/usage", params={"period": "2026-13"}, headers=ids["owner"])
     assert invalid.status_code == 422
 
-    # Lowering the tenant budget to the spent amount triggers soft + hard caps.
     await client.patch(
         f"{base}/settings", json={"monthly_budget_usd": 3}, headers=ids["owner"]
     )

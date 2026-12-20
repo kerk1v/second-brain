@@ -1,52 +1,22 @@
 {
-  "version": "2026-12-19",
+  "version": "2026-12-20",
   "currency": "USD",
   "models": [
     {
-      "provider": "openai",
-      "model": "text-embedding-3-small",
+      "provider": "local",
+      "model": "intfloat/multilingual-e5-small",
       "capability": "embeddings",
-      "input_price_per_million": 0.02,
-      "output_price_per_million": 0.0,
-      "cached_input_price_per_million": 0.0,
-      "reasoning_price_per_million": 0.0,
-      "request_price_usd": 0.0
-    },
-    {
-      "provider": "openai",
-      "model": "text-embedding-3-large",
-      "capability": "embeddings",
-      "input_price_per_million": 0.13,
-      "output_price_per_million": 0.0,
-      "cached_input_price_per_million": 0.0,
-      "reasoning_price_per_million": 0.0,
-      "request_price_usd": 0.0
-    },
-    {
-      "provider": "cohere",
-      "model": "rerank-v3.5",
-      "capability": "rerank",
       "input_price_per_million": 0.0,
       "output_price_per_million": 0.0,
       "cached_input_price_per_million": 0.0,
       "reasoning_price_per_million": 0.0,
-      "request_price_usd": 0.002
-    },
-    {
-      "provider": "voyage",
-      "model": "rerank-2.5",
-      "capability": "rerank",
-      "input_price_per_million": 0.05,
-      "output_price_per_million": 0.0,
-      "cached_input_price_per_million": 0.0,
-      "reasoning_price_per_million": 0.0,
       "request_price_usd": 0.0
     },
     {
-      "provider": "voyage",
-      "model": "rerank-2.5-lite",
+      "provider": "local",
+      "model": "ms-marco-MiniLM-L-6-v2",
       "capability": "rerank",
-      "input_price_per_million": 0.02,
+      "input_price_per_million": 0.0,
       "output_price_per_million": 0.0,
       "cached_input_price_per_million": 0.0,
       "reasoning_price_per_million": 0.0,

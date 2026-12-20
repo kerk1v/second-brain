@@ -7,18 +7,20 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.ai.adapters import LatencyTimer, ProviderCallError, embed_texts
-from app.ai.chunking import chunk_text
-from app.ai.crypto import CredentialCipherError
-from app.ai.pricing import PriceSnapshot, get_price
-from app.ai.registry import STORAGE_EMBEDDING_DIMENSIONS
-from app.ai.service import (
-    check_budget_for_scope,
-    decrypt_credential,
-    fetch_workspace_settings,
-    find_tenant_credential,
+from app.ai.adapters import LatencyTimer
+from app.ai.chunking import chunk_text, estimate_tokens
+from app.ai.local_models import (
+    LocalModelError,
+    default_local_runtime,
+    embed_local_texts,
+    with_e5_prefix,
 )
-from app.errors import ProblemException
+from app.ai.pricing import PriceSnapshot, get_price
+from app.ai.registry import (
+    LOCAL_EMBEDDING_DIMENSIONS,
+    LOCAL_PROVIDER_ID,
+)
+from app.ai.service import fetch_workspace_settings, record_usage
 from app.ids import new_uuid7
 from app.models import ai_workspace_settings, document_chunks, documents, search_sync_state
 from app.tenancy import tenant_transaction
@@ -88,6 +90,8 @@ def _resolve_target(
         return None
     if not chosen_generation or not chosen_provider or not chosen_model:
         return None
+    if chosen_provider != LOCAL_PROVIDER_ID:
+        return None
     if provider and provider != chosen_provider:
         return None
     if model and model != chosen_model:
@@ -125,6 +129,36 @@ async def _upsert_chunk_rows(
     await client.execute(stmt)
 
 
+async def _record_local_usage(
+    conn,
+    *,
+    tenant_id: uuid.UUID,
+    model: str,
+    price: PriceSnapshot,
+    input_tokens: int,
+    latency_ms: int,
+    status: str = "ok",
+    feature: str = "embedding",
+    user_id: uuid.UUID | None = None,
+) -> None:
+    await record_usage(
+        conn,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        provider_config_id=None,
+        credential_scope="local",
+        feature=feature,
+        provider=LOCAL_PROVIDER_ID,
+        model=model,
+        price=price,
+        input_tokens=input_tokens,
+        request_units=1,
+        usage_is_estimated=True,
+        latency_ms=latency_ms,
+        status=status,
+    )
+
+
 async def embed_workspace_document(
     engine: AsyncEngine,
     settings,
@@ -134,13 +168,9 @@ async def embed_workspace_document(
     generation: str | None = None,
     provider: str | None = None,
     model: str | None = None,
-    transport=None,
+    runtime=None,
 ) -> dict[str, Any]:
-    """Embed one document's chunks for the active (or target re-embed) generation.
-
-    Returns a status dict; never raises for provider failures so background jobs
-    can continue and retry.
-    """
+    """Embed one document's chunks locally for the active/target generation."""
     async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
         ws = await fetch_workspace_settings(conn, tenant_id)
         if not ws.get("semantic_enabled"):
@@ -169,13 +199,6 @@ async def embed_workspace_document(
         )
         if doc is None:
             return {"status": "skipped", "reason": "document-not-found"}
-        credential = await find_tenant_credential(conn, tenant_id, chosen_provider)
-        if credential is None:
-            return {"status": "skipped", "reason": "provider-not-configured"}
-        try:
-            api_key = decrypt_credential(settings, dict(credential))
-        except (CredentialCipherError, ProblemException):
-            return {"status": "skipped", "reason": "credential-unavailable"}
         existing_rows = (
             (
                 await conn.execute(
@@ -200,6 +223,7 @@ async def embed_workspace_document(
         price = get_price(chosen_provider, chosen_model, "embeddings")
     except Exception:  # noqa: BLE001
         return {"status": "skipped", "reason": "model-not-priced"}
+    runner = runtime if runtime is not None else default_local_runtime(settings)
 
     chunks = chunk_text(
         doc["plaintext"],
@@ -244,66 +268,47 @@ async def embed_workspace_document(
         await _sync_state(engine, tenant_id, document_id, int(doc["version"]), "ok")
         return {"status": "unchanged", "chunks": len(chunks)}
 
-    credential_id = credential["id"]
     embedded_count = 0
     for start in range(0, len(to_embed), BATCH_SIZE):
         batch = to_embed[start : start + BATCH_SIZE]
-        async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
-            try:
-                await check_budget_for_scope(conn, tenant_id, None, "tenant")
-            except ProblemException:
-                await _sync_state(
-                    engine, tenant_id, document_id, int(doc["version"]), "budget"
-                )
-                return {
-                    "status": "budget-exceeded",
-                    "chunks": embedded_count,
-                }
-        texts = [item.text for item in batch]
+        texts = [with_e5_prefix("passage", item.text) for item in batch]
+        tokens = sum(estimate_tokens(text) for text in texts)
         with LatencyTimer() as timer:
             try:
-                result = await embed_texts(
-                    settings,
-                    api_key=api_key,
-                    provider=chosen_provider,
-                    model=chosen_model,
-                    inputs=texts,
-                    dimensions=STORAGE_EMBEDDING_DIMENSIONS,
-                    transport=transport,
+                vectors = await embed_local_texts(
+                    texts, model=chosen_model, runtime=runner
                 )
-            except ProviderCallError as exc:
-                await _record_failed_usage(
-                    engine,
-                    tenant_id=tenant_id,
-                    credential_id=credential_id,
-                    provider=chosen_provider,
-                    model=chosen_model,
-                    price=price,
-                    latency_ms=timer.latency_ms,
-                )
+            except LocalModelError as exc:
+                async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
+                    await _record_local_usage(
+                        conn,
+                        tenant_id=tenant_id,
+                        model=chosen_model,
+                        price=price,
+                        input_tokens=0,
+                        latency_ms=timer.latency_ms,
+                        status="error",
+                    )
                 await _sync_state(
                     engine,
                     tenant_id,
                     document_id,
                     int(doc["version"]),
                     "error",
-                    last_error=exc.message,
+                    last_error=str(exc),
                 )
-                return {"status": "provider-error", "chunks": embedded_count}
+                return {"status": "model-unavailable", "chunks": embedded_count}
         async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
-            await record_usage_standalone_conn(
+            await _record_local_usage(
                 conn,
                 tenant_id=tenant_id,
-                credential_id=credential_id,
-                provider=chosen_provider,
                 model=chosen_model,
                 price=price,
-                input_tokens=result.input_tokens,
-                usage_is_estimated=result.estimated_tokens,
+                input_tokens=tokens,
                 latency_ms=timer.latency_ms,
             )
             items = []
-            for chunk, vector in zip(batch, result.vectors, strict=True):
+            for chunk, vector in zip(batch, vectors, strict=True):
                 items.append(
                     {
                         "id": new_uuid7(),
@@ -315,9 +320,9 @@ async def embed_workspace_document(
                         "token_count": chunk.token_count,
                         "content_hash": chunk.content_hash,
                         "embedding": vector,
-                        "embedding_provider": chosen_provider,
+                        "embedding_provider": LOCAL_PROVIDER_ID,
                         "embedding_model": chosen_model,
-                        "embedding_dimensions": STORAGE_EMBEDDING_DIMENSIONS,
+                        "embedding_dimensions": LOCAL_EMBEDDING_DIMENSIONS,
                     }
                 )
             await _upsert_chunk_rows(
@@ -325,9 +330,9 @@ async def embed_workspace_document(
                 tenant_id=tenant_id,
                 document_id=document_id,
                 generation=chosen_generation,
-                provider=chosen_provider,
+                provider=LOCAL_PROVIDER_ID,
                 model=chosen_model,
-                dimensions=STORAGE_EMBEDDING_DIMENSIONS,
+                dimensions=LOCAL_EMBEDDING_DIMENSIONS,
                 items=items,
             )
         embedded_count += len(batch)
@@ -342,68 +347,6 @@ async def embed_workspace_document(
     }
 
 
-async def _record_failed_usage(
-    engine: AsyncEngine,
-    *,
-    tenant_id: uuid.UUID,
-    credential_id: uuid.UUID,
-    provider: str,
-    model: str,
-    price: PriceSnapshot,
-    latency_ms: int,
-) -> None:
-    async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
-        await record_usage_standalone_conn(
-            conn,
-            tenant_id=tenant_id,
-            credential_id=credential_id,
-            provider=provider,
-            model=model,
-            price=price,
-            input_tokens=0,
-            usage_is_estimated=False,
-            latency_ms=latency_ms,
-            status="error",
-        )
-
-
-async def record_usage_standalone_conn(
-    conn,
-    *,
-    tenant_id: uuid.UUID,
-    credential_id: uuid.UUID | None,
-    provider: str,
-    model: str,
-    price: PriceSnapshot,
-    input_tokens: int,
-    usage_is_estimated: bool,
-    latency_ms: int,
-    status: str = "ok",
-    feature: str = "embedding",
-    user_id: uuid.UUID | None = None,
-    credential_scope: str = "tenant",
-    request_units: int = 1,
-) -> None:
-    from app.ai.service import record_usage
-
-    await record_usage(
-        conn,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        provider_config_id=credential_id,
-        credential_scope=credential_scope,
-        feature=feature,
-        provider=provider,
-        model=model,
-        price=price,
-        input_tokens=input_tokens,
-        request_units=request_units,
-        usage_is_estimated=usage_is_estimated,
-        latency_ms=latency_ms,
-        status=status,
-    )
-
-
 async def backfill_workspace(
     engine: AsyncEngine,
     settings,
@@ -412,7 +355,7 @@ async def backfill_workspace(
     generation: str,
     provider: str,
     model: str,
-    transport=None,
+    runtime=None,
 ) -> dict[str, Any]:
     async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
         ws = await fetch_workspace_settings(conn, tenant_id)
@@ -440,7 +383,6 @@ async def backfill_workspace(
     embedded_documents = 0
     embedded_chunks = 0
     failed_documents = 0
-    budget_hit = False
     for doc_id in doc_ids:
         result = await embed_workspace_document(
             engine,
@@ -450,28 +392,21 @@ async def backfill_workspace(
             generation=generation,
             provider=provider,
             model=model,
-            transport=transport,
+            runtime=runtime,
         )
         status = result.get("status")
         if status in ("embedded", "unchanged"):
             embedded_documents += 1
             embedded_chunks += int(result.get("embedded_chunks") or 0)
-        elif status == "budget-exceeded":
-            budget_hit = True
-            failed_documents += 1
-            break
-        elif status in ("skipped",):
-            reason = result.get("reason")
-            if reason == "semantic-disabled":
-                return {"status": "skipped", "reason": reason}
-            failed_documents += 1
+        elif status == "skipped" and result.get("reason") == "semantic-disabled":
+            return {"status": "skipped", "reason": "semantic-disabled"}
         else:
             failed_documents += 1
-            if status == "provider-error":
+            if status == "model-unavailable":
                 break
     if is_reembed:
         async with tenant_transaction(engine, tenant_id, SERVICE_USER) as conn:
-            if failed_documents == 0 and not budget_hit:
+            if failed_documents == 0:
                 await conn.execute(
                     update_settings_values(
                         tenant_id=tenant_id,
@@ -497,13 +432,13 @@ async def backfill_workspace(
                 .values(reembed_status="failed", updated_at=func.now())
             )
             return {
-                "status": "budget-exceeded" if budget_hit else "failed",
+                "status": "failed",
                 "documents": embedded_documents,
                 "embedded_chunks": embedded_chunks,
                 "failed_documents": failed_documents,
             }
     return {
-        "status": "completed" if failed_documents == 0 and not budget_hit else "failed",
+        "status": "completed" if failed_documents == 0 else "failed",
         "documents": embedded_documents,
         "embedded_chunks": embedded_chunks,
         "failed_documents": failed_documents,
@@ -520,7 +455,7 @@ def update_settings_values(
             embedding_provider=provider,
             embedding_model=model,
             embedding_generation=generation,
-            embedding_dimensions=STORAGE_EMBEDDING_DIMENSIONS,
+            embedding_dimensions=LOCAL_EMBEDDING_DIMENSIONS,
             reembed_status="completed",
             reembed_target_provider=None,
             reembed_target_model=None,

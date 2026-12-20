@@ -75,29 +75,33 @@ def test_cipher_from_settings_reports_unconfigured() -> None:
 
 
 def test_provider_registry_capabilities_and_model_validation() -> None:
-    assert {"openai", "anthropic", "deepseek", "cohere", "voyage"} <= set(PROVIDERS)
-    assert "embeddings" in get_provider("openai").capabilities
+    assert set(PROVIDERS) == {"openai", "anthropic", "deepseek", "local"}
+    assert "cohere" not in PROVIDERS and "voyage" not in PROVIDERS
+    assert "embeddings" not in get_provider("openai").capabilities
     assert "rerank" not in get_provider("openai").capabilities
-    assert "rerank" in get_provider("cohere").capabilities
-    assert "rerank" in get_provider("voyage").capabilities
+    assert get_provider("openai").requires_credentials is True
     assert "chat" in get_provider("anthropic").capabilities
     assert "chat" in get_provider("deepseek").capabilities
+    local = get_provider("local")
+    assert local.requires_credentials is False
+    assert {"embeddings", "rerank"} <= local.capabilities
 
     embedding_models = {m.model for m in models_for_capability("embeddings")}
-    assert {"text-embedding-3-small", "text-embedding-3-large"} <= embedding_models
+    assert embedding_models == {"intfloat/multilingual-e5-small"}
     rerank_models = {m.model for m in models_for_capability("rerank")}
-    assert "rerank-v3.5" in rerank_models
-    assert any(m.startswith("rerank-") for m in rerank_models)
+    assert rerank_models == {"ms-marco-MiniLM-L-6-v2"}
 
-    small = get_provider("openai").model("text-embedding-3-small")
-    assert small.dimensions == (1536,)
-    large = get_provider("openai").model("text-embedding-3-large")
-    assert 1536 in large.dimensions
+    small = local.model("intfloat/multilingual-e5-small")
+    assert small.dimensions == (384,)
+    assert "rerank" in local.model("ms-marco-MiniLM-L-6-v2").capabilities
 
-    validate_model_selection("openai", "text-embedding-3-large", None)
+    validate_model_selection("local", "intfloat/multilingual-e5-small", None)
+    validate_model_selection("local", "ms-marco-MiniLM-L-6-v2", None)
     validate_model_selection("anthropic", "claude-sonnet-4-5", "high")
     with pytest.raises(ValueError):
-        validate_model_selection("openai", "text-embedding-3-small", "high")
+        validate_model_selection("openai", "text-embedding-3-small", None)
+    with pytest.raises(ValueError):
+        validate_model_selection("local", "text-embedding-3-small", None)
     with pytest.raises(ValueError):
         validate_model_selection("openai", "no-such-model", None)
     with pytest.raises(ValueError):
@@ -110,17 +114,17 @@ def test_pricing_catalog_and_cost_calculation() -> None:
     catalog = load_catalog()
     assert catalog["version"]
     assert catalog["currency"] == "USD"
-    price = get_price("openai", "text-embedding-3-small", "embeddings")
-    assert float(price.input_price_per_million) == pytest.approx(0.02)
+    price = get_price("local", "intfloat/multilingual-e5-small", "embeddings")
+    assert float(price.input_price_per_million) == 0.0
     assert price.currency == "USD"
+    assert float(compute_cost(price, input_tokens=1_000_000)) == 0.0
 
-    cost = compute_cost(price, input_tokens=1_000_000)
-    assert float(cost) == pytest.approx(0.02, abs=1e-6)
-
-    rerank_price = get_price("cohere", "rerank-v3.5", "rerank")
+    rerank_price = get_price("local", "ms-marco-MiniLM-L-6-v2", "rerank")
     rerank_cost = compute_cost(rerank_price, input_tokens=0, request_units=1)
-    assert float(rerank_cost) == pytest.approx(float(rerank_price.request_price_usd), abs=1e-6)
+    assert float(rerank_cost) == 0.0
 
+    with pytest.raises(PricingError):
+        get_price("openai", "text-embedding-3-small", "embeddings")
     with pytest.raises(PricingError):
         get_price("openai", "unknown-model", "embeddings")
 
