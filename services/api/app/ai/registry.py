@@ -97,6 +97,74 @@ PROVIDERS: dict[str, ProviderSpec] = {
         ),
         default_models={"chat": "deepseek-chat"},
     ),
+    "google": ProviderSpec(
+        id="google",
+        label="Google (Gemini)",
+        capabilities=frozenset({"chat", "reasoning"}),
+        models=(
+            ModelSpec(
+                model="gemini-2.5-pro",
+                capabilities=frozenset({"chat", "reasoning"}),
+                reasoning_efforts=("low", "medium", "high"),
+                context_window=1_048_576,
+            ),
+            ModelSpec(
+                model="gemini-2.5-flash",
+                capabilities=frozenset({"chat", "reasoning"}),
+                reasoning_efforts=("minimal", "low", "medium", "high"),
+                context_window=1_048_576,
+            ),
+        ),
+        default_models={"chat": "gemini-2.5-flash"},
+    ),
+    "mistral": ProviderSpec(
+        id="mistral",
+        label="Mistral",
+        capabilities=frozenset({"chat", "reasoning"}),
+        models=(
+            ModelSpec(
+                model="mistral-large-latest",
+                capabilities=frozenset({"chat"}),
+                context_window=131_072,
+            ),
+            ModelSpec(
+                model="mistral-medium-latest",
+                capabilities=frozenset({"chat"}),
+                context_window=131_072,
+            ),
+            ModelSpec(
+                model="magistral-medium-latest",
+                capabilities=frozenset({"chat", "reasoning"}),
+                reasoning_efforts=("low", "medium", "high"),
+                context_window=131_072,
+            ),
+        ),
+        default_models={"chat": "mistral-large-latest"},
+    ),
+    "openrouter": ProviderSpec(
+        id="openrouter",
+        label="OpenRouter",
+        capabilities=frozenset({"chat", "reasoning"}),
+        models=(
+            ModelSpec(
+                model="openrouter/auto",
+                capabilities=frozenset({"chat"}),
+                context_window=128_000,
+            ),
+            ModelSpec(
+                model="openai/gpt-4.1",
+                capabilities=frozenset({"chat"}),
+                context_window=1_047_576,
+            ),
+            ModelSpec(
+                model="anthropic/claude-sonnet-4.5",
+                capabilities=frozenset({"chat", "reasoning"}),
+                reasoning_efforts=REASONING_EFFORTS,
+                context_window=200_000,
+            ),
+        ),
+        default_models={"chat": "openrouter/auto"},
+    ),
     LOCAL_PROVIDER_ID: ProviderSpec(
         id=LOCAL_PROVIDER_ID,
         label="Local (CPU)",

@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-20",
+  "version": "2026-12-20.2",
   "currency": "USD",
   "models": [
     {
@@ -20,6 +20,146 @@
       "output_price_per_million": 0.0,
       "cached_input_price_per_million": 0.0,
       "reasoning_price_per_million": 0.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4.1",
+      "capability": "chat",
+      "input_price_per_million": 2.0,
+      "output_price_per_million": 8.0,
+      "cached_input_price_per_million": 0.5,
+      "reasoning_price_per_million": 8.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "openai",
+      "model": "o4-mini",
+      "capability": "chat",
+      "input_price_per_million": 1.1,
+      "output_price_per_million": 4.4,
+      "cached_input_price_per_million": 0.275,
+      "reasoning_price_per_million": 4.4,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-5",
+      "capability": "chat",
+      "input_price_per_million": 3.0,
+      "output_price_per_million": 15.0,
+      "cached_input_price_per_million": 0.3,
+      "reasoning_price_per_million": 15.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "capability": "chat",
+      "input_price_per_million": 1.0,
+      "output_price_per_million": 5.0,
+      "cached_input_price_per_million": 0.1,
+      "reasoning_price_per_million": 5.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "capability": "chat",
+      "input_price_per_million": 0.27,
+      "output_price_per_million": 1.1,
+      "cached_input_price_per_million": 0.07,
+      "reasoning_price_per_million": 1.1,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-reasoner",
+      "capability": "chat",
+      "input_price_per_million": 0.55,
+      "output_price_per_million": 2.19,
+      "cached_input_price_per_million": 0.14,
+      "reasoning_price_per_million": 2.19,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "google",
+      "model": "gemini-2.5-pro",
+      "capability": "chat",
+      "input_price_per_million": 1.25,
+      "output_price_per_million": 10.0,
+      "cached_input_price_per_million": 0.31,
+      "reasoning_price_per_million": 10.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "google",
+      "model": "gemini-2.5-flash",
+      "capability": "chat",
+      "input_price_per_million": 0.3,
+      "output_price_per_million": 2.5,
+      "cached_input_price_per_million": 0.075,
+      "reasoning_price_per_million": 2.5,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "mistral",
+      "model": "mistral-large-latest",
+      "capability": "chat",
+      "input_price_per_million": 2.0,
+      "output_price_per_million": 6.0,
+      "cached_input_price_per_million": 0.2,
+      "reasoning_price_per_million": 6.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "mistral",
+      "model": "mistral-medium-latest",
+      "capability": "chat",
+      "input_price_per_million": 0.4,
+      "output_price_per_million": 2.0,
+      "cached_input_price_per_million": 0.04,
+      "reasoning_price_per_million": 2.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "mistral",
+      "model": "magistral-medium-latest",
+      "capability": "chat",
+      "input_price_per_million": 0.4,
+      "output_price_per_million": 2.0,
+      "cached_input_price_per_million": 0.04,
+      "reasoning_price_per_million": 2.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "openrouter",
+      "model": "openrouter/auto",
+      "capability": "chat",
+      "input_price_per_million": 1.0,
+      "output_price_per_million": 5.0,
+      "cached_input_price_per_million": 0.1,
+      "reasoning_price_per_million": 5.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "openrouter",
+      "model": "openai/gpt-4.1",
+      "capability": "chat",
+      "input_price_per_million": 2.0,
+      "output_price_per_million": 8.0,
+      "cached_input_price_per_million": 0.5,
+      "reasoning_price_per_million": 8.0,
+      "request_price_usd": 0.0
+    },
+    {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-4.5",
+      "capability": "chat",
+      "input_price_per_million": 3.0,
+      "output_price_per_million": 15.0,
+      "cached_input_price_per_million": 0.3,
+      "reasoning_price_per_million": 15.0,
       "request_price_usd": 0.0
     }
   ]

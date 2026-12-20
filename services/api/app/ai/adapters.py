@@ -15,7 +15,14 @@ import httpx
 from app.ai.registry import get_provider
 from app.config import Settings
 
-VERIFIABLE_PROVIDERS = ("openai", "anthropic", "deepseek")
+VERIFIABLE_PROVIDERS = (
+    "openai",
+    "anthropic",
+    "deepseek",
+    "google",
+    "mistral",
+    "openrouter",
+)
 
 
 class ProviderCallError(Exception):
@@ -30,6 +37,9 @@ def provider_base_url(settings: Settings, provider: str) -> str:
         "openai": settings.ai_openai_base_url,
         "anthropic": settings.ai_anthropic_base_url,
         "deepseek": settings.ai_deepseek_base_url,
+        "google": settings.ai_google_base_url,
+        "mistral": settings.ai_mistral_base_url,
+        "openrouter": settings.ai_openrouter_base_url,
     }
     if provider not in mapping:
         raise ProviderCallError(f"Unsupported provider {provider!r}")
@@ -43,7 +53,12 @@ def _headers(provider: str, api_key: str) -> dict[str, str]:
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-    return {"authorization": f"Bearer {api_key}", "content-type": "application/json"}
+    if provider == "google":
+        return {"x-goog-api-key": api_key, "content-type": "application/json"}
+    headers = {"authorization": f"Bearer {api_key}", "content-type": "application/json"}
+    if provider == "openrouter":
+        headers["x-title"] = "Second Brain"
+    return headers
 
 
 def _error_from_response(provider: str, response: httpx.Response) -> ProviderCallError:
@@ -112,8 +127,17 @@ async def list_models(
     payload = await _request_json(
         settings, method="GET", url=url, headers=headers, json_body=None, transport=transport
     )
+    if provider == "google":
+        models: list[str] = []
+        raw_models = payload.get("models")
+        if isinstance(raw_models, list):
+            for item in raw_models:
+                if isinstance(item, dict) and isinstance(item.get("name"), str):
+                    name = item["name"]
+                    models.append(name.split("/", 1)[-1] if name.startswith("models/") else name)
+        return models
     data = payload.get("data")
-    models: list[str] = []
+    models = []
     if isinstance(data, list):
         for item in data:
             if isinstance(item, dict):

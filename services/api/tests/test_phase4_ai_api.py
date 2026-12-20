@@ -67,7 +67,15 @@ async def test_provider_catalog_and_viewer_denied(client, admin_engine) -> None:
     response = await client.get(f"{base}/providers", headers=ids["member"])
     assert response.status_code == 200, response.text
     providers = {item["id"]: item for item in response.json()["providers"]}
-    assert set(providers) == {"openai", "anthropic", "deepseek", "local"}
+    assert set(providers) == {
+        "openai",
+        "anthropic",
+        "deepseek",
+        "google",
+        "mistral",
+        "openrouter",
+        "local",
+    }
     assert "cohere" not in providers and "voyage" not in providers
     assert "embeddings" not in providers["openai"]["capabilities"]
     assert "rerank" not in providers["openai"]["capabilities"]

@@ -55,7 +55,15 @@ class Settings(BaseSettings):
     ai_openai_base_url: str = "https://api.openai.com/v1"
     ai_anthropic_base_url: str = "https://api.anthropic.com"
     ai_deepseek_base_url: str = "https://api.deepseek.com"
+    ai_google_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    ai_mistral_base_url: str = "https://api.mistral.ai/v1"
+    ai_openrouter_base_url: str = "https://openrouter.ai/api/v1"
     ai_provider_timeout_seconds: float = 20.0
+    assistant_service_token: str | None = None
+    ai_assistant_context_notes: int = 8
+    ai_assistant_context_chars: int = 1500
+    ai_assistant_rate_per_minute: int = 20
+    ai_assistant_stream_ttl_seconds: int = 120
     local_model_cache_dir: str | None = None
 
     meilisearch_url: str | None = None

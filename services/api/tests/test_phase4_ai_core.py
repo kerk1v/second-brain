@@ -75,7 +75,15 @@ def test_cipher_from_settings_reports_unconfigured() -> None:
 
 
 def test_provider_registry_capabilities_and_model_validation() -> None:
-    assert set(PROVIDERS) == {"openai", "anthropic", "deepseek", "local"}
+    assert set(PROVIDERS) == {
+        "openai",
+        "anthropic",
+        "deepseek",
+        "google",
+        "mistral",
+        "openrouter",
+        "local",
+    }
     assert "cohere" not in PROVIDERS and "voyage" not in PROVIDERS
     assert "embeddings" not in get_provider("openai").capabilities
     assert "rerank" not in get_provider("openai").capabilities
