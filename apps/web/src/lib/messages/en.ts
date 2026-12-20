@@ -482,6 +482,15 @@ export const en = {
   "assistant.confirmHint": "Review the preview before applying. Nothing changes until you confirm.",
   "assistant.previewNote": "Preview",
   "assistant.membersOnly": "The AI assistant is available to workspace members with edit access.",
+  "ai.assistantEnabled": "Enable AI assistant",
+  "ai.assistantNote": "The assistant is optional and off until enabled. Users choose a provider, model and reasoning effort; every call is recorded in the usage ledger. No project-owned AI keys exist.",
+  "ai.assistantDefaultProvider": "Workspace default provider",
+  "ai.providerDefault": "Provider default",
+  "ai.personalSettings": "Your AI preferences",
+  "ai.userDefaultProvider": "Your default provider",
+  "ai.userDefaultModel": "Your default model",
+  "ai.userDefaultReasoning": "Your default reasoning effort",
+  "ai.assistantOptOut": "Opt out of the AI assistant",
   "trash.movedToTrash": "{title} is in Trash. Restore it below if you changed your mind.",
 } as const;
 

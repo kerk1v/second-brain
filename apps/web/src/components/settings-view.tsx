@@ -372,7 +372,9 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
       <SpacesPanel userId={userId} workspace={workspace} />
       <TagsPanel userId={userId} workspace={workspace} />
       {workspace.role !== "viewer" ? (
-        <AISettings userId={userId} workspace={workspace} />
+        <div id="ai">
+          <AISettings userId={userId} workspace={workspace} />
+        </div>
       ) : null}
     </div>
   );

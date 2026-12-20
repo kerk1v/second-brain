@@ -13,6 +13,7 @@ import type {
   AIProvider,
   AIUsageResponse,
   AIUsageSummary,
+  UserAISettings,
   Workspace,
   WorkspaceAISettings,
 } from "@/lib/types";
@@ -59,6 +60,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
     queryKey: queryKeys.aiSettings(userId, workspace.id),
     queryFn: () => apiFetch<WorkspaceAISettings>(`${base}/ai/settings`),
   });
+  const userSettingsQuery = useQuery({
+    queryKey: ["ai-user-settings", userId, workspace.id],
+    queryFn: () => apiFetch<UserAISettings>(`${base}/ai/user-settings`),
+  });
   const usageQuery = useQuery({
     queryKey: queryKeys.aiUsage(userId, workspace.id, "current"),
     queryFn: () => apiFetch<AIUsageResponse>(`${base}/ai/usage`),
@@ -82,6 +87,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
   const [rerankProvider, setRerankProvider] = useState("local");
   const [rerankModel, setRerankModel] = useState("");
   const [allowPersonal, setAllowPersonal] = useState(true);
+  const [assistantEnabled, setAssistantEnabled] = useState(false);
+  const [assistantDefaultProvider, setAssistantDefaultProvider] = useState("");
+  const [assistantDefaultModel, setAssistantDefaultModel] = useState("");
+  const [assistantDefaultReasoning, setAssistantDefaultReasoning] = useState("");
   const [monthlyBudget, setMonthlyBudget] = useState("");
   const [softPercent, setSoftPercent] = useState("80");
   const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
@@ -97,6 +106,11 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
   const [credentialError, setCredentialError] = useState<string | null>(null);
   const [personalBudget, setPersonalBudget] = useState("");
   const [budgetMessage, setBudgetMessage] = useState<string | null>(null);
+  const [userDefaultsLoaded, setUserDefaultsLoaded] = useState(false);
+  const [userDefaultProvider, setUserDefaultProvider] = useState("");
+  const [userDefaultModel, setUserDefaultModel] = useState("");
+  const [userDefaultReasoning, setUserDefaultReasoning] = useState("");
+  const [assistantOptOut, setAssistantOptOut] = useState(false);
 
   useEffect(() => {
     if (settingsQuery.data && !settingsLoaded) {
@@ -110,6 +124,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
       setRerankProvider(data.rerank_provider ?? "local");
       setRerankModel(data.rerank_model ?? "");
       setAllowPersonal(data.allow_personal_credentials);
+      setAssistantEnabled(Boolean(data.assistant_enabled));
+      setAssistantDefaultProvider(data.default_provider ?? "");
+      setAssistantDefaultModel(data.default_model ?? "");
+      setAssistantDefaultReasoning(data.default_reasoning_effort ?? "");
       setMonthlyBudget(
         data.monthly_budget_usd !== null && data.monthly_budget_usd !== undefined
           ? String(data.monthly_budget_usd)
@@ -125,7 +143,35 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
     }
   }, [settingsQuery.data, settingsLoaded]);
 
+  useEffect(() => {
+    if (userSettingsQuery.data && !userDefaultsLoaded) {
+      const data = userSettingsQuery.data;
+      // One-time form hydration from the user AI settings query result.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setUserDefaultProvider(data.default_provider ?? "");
+      setUserDefaultModel(data.default_model ?? "");
+      setUserDefaultReasoning(data.default_reasoning_effort ?? "");
+      setAssistantOptOut(Boolean(data.assistant_opt_out));
+      setUserDefaultsLoaded(true);
+    }
+  }, [userSettingsQuery.data, userDefaultsLoaded]);
+
   const credentialedProviders = providers.filter((p) => p.requires_credentials);
+  const chatProviders = providers.filter(
+    (p) => p.requires_credentials && p.capabilities.includes("chat"),
+  );
+  const assistantProviderSpec = chatProviders.find(
+    (p) => p.id === assistantDefaultProvider,
+  );
+  const assistantModels =
+    assistantProviderSpec?.models.filter((m) => m.capabilities.includes("chat")) ?? [];
+  const assistantModelSpec = assistantModels.find(
+    (m) => m.model === assistantDefaultModel,
+  );
+  const userProviderSpec = chatProviders.find((p) => p.id === userDefaultProvider);
+  const userModels =
+    userProviderSpec?.models.filter((m) => m.capabilities.includes("chat")) ?? [];
+  const userModelSpec = userModels.find((m) => m.model === userDefaultModel);
   const embeddingProviders = providers.filter((p) => p.capabilities.includes("embeddings"));
   const rerankProviders = providers.filter((p) => p.capabilities.includes("rerank"));
   const embeddingModels =
@@ -148,6 +194,12 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
     void queryClient.invalidateQueries({ queryKey: ["ai-settings", userId, workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ["ai-credentials", userId, workspace.id] });
     void queryClient.invalidateQueries({ queryKey: ["ai-usage", userId, workspace.id] });
+    void queryClient.invalidateQueries({
+      queryKey: ["ai-user-settings", userId, workspace.id],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["ai-threads", userId, workspace.id],
+    });
   }
 
   const saveSettingsMutation = useMutation({
@@ -162,6 +214,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
           rerank_provider: rerankProvider || null,
           rerank_model: rerankModel || null,
           allow_personal_credentials: allowPersonal,
+          assistant_enabled: assistantEnabled,
+          default_provider: assistantDefaultProvider || null,
+          default_model: assistantDefaultModel || null,
+          default_reasoning_effort: assistantDefaultReasoning || null,
           monthly_budget_usd: monthlyBudget.trim() === "" ? null : Number(monthlyBudget),
           soft_warning_percent: Number(softPercent),
         }),
@@ -263,16 +319,21 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
 
   const budgetMutation = useMutation({
     mutationFn: () =>
-      apiFetch<{ monthly_budget_usd: number | null }>(`${base}/ai/user-settings`, {
+      apiFetch<UserAISettings>(`${base}/ai/user-settings`, {
         method: "PATCH",
         body: JSON.stringify({
           monthly_budget_usd: personalBudget.trim() === "" ? null : Number(personalBudget),
+          default_provider: userDefaultProvider || null,
+          default_model: userDefaultModel || null,
+          default_reasoning_effort: userDefaultReasoning || null,
+          assistant_opt_out: assistantOptOut,
         }),
       }),
     onSuccess: () => {
       setBudgetMessage(t("ai.budgetSaved"));
       invalidateAI();
       void settingsQuery.refetch();
+      void userSettingsQuery.refetch();
     },
     onError: (error) => {
       setBudgetMessage(errorDetail(error, t("ai.settingsFailed")));
@@ -680,6 +741,78 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 />
                 {t("ai.allowPersonal")}
               </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={assistantEnabled}
+                  onChange={(event) => setAssistantEnabled(event.target.checked)}
+                />
+                {t("ai.assistantEnabled")}
+              </label>
+              <p className="text-xs text-muted-foreground">{t("ai.assistantNote")}</p>
+              <div className="flex flex-wrap gap-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span>{t("ai.assistantDefaultProvider")}</span>
+                  <select
+                    aria-label={t("ai.assistantDefaultProvider")}
+                    value={assistantDefaultProvider}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setAssistantDefaultProvider(next);
+                      const spec = chatProviders.find((p) => p.id === next);
+                      setAssistantDefaultModel(
+                        next ? (spec?.default_models.chat ?? "") : "",
+                      );
+                      setAssistantDefaultReasoning("");
+                    }}
+                    className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                  >
+                    <option value="">{t("ai.none")}</option>
+                    {chatProviders.map((provider) => (
+                      <option key={provider.id} value={provider.id}>
+                        {provider.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span>{t("ai.defaultModel")}</span>
+                  <select
+                    aria-label={`Assistant ${t("ai.defaultModel")}`}
+                    value={assistantDefaultModel}
+                    disabled={!assistantDefaultProvider}
+                    onChange={(event) => {
+                      setAssistantDefaultModel(event.target.value);
+                      setAssistantDefaultReasoning("");
+                    }}
+                    className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                  >
+                    <option value="">{t("ai.providerDefault")}</option>
+                    {assistantModels.map((model) => (
+                      <option key={model.model} value={model.model}>
+                        {model.model}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span>{t("ai.defaultReasoning")}</span>
+                  <select
+                    aria-label={`Assistant ${t("ai.defaultReasoning")}`}
+                    value={assistantDefaultReasoning}
+                    disabled={!assistantModelSpec || assistantModelSpec.reasoning_efforts.length === 0}
+                    onChange={(event) => setAssistantDefaultReasoning(event.target.value)}
+                    className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                  >
+                    <option value="">{t("ai.none")}</option>
+                    {(assistantModelSpec?.reasoning_efforts ?? []).map((effort) => (
+                      <option key={effort} value={effort}>
+                        {effort}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.monthlyBudget")}</span>
@@ -742,32 +875,103 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("ai.personalBudget")}</CardTitle>
+          <CardTitle>{t("ai.personalSettings")}</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            <span>{t("ai.personalBudget")}</span>
-            <Input
-              type="number"
-              min="0"
-              step="0.01"
-              value={personalBudget}
-              onChange={(event) => setPersonalBudget(event.target.value)}
-              className="w-40"
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t("ai.userDefaultProvider")}</span>
+              <select
+                aria-label={t("ai.userDefaultProvider")}
+                value={userDefaultProvider}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setUserDefaultProvider(next);
+                  const spec = chatProviders.find((p) => p.id === next);
+                  setUserDefaultModel(next ? (spec?.default_models.chat ?? "") : "");
+                  setUserDefaultReasoning("");
+                }}
+                className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+              >
+                <option value="">{t("ai.none")}</option>
+                {chatProviders.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t("ai.userDefaultModel")}</span>
+              <select
+                aria-label={t("ai.userDefaultModel")}
+                value={userDefaultModel}
+                disabled={!userDefaultProvider}
+                onChange={(event) => {
+                  setUserDefaultModel(event.target.value);
+                  setUserDefaultReasoning("");
+                }}
+                className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+              >
+                <option value="">{t("ai.providerDefault")}</option>
+                {userModels.map((model) => (
+                  <option key={model.model} value={model.model}>
+                    {model.model}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t("ai.userDefaultReasoning")}</span>
+              <select
+                aria-label={t("ai.userDefaultReasoning")}
+                value={userDefaultReasoning}
+                disabled={!userModelSpec || userModelSpec.reasoning_efforts.length === 0}
+                onChange={(event) => setUserDefaultReasoning(event.target.value)}
+                className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+              >
+                <option value="">{t("ai.none")}</option>
+                {(userModelSpec?.reasoning_efforts ?? []).map((effort) => (
+                  <option key={effort} value={effort}>
+                    {effort}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t("ai.personalBudget")}</span>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={personalBudget}
+                onChange={(event) => setPersonalBudget(event.target.value)}
+                className="w-40"
+              />
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={assistantOptOut}
+              onChange={(event) => setAssistantOptOut(event.target.checked)}
             />
+            {t("ai.assistantOptOut")}
           </label>
-          <Button
-            type="button"
-            onClick={() => budgetMutation.mutate()}
-            disabled={budgetMutation.isPending}
-          >
-            {t("ai.saveBudget")}
-          </Button>
-          {budgetMessage ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {budgetMessage}
-            </p>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              onClick={() => budgetMutation.mutate()}
+              disabled={budgetMutation.isPending}
+            >
+              {t("ai.saveBudget")}
+            </Button>
+            {budgetMessage ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                {budgetMessage}
+              </p>
+            ) : null}
+          </div>
         </CardContent>
       </Card>
     </section>

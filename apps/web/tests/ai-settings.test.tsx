@@ -95,6 +95,10 @@ const baseSettings = {
   monthly_budget_usd: null,
   soft_warning_percent: 80,
   allow_personal_credentials: true,
+  assistant_enabled: false,
+  default_provider: null,
+  default_model: null,
+  default_reasoning_effort: null,
   reembed_status: null,
   reembed_target_provider: null,
   reembed_target_model: null,
@@ -216,9 +220,24 @@ function makeFetchMock() {
     if (url.endsWith("/search/reindex") && method === "POST") {
       return json({ status: "queued" }, 202);
     }
+    if (url.endsWith("/ai/user-settings") && method === "GET") {
+      return json({
+        monthly_budget_usd: null,
+        default_provider: null,
+        default_model: null,
+        default_reasoning_effort: null,
+        assistant_opt_out: false,
+      });
+    }
     if (url.endsWith("/ai/user-settings") && method === "PATCH") {
       const patch = JSON.parse((init?.body as string) ?? "{}");
-      return json({ monthly_budget_usd: patch.monthly_budget_usd });
+      return json({
+        monthly_budget_usd: patch.monthly_budget_usd,
+        default_provider: patch.default_provider ?? null,
+        default_model: patch.default_model ?? null,
+        default_reasoning_effort: patch.default_reasoning_effort ?? null,
+        assistant_opt_out: patch.assistant_opt_out ?? false,
+      });
     }
     return json({ detail: `unhandled ${method} ${url}` }, 404);
   });
@@ -307,6 +326,25 @@ describe("AISettings", () => {
     });
     expect(await screen.findByText("AI settings saved.")).toBeInTheDocument();
 
+    await user.click(screen.getByLabelText("Enable AI assistant"));
+    await user.selectOptions(screen.getByLabelText("Workspace default provider"), "openai");
+    expect(screen.getByLabelText("Assistant Default model")).toHaveValue("gpt-4.1");
+    await user.selectOptions(screen.getByLabelText("Assistant Default model"), "o4-mini");
+    await user.selectOptions(screen.getByLabelText("Assistant Reasoning effort"), "high");
+    await user.click(screen.getByRole("button", { name: "Save AI settings" }));
+    await waitFor(() => {
+      const patches = fetchMock.mock.calls.filter(
+        (call) =>
+          String(call[0]).endsWith("/ai/settings") &&
+          (call[1] as RequestInit | undefined)?.method === "PATCH",
+      );
+      const body = JSON.parse((patches.at(-1)?.[1] as RequestInit).body as string);
+      expect(body.assistant_enabled).toBe(true);
+      expect(body.default_provider).toBe("openai");
+      expect(body.default_model).toBe("o4-mini");
+      expect(body.default_reasoning_effort).toBe("high");
+    });
+
     await user.click(screen.getByRole("button", { name: "Run backfill" }));
     expect(await screen.findByText("Backfill queued.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reindex search" }));
@@ -323,9 +361,29 @@ describe("AISettings", () => {
       expect(patch).toBeTruthy();
       expect(JSON.parse((patch?.[1] as RequestInit).body as string)).toEqual({
         monthly_budget_usd: 5,
+        default_provider: null,
+        default_model: null,
+        default_reasoning_effort: null,
+        assistant_opt_out: false,
       });
     });
     expect(await screen.findByText("Budget saved.")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Your default provider"), "anthropic");
+    expect(screen.getByLabelText("Your default model")).toHaveValue("claude-sonnet-4-5");
+    await user.click(screen.getByLabelText("Opt out of the AI assistant"));
+    await user.click(screen.getByRole("button", { name: "Save budget" }));
+    await waitFor(() => {
+      const patches = fetchMock.mock.calls.filter(
+        (call) =>
+          String(call[0]).endsWith("/ai/user-settings") &&
+          (call[1] as RequestInit | undefined)?.method === "PATCH",
+      );
+      const body = JSON.parse((patches.at(-1)?.[1] as RequestInit).body as string);
+      expect(body.default_provider).toBe("anthropic");
+      expect(body.default_model).toBe("claude-sonnet-4-5");
+      expect(body.assistant_opt_out).toBe(true);
+    });
   });
 
   it("hides workspace settings from members but keeps personal credentials", async () => {
