@@ -16,6 +16,11 @@
     "cap:open:ios": "cap open ios"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/mistral": "^4.0.104",
+    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai-compatible": "^3.0.109",
     "@capacitor/android": "9.2.0",
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0",
@@ -36,6 +41,7 @@
     "@tiptap/react": "3.35.3",
     "@tiptap/starter-kit": "3.35.3",
     "@tiptap/y-tiptap": "3.3.3",
+    "ai": "^7.1.15",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cytoscape": "^3.35.1",

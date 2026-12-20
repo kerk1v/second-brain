@@ -302,3 +302,57 @@ export interface AIUsageResponse {
   user: AIUsageSummary;
   workspace: AIUsageSummary | null;
 }
+
+export interface AIThreadSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIThreadListResponse {
+  items: AIThreadSummary[];
+}
+
+export interface AICitation {
+  index: number;
+  document_id: string;
+  title: string;
+  snippet: string;
+}
+
+export interface AIMessage {
+  id: string;
+  role: "user" | "assistant";
+  mode: string;
+  content: string;
+  citations: AICitation[];
+  provider?: string | null;
+  model?: string | null;
+  reasoning_effort?: string | null;
+  usage_id?: string | null;
+  created_at: string;
+}
+
+export interface AIPendingAction {
+  id: string;
+  thread_id: string;
+  action_type: "create_note" | "update_note" | "apply_suggestions";
+  target_document_id?: string | null;
+  payload: Record<string, unknown>;
+  preview: Record<string, unknown>;
+  status: "pending" | "applied" | "cancelled" | "failed";
+  result_document_id?: string | null;
+  error?: string | null;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface AIThreadDetail {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: AIMessage[];
+  pending_actions: AIPendingAction[];
+}
