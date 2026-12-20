@@ -106,11 +106,20 @@ web publishable/secret keys). Production must not use dev auth
   backfill/re-embed and search-reindex workflows and activities; the outbox
   relay maps `document.changed`, `document.deleted`, `semantic.backfill`,
   `semantic.reembed` and `search.reindex`.
-- No project-owned AI keys exist: AI features stay disabled until a tenant
-  credential (owner/admin) or personal credential is added and the named
-  feature is enabled.
-- Local Compose includes a `meilisearch` service and local-only AI key /
-  Meilisearch env values.
+- No project-owned AI keys exist: external-provider features stay disabled
+  until a tenant credential (owner/admin) or personal credential is added and
+  the named feature is enabled.
+- **Local embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md), implementation pending):**
+  semantic search uses CPU-only `intfloat/multilingual-e5-small` (384 dims)
+  in the API (query embedding) and worker (chunk embedding). The model
+  artifact must be baked into the API image or cached on a persistent volume
+  readable with a read-only root filesystem; no AI provider credential is
+  needed for semantic search. Allow a few hundred MB RAM and CPU headroom per
+  API/worker replica. The deployed Phase 4 build still uses the superseded
+  OpenAI embedding path until the follow-up change lands.
+- Local Compose includes a `meilisearch` service, local-only AI key /
+  Meilisearch env values, and (after the ADR 0029 follow-up) the local
+  embedding model cache.
 
 ## Production topology (proposed)
 
@@ -129,9 +138,12 @@ web publishable/secret keys). Production must not use dev auth
   routing (ADR [0020](decisions/0020-realtime-provider-self-hosted.md)).
 - **Job system:** Temporal or Inngest per ADR, cloud or self-hosted.
 - **Observability:** OpenTelemetry collector plus backend.
-- **External:** Clerk for auth. AI providers are not bundled or provisioned by
-  the platform; when enabled, requests use user/tenant-configured providers
-  (OpenAI, Anthropic, DeepSeek, ...). The deployment stores only the
+- **Embedding model:** local CPU `intfloat/multilingual-e5-small` for
+  semantic search, run by the API/worker (no GPU, no external provider).
+- **External:** Clerk for auth. External AI providers are not bundled or
+  provisioned by the platform; when enabled for chat/reasoning or optional
+  reranking, requests use user/tenant-configured providers (OpenAI, Anthropic,
+  DeepSeek, Cohere, Voyage). The deployment stores only the
   credential-encryption key and provider registry/price catalog config.
 
 Placement details (existing Kubernetes/cluster, registry, ingress, DNS) must

@@ -27,6 +27,9 @@
 - **Chunk** — a bounded piece of document text stored in `document_chunks`
   with an embedding, used for semantic retrieval.
 - **Embedding** — a vector representation of a chunk from an embedding model.
+  In this project embeddings are computed locally on CPU with
+  `intfloat/multilingual-e5-small` (384 dims, ADR 0029); no external provider
+  embeddings are used.
 - **FTS (full-text search)** — PostgreSQL `tsvector`/GIN search, the always
   available baseline.
 - **Hybrid search** — combining FTS and vector candidates, optionally
@@ -54,10 +57,11 @@
   derived projection for instant/typo-tolerant search.
 - **Liveblocks / PartyKit** — candidate realtime providers for Yjs rooms.
 - **Temporal / Inngest** — candidate job/workflow systems.
-- **AI layer** — bring-your-own (BYO) providers configured by user/tenant:
-  OpenAI, Anthropic, DeepSeek and other registry providers. Model and
-  reasoning effort selectable after configuration; no project AI keys or
-  embedded models.
+- **AI layer** — local CPU embeddings for search (no provider needed) plus
+  bring-your-own (BYO) external providers configured by user/tenant for
+  chat/reasoning and optional reranking: OpenAI, Anthropic, DeepSeek and other
+  registry providers. Model and reasoning effort selectable after
+  configuration; no project AI keys or external embedding accounts.
 - **Provider configuration (tenant/user)** — encrypted credential record and
   defaults owned by a tenant (owner/admin managed) or a user (private).
   Workspace-wide background AI uses tenant credentials only.

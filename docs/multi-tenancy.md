@@ -143,9 +143,11 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 - Every outbox event and job payload includes `tenant_id`.
 - Job idempotency keys include the tenant.
 - Rate limits and AI usage budgets are per tenant and per user.
-- Tenant-wide background AI work (for example opt-in embeddings) runs only
-  with a tenant provider configuration after explicit workspace opt-in;
-  personal credentials are used only for actions initiated by their owner.
+- Tenant-wide background AI work (for example opt-in local embeddings) needs
+  no external provider credential (local multilingual-e5-small, ADR 0029) and
+  runs after explicit workspace opt-in; external chat/rerank calls use only a
+  tenant provider configuration for workspace-wide work, while personal
+  credentials are used only for actions initiated by their owner.
 - Exports and deletions are audited with the actor and tenant; exports omit
   provider credentials and include the AI usage ledger.
 

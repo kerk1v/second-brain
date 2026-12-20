@@ -135,21 +135,23 @@ by a manual script); integration tests are not committed.
 ## Phase 4 — Search depth and graph (implemented)
 
 Phase 4 decisions: ADRs [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)
-through [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md):
-Cytoscape.js graph with internal links only and local + capped workspace
-views; self-hosted Meilisearch projection with Postgres FTS fallback;
-capability-driven BYO registry for OpenAI, Anthropic and DeepSeek with OpenAI
-embeddings and optional Cohere/Voyage rerankers; tenant + personal credentials
+through [0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md), amended
+by [0029](decisions/0029-local-embeddings-e5-small.md): Cytoscape.js graph with
+internal links only and local + capped workspace views; self-hosted Meilisearch
+projection with Postgres FTS fallback; capability-driven BYO registry for
+OpenAI, Anthropic and DeepSeek (chat/reasoning) with optional Cohere/Voyage
+rerankers; **embeddings are local CPU only with `intfloat/multilingual-e5-small`
+(384 dims) and no external provider embeddings**; tenant + personal credentials
 encrypted with AES-256-GCM and owner/admin semantic opt-in; USD price catalog
 with optional soft/hard budgets; retrieval and graph defaults.
 
 - BYO provider configuration (tenant/user), AES-256-GCM encrypted credential
   storage (sealed `AI_CREDENTIAL_ENCRYPTION_KEY`), provider registry/adapter
   interface and capability metadata for OpenAI, Anthropic and DeepSeek.
-- Chunking (~400 tokens, 10% overlap) and opt-in embedding pipeline using a
-  tenant OpenAI provider (`text-embedding-3-small` default, 1536 dims),
-  pgvector storage and backfill jobs; FTS remains fully functional without
-  them.
+- Chunking (~400 tokens, 10% overlap) and opt-in embedding pipeline using the
+  local CPU model `intfloat/multilingual-e5-small` (384 dims, E5 prefixes),
+  dimension-aware pgvector storage and backfill jobs; no external provider
+  embeddings; FTS remains fully functional without them.
 - Hybrid retrieval with RRF (FTS top 50 + vector top 50) and optional opt-in
   Cohere/Voyage reranker (top ~20), with FTS fallback and usage ledger
   metering (USD catalog, optional soft/hard budgets).
@@ -163,16 +165,18 @@ with optional soft/hard budgets; retrieval and graph defaults.
   hybrid API overhead p95 ≤ 500 ms excluding provider time, local graph p95
   ≤ 200 ms).
 
-Exit criteria: semantic/hybrid search works only when explicitly enabled with
-configured credentials, tenant isolation tests pass, provider failure/budget
-fallback works cleanly, and graph is navigable without canvas.
+Exit criteria: semantic/hybrid search works only when explicitly enabled,
+with local embeddings and no provider credentials required; tenant isolation
+tests pass; reranker failure/budget fallback works cleanly; and graph is
+navigable without canvas.
 
 Status: implemented and verified on the test deployment (backend 102 tests,
 realtime 9, web 43). Migration `0004_phase4` adds the AI credential/settings/
 usage and chunk/search-projection tables with forced RLS. BYO provider
-configuration, AES-256-GCM credentials, opt-in OpenAI embeddings with pgvector
-chunks and generation-based re-embedding, hybrid RRF search with Cohere/Voyage
-reranking and FTS fallback, self-hosted Meilisearch (`secondbrain-meilisearch`)
+configuration, AES-256-GCM credentials, opt-in OpenAI embeddings (superseded
+by ADR 0029) with pgvector chunks and generation-based re-embedding, hybrid
+RRF search with Cohere/Voyage reranking and FTS fallback, self-hosted
+Meilisearch (`secondbrain-meilisearch`)
 with tenant-filtered projection/reindex, and the graph API + Cytoscape view
 are live. The catalog is `services/api/app/ai/model_pricing.json` (USD).
 Live checks included provider catalog/credential lifecycle without real keys,
@@ -184,10 +188,20 @@ with fake HTTP transports and live smoke checks without real provider keys;
 no formal search-load benchmark was run; graph edges are internal links only
 as decided.
 
+Follow-up (ADR [0029](decisions/0029-local-embeddings-e5-small.md), pending):
+replace the superseded OpenAI embedding provider with the local CPU
+`intfloat/multilingual-e5-small` model in the API and worker, remove external
+embedding capability from the registry/settings/UI, add dimension-aware
+`vector(384)` chunk storage and migration, model artifact/cache handling and
+tests; optionally add a local CPU reranker. The deployment keeps running the
+Phase 4 OpenAI embedding path until this follow-up lands.
+
 ## Phase 5 — AI layer (bring-your-own)
 
 - Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)
-  with model/reasoning capability metadata and usage metadata.
+  for chat/reasoning, with model/reasoning capability metadata and usage
+  metadata. External providers are no longer used for embeddings (local
+  multilingual-e5-small, ADR 0029) or as a required reranker.
 - Tenant AI settings (owner/admin) and personal AI settings: provider
   credentials, policy, defaults, model and reasoning selection, budgets,
   write-only credential APIs.

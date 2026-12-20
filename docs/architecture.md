@@ -34,8 +34,9 @@ flowchart LR
   WORKER --> S3
   WORKER --> SEARCH
   AI --> API
-  API -->|BYO credentials + usage| BYO[User/tenant-configured AI providers: OpenAI, Anthropic, DeepSeek, ...]
-  WORKER -->|opt-in embeddings; metered| BYO
+  API -->|BYO credentials + usage| BYO[User/tenant-configured AI providers: OpenAI, Anthropic, DeepSeek, ... (chat/reasoning, optional rerank)]
+  API -->|query embedding| LOCAL[Local CPU embedding model: intfloat/multilingual-e5-small (ADR 0029)]
+  WORKER -->|opt-in chunk embeddings; local, metered| LOCAL
   WEB --> OTEL[OpenTelemetry collector]
   API --> OTEL
   WORKER --> OTEL
@@ -47,14 +48,15 @@ flowchart LR
 | --- | --- |
 | Next.js web app | UI, BlockNote editor, graph view, capture flows, PWA shell. Holds the Clerk session and renders server components. |
 | Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. Provider credentials are never exposed to the browser; AI calls use user/tenant-configured providers and record usage through the API. |
-| Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, BYO provider configuration and AI usage ledger. |
-| Python workers | Indexing (non-AI), opt-in embedding jobs, search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
+| Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, local query embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md)), BYO provider configuration and AI usage ledger. |
+| Python workers | Indexing (non-AI), opt-in local embedding jobs (multilingual-e5-small, CPU), search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
 | PostgreSQL | Source of truth for tenants, users, memberships, documents, versions, links, metadata, chunks/embeddings, AI provider configs/usage, audit and outbox. Row-level security. |
 | S3 bucket (Silo) | Attachment objects and generated previews, keyed by tenant. |
 | Search engine (optional) | Typo-tolerant instant search projection of Postgres data. Never the source of truth. |
 | Realtime provider | Yjs document sync, presence and cursors. Persists collaboration updates; snapshots flow back into Postgres. |
 | Clerk | Authentication and organization membership. Synced into Postgres as tenant memberships. |
-| AI providers | Bring-your-own providers configured by a tenant admin or user: embeddings, reranking and chat completion through provider adapters. No project-owned credentials; optional and disabled until configured. |
+| Local embedding model | CPU-only ONNX model `intfloat/multilingual-e5-small` (384 dims, MIT) used for chunk and query embeddings; run in-process by the API and workers via fastembed/ONNX Runtime. No external calls, no credentials, no per-token cost; weights are baked in or cached on a volume (ADR [0029](decisions/0029-local-embeddings-e5-small.md)). |
+| AI providers | Bring-your-own external providers configured by a tenant admin or user for chat completion/reasoning and optional reranking through provider adapters. External providers are not used for embeddings. No project-owned credentials; optional and disabled until configured. |
 | Job system | Durable scheduling, retries and timers for workers. |
 | OpenTelemetry collector | Central traces, metrics and logs with content-redaction rules. |
 
@@ -71,10 +73,12 @@ flowchart LR
    cannot bypass it. Migrations use a separate owner role.
 4. **API to S3.** Presigned URLs scoped to one object and short TTL; the
    bucket is private.
-5. **API/workers to external providers.** Only the minimum content required for
-   the feature is sent. AI provider requests use a user/tenant-configured
-   credential and are recorded in the usage ledger; see
-   [security-privacy.md](security-privacy.md).
+5. **API/workers to external providers.** Embeddings never cross this boundary:
+   chunk and query embeddings run locally with multilingual-e5-small
+   (ADR [0029](decisions/0029-local-embeddings-e5-small.md)). Only chat and
+   optional rerank requests reach external providers, with the minimum content
+   required for the feature, a user/tenant-configured credential and an
+   `ai_usage` record; see [security-privacy.md](security-privacy.md).
 
 ## Primary data flows
 
@@ -89,9 +93,11 @@ flowchart LR
    Postgres as a new document version through the API or a signed worker
    callback. Postgres holds the canonical BlockNote JSON.
 5. Saving marks search state stale; an outbox event triggers reindexing.
-   Embedding jobs run only when the workspace explicitly opted into semantic
-   search and has a usable user/tenant embedding provider; every AI call is
-   metered in the usage ledger.
+   Local embedding jobs run only when the workspace explicitly opted into
+   semantic search; they use the local multilingual-e5-small model (ADR
+   [0029](decisions/0029-local-embeddings-e5-small.md)) and need no external
+   provider credentials. Local calls and external AI calls are both recorded
+   in the usage ledger.
 
 ### Quick capture
 
@@ -106,11 +112,13 @@ flowchart LR
 
 1. Query goes to the Python API (search endpoint).
 2. Baseline: Postgres full-text search with tenant-scoped RLS, always available
-   and with no AI calls. If semantic search is enabled by the workspace with a
-   configured BYO embedding provider and embeddings exist, vector candidates
-   come from pgvector and results are fused.
-3. If opt-in reranking is enabled and configured, it reorders the shortlist
-   and records usage.
+   and with no AI calls. If semantic search is enabled by the workspace, the
+   query is embedded locally with multilingual-e5-small (ADR
+   [0029](decisions/0029-local-embeddings-e5-small.md)), vector candidates come
+   from pgvector and results are fused.
+3. If opt-in reranking is enabled and configured (local reranker planned;
+   external Cohere/Voyage optional), it reorders the shortlist and records
+   usage.
 4. If a search engine projection is enabled, it serves instant/prefix queries
    and returns document IDs; the API hydrates results from Postgres.
 

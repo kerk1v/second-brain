@@ -1,8 +1,14 @@
 # 0028 — Phase 4 retrieval defaults: chunking, hybrid fusion, reranking and graph limits
 
-- Status: Accepted
+- Status: Accepted; the embedding-model/dimension default is superseded by
+  [0029](0029-local-embeddings-e5-small.md)
 - Date: 2026-12-18
 - Deciders: repository owner (kerk1v)
+
+> **Superseded in part:** ADR [0029](0029-local-embeddings-e5-small.md) replaces
+> the OpenAI `text-embedding-3-small` (1536 dims) embedding default with the
+> local CPU `intfloat/multilingual-e5-small` model (384 dims). Chunk size and
+> overlap, hybrid fusion, rerank depth and graph limits remain in force.
 
 ## Context
 

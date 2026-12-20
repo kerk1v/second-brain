@@ -1,8 +1,15 @@
 # 0025 — Phase 4 BYO provider registry: capability-driven OpenAI, Anthropic and DeepSeek; OpenAI embeddings; Cohere and Voyage rerankers
 
-- Status: Accepted
+- Status: Accepted; the external embedding provider decision is superseded by
+  [0029](0029-local-embeddings-e5-small.md)
 - Date: 2026-12-18
 - Deciders: repository owner (kerk1v)
+
+> **Superseded in part:** ADR [0029](0029-local-embeddings-e5-small.md) replaces
+> external provider embeddings with local CPU embeddings
+> (`intfloat/multilingual-e5-small`, 384 dims). The provider registry for
+> chat/reasoning providers, credential handling, and the optional Cohere/Voyage
+> rerankers from this ADR remain in force.
 
 ## Context
 
