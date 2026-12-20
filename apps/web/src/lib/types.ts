@@ -196,6 +196,7 @@ export interface AIProvider {
   label: string;
   capabilities: string[];
   default_models: Record<string, string>;
+  requires_credentials: boolean;
   models: AIProviderModel[];
 }
 
@@ -233,8 +234,8 @@ export interface WorkspaceAISettings {
   reembed_target_provider: string | null;
   reembed_target_model: string | null;
   reembed_target_generation: string | null;
-  embedding_credential_configured: boolean;
-  rerank_credential_configured: boolean;
+  embedding_ready: boolean;
+  rerank_ready: boolean;
   user_monthly_budget_usd: number | null;
 }
 

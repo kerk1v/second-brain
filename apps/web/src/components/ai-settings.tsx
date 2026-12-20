@@ -76,10 +76,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
 
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [semanticEnabled, setSemanticEnabled] = useState(false);
-  const [embeddingProvider, setEmbeddingProvider] = useState("openai");
+  const [embeddingProvider, setEmbeddingProvider] = useState("local");
   const [embeddingModel, setEmbeddingModel] = useState("");
   const [rerankEnabled, setRerankEnabled] = useState(false);
-  const [rerankProvider, setRerankProvider] = useState("cohere");
+  const [rerankProvider, setRerankProvider] = useState("local");
   const [rerankModel, setRerankModel] = useState("");
   const [allowPersonal, setAllowPersonal] = useState(true);
   const [monthlyBudget, setMonthlyBudget] = useState("");
@@ -104,10 +104,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
       // One-time form hydration from the settings query result.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSemanticEnabled(data.semantic_enabled);
-      setEmbeddingProvider(data.embedding_provider ?? "openai");
+      setEmbeddingProvider(data.embedding_provider ?? "local");
       setEmbeddingModel(data.embedding_model ?? "");
       setRerankEnabled(data.rerank_enabled);
-      setRerankProvider(data.rerank_provider ?? "cohere");
+      setRerankProvider(data.rerank_provider ?? "local");
       setRerankModel(data.rerank_model ?? "");
       setAllowPersonal(data.allow_personal_credentials);
       setMonthlyBudget(
@@ -125,6 +125,7 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
     }
   }, [settingsQuery.data, settingsLoaded]);
 
+  const credentialedProviders = providers.filter((p) => p.requires_credentials);
   const embeddingProviders = providers.filter((p) => p.capabilities.includes("embeddings"));
   const rerankProviders = providers.filter((p) => p.capabilities.includes("rerank"));
   const embeddingModels =
@@ -136,7 +137,9 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
       .find((p) => p.id === rerankProvider)
       ?.models.filter((m) => m.capabilities.includes("rerank")) ?? [];
 
-  const selectedCredentialProvider = providers.find((p) => p.id === credentialProvider);
+  const selectedCredentialProvider = credentialedProviders.find(
+    (p) => p.id === credentialProvider,
+  );
   const selectedDefaultModel = selectedCredentialProvider?.models.find(
     (m) => m.model === defaultModel,
   );
@@ -445,7 +448,7 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                   onChange={(event) => {
                     const next = event.target.value;
                     setCredentialProvider(next);
-                    const spec = providers.find((p) => p.id === next);
+                    const spec = credentialedProviders.find((p) => p.id === next);
                     const preferred =
                       spec?.default_models.chat ??
                       spec?.models[0]?.model ??
@@ -455,7 +458,7 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                   }}
                   className="h-9 rounded-md border border-border bg-card px-2 text-sm"
                 >
-                  {providers.map((provider) => (
+                  {credentialedProviders.map((provider) => (
                     <option key={provider.id} value={provider.id}>
                       {provider.label}
                     </option>
@@ -578,9 +581,7 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                   })}
                 </p>
               ) : null}
-              {settingsQuery.data && !settingsQuery.data.embedding_credential_configured ? (
-                <p className="text-xs text-muted-foreground">{t("ai.needEmbeddingCredential")}</p>
-              ) : null}
+              <p className="text-xs text-muted-foreground">{t("ai.localModelsNote")}</p>
               <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.embeddingProvider")}</span>

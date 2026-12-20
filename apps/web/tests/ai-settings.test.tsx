@@ -19,8 +19,9 @@ const providers = [
   {
     id: "openai",
     label: "OpenAI",
-    capabilities: ["chat", "embeddings", "reasoning"],
-    default_models: { chat: "gpt-4.1", embeddings: "text-embedding-3-small" },
+    capabilities: ["chat", "reasoning"],
+    default_models: { chat: "gpt-4.1" },
+    requires_credentials: true,
     models: [
       {
         model: "gpt-4.1",
@@ -30,18 +31,11 @@ const providers = [
         context_window: 1000000,
       },
       {
-        model: "text-embedding-3-small",
-        capabilities: ["embeddings"],
-        dimensions: [1536],
-        reasoning_efforts: [],
-        context_window: null,
-      },
-      {
-        model: "text-embedding-3-large",
-        capabilities: ["embeddings"],
-        dimensions: [1536, 3072],
-        reasoning_efforts: [],
-        context_window: null,
+        model: "o4-mini",
+        capabilities: ["chat", "reasoning"],
+        dimensions: [],
+        reasoning_efforts: ["low", "medium", "high"],
+        context_window: 200000,
       },
     ],
   },
@@ -50,6 +44,7 @@ const providers = [
     label: "Anthropic",
     capabilities: ["chat", "reasoning"],
     default_models: { chat: "claude-sonnet-4-5" },
+    requires_credentials: true,
     models: [
       {
         model: "claude-sonnet-4-5",
@@ -61,13 +56,24 @@ const providers = [
     ],
   },
   {
-    id: "cohere",
-    label: "Cohere",
-    capabilities: ["rerank"],
-    default_models: { rerank: "rerank-v3.5" },
+    id: "local",
+    label: "Local (CPU)",
+    capabilities: ["embeddings", "rerank"],
+    default_models: {
+      embeddings: "intfloat/multilingual-e5-small",
+      rerank: "ms-marco-MiniLM-L-6-v2",
+    },
+    requires_credentials: false,
     models: [
       {
-        model: "rerank-v3.5",
+        model: "intfloat/multilingual-e5-small",
+        capabilities: ["embeddings"],
+        dimensions: [384],
+        reasoning_efforts: [],
+        context_window: null,
+      },
+      {
+        model: "ms-marco-MiniLM-L-6-v2",
         capabilities: ["rerank"],
         dimensions: [],
         reasoning_efforts: [],
@@ -79,13 +85,13 @@ const providers = [
 
 const baseSettings = {
   semantic_enabled: false,
-  embedding_provider: null,
-  embedding_model: null,
-  embedding_dimensions: 1536,
+  embedding_provider: "local",
+  embedding_model: "intfloat/multilingual-e5-small",
+  embedding_dimensions: 384,
   embedding_generation: "gen-default",
   rerank_enabled: false,
-  rerank_provider: null,
-  rerank_model: null,
+  rerank_provider: "local",
+  rerank_model: "ms-marco-MiniLM-L-6-v2",
   monthly_budget_usd: null,
   soft_warning_percent: 80,
   allow_personal_credentials: true,
@@ -93,8 +99,8 @@ const baseSettings = {
   reembed_target_provider: null,
   reembed_target_model: null,
   reembed_target_generation: null,
-  embedding_credential_configured: true,
-  rerank_credential_configured: false,
+  embedding_ready: true,
+  rerank_ready: true,
   user_monthly_budget_usd: null,
 };
 
@@ -113,8 +119,8 @@ const usage = {
     by_feature: [{ feature: "query_embedding", requests: 2, total_tokens: 1000, estimated_cost: 0.12 }],
     by_model: [
       {
-        provider: "openai",
-        model: "text-embedding-3-small",
+        provider: "local",
+        model: "intfloat/multilingual-e5-small",
         requests: 2,
         total_tokens: 1000,
         estimated_cost: 0.12,
@@ -165,7 +171,7 @@ function makeFetchMock() {
             label: "Workspace OpenAI",
             credential_hint: "val…3456",
             status: "active",
-            config: { default_model: "text-embedding-3-small" },
+            config: { default_model: "gpt-4.1" },
             last_verified_at: null,
             created_at: "2026-12-19T10:00:00Z",
             updated_at: "2026-12-19T10:00:00Z",
@@ -191,7 +197,7 @@ function makeFetchMock() {
       );
     }
     if (url.endsWith("/ai/credentials/cred-1/verify") && method === "POST") {
-      return json({ status: "verified", provider: "openai", models: ["text-embedding-3-small"] });
+      return json({ status: "verified", provider: "openai", models: ["gpt-4.1"] });
     }
     if (url.endsWith("/ai/settings") && method === "GET") {
       return json(currentSettings);
@@ -246,6 +252,11 @@ describe("AISettings", () => {
     expect(screen.getByText(/Requests: 2/)).toBeInTheDocument();
     expect(screen.getByText(/Approaching the monthly budget/)).toBeInTheDocument();
     expect(screen.getByText(/val…3456/)).toBeInTheDocument();
+    const providerOptions = Array.from(
+      (screen.getByLabelText("Provider") as HTMLSelectElement).options,
+    ).map((option) => option.value);
+    expect(providerOptions).toContain("openai");
+    expect(providerOptions).not.toContain("local");
     expect(screen.getAllByText(/Estimated cost/).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Verify" }));
@@ -276,7 +287,7 @@ describe("AISettings", () => {
 
     await user.click(screen.getByLabelText("Semantic search (embeddings)"));
     fireEvent.change(screen.getByLabelText("Embedding model"), {
-      target: { value: "text-embedding-3-small" },
+      target: { value: "intfloat/multilingual-e5-small" },
     });
     await user.type(screen.getByLabelText("Monthly budget (USD)"), "10");
     await user.click(screen.getByRole("button", { name: "Save AI settings" }));
@@ -289,8 +300,8 @@ describe("AISettings", () => {
       expect(patch).toBeTruthy();
       const body = JSON.parse((patch?.[1] as RequestInit).body as string);
       expect(body.semantic_enabled).toBe(true);
-      expect(body.embedding_provider).toBe("openai");
-      expect(body.embedding_model).toBe("text-embedding-3-small");
+      expect(body.embedding_provider).toBe("local");
+      expect(body.embedding_model).toBe("intfloat/multilingual-e5-small");
       expect(body.monthly_budget_usd).toBe(10);
       expect(body.allow_personal_credentials).toBe(true);
     });
