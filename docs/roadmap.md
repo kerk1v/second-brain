@@ -210,11 +210,14 @@ page with Restore and confirmed permanent delete (removes attachments/objects,
 derived data and clears incoming link targets). Backend tests: 119; web tests:
 69. Automatic grace-window purge remains future work.
 
-Post-Phase-4 layout exploration: four ADHD-friendly layout mockups are served
-under `/mockups` (index plus quiet-rail, spotlight, command-deck and
-triage-desk variants) with a cookie-backed “Choose this layout” control, for
-the owner to pick a direction before replacing the current chrome. See
-[frontend.md](frontend.md#layout-mockups-mockups).
+Post-Phase-4 layout themes (ADR [0034](decisions/0034-four-themes-quiet-rail-default.md)):
+the four mockup directions are implemented as real themes — Quiet Rail
+(default), Spotlight, Command Deck and Triage Desk — with per-theme shells,
+palettes and Now dashboards over real APIs. The choice is saved per user in
+workspace preferences (`theme`, default `quiet-rail`) and changed from
+Settings → Appearance or the shell Theme select; failed saves revert with an
+alert. The `/mockups` gallery remains a static design reference. Backend tests:
+119; web tests: 91.
 
 Post-Phase-4 note linking (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)):
 inline `wikiLink` nodes in the TipTap editor, toolbar note picker with

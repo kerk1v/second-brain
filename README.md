@@ -24,8 +24,12 @@ providers. The editor is TipTap (ProseMirror) with inline attachment images
 and inline note links (`wikiLink` nodes created from a note picker or
 `[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Notes are
 soft-deleted from lists and the editor into a visible Trash with restore,
-Undo and confirmed permanent delete (ADR 0033). Chat-style AI features
-(Phase 5) and later phases remain design-only until approved.
+Undo and confirmed permanent delete (ADR 0033). The four layout directions —
+Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
+implemented as selectable workspace themes with palettes, shell chrome and Now
+dashboards; the choice is saved per user in workspace preferences (ADR 0034).
+Chat-style AI features (Phase 5) and later phases remain design-only until
+approved.
 
 ## Design goals
 

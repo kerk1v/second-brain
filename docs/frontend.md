@@ -196,26 +196,47 @@ Playwright, accessibility and keyboard flows included; see
 - i18n library choice and translation catalog format (implementation detail
   for Phase 2).
 
-## Layout mockups (`/mockups`)
+## Layout themes and mockups (`/mockups`)
 
-Four ADHD-friendly layout directions for the workspace are served as static
-mockups under `/mockups` (public test route, sample data only):
+The four ADHD-friendly layout directions are implemented as selectable themes
+(ADR [0034](decisions/0034-four-themes-quiet-rail-default.md)):
 
-- `/mockups` — index comparing the four directions with wireframe previews.
-- `/mockups/quiet-rail` — stable left sidebar, focused main column, quiet
-  daily rail (reminders/focus/spaces).
-- `/mockups/spotlight` — minimal chrome, single centered column, one “continue
-  where you left off” hero card and a capture box.
-- `/mockups/command-deck` — keyboard-first three-pane layout with command bar,
-  pinned/recent list, editor preview, command palette and status dock.
-- `/mockups/triage-desk` — Inbox / Doing now (WIP limit of 3) / Later board.
+- **Quiet Rail** (default) — sticky left sidebar, focused `max-w-6xl` main
+  column and, on Now, a quiet daily rail (Today reminders, Focus card, Spaces).
+  Now shows the date and greeting, a “Right now” pinned hero (max 3), capture,
+  and “Pick up where you left off” with pin/unpin.
+- **Spotlight** — minimal chrome, single centred `max-w-3xl` column, footer
+  navigation. Now shows “One thing at a time” (first pinned note or latest
+  recent, Resume writing, Switch note, pinned chips + “Max three pinned”),
+  capture and recent cards.
+- **Command Deck** — icon rail, command-bar link to Search, pinned/recent list
+  pane, preview pane (loads document plaintext), command palette panel (Search
+  `/`, Graph `G`, Focus `F`, Inbox, Settings) with Today reminders, and a status
+  dock with shortcut hints.
+- **Triage Desk** — three soft columns: Inbox (`scope=inbox`, Move to Doing
+  pins a note), Doing now (pinned notes, `n of 3`, dashed add slot, unpin), and
+  Later (recent non-inbox notes, Move to Doing). No red counters or streaks.
+
+**Choosing and saving a theme.** Settings → **Appearance** shows four cards
+with wireframe previews; each shell also has a compact Theme select. The choice
+is saved per user per workspace with
+`PUT /v1/workspaces/{tenant}/preferences {theme}` in
+`user_workspace_preferences.settings.theme` (default `quiet-rail`, unknown
+values rejected with 422). The workspace layout reads the saved theme on the
+server and falls back to Quiet Rail if it cannot. A failed save reverts the
+theme and shows a dismissible alert; the controls are disabled while saving.
+Theme palettes are CSS variables per `[data-theme]`; Triage Desk uses violet
+`#6d5bd0`. Focus Mode hides theme chrome in every theme and keeps a centred
+`max-w-3xl` frame. Shell shortcuts (ignored while typing): `F` Focus Mode, `G`
+Graph, `/` Search; Quick Capture keeps `Alt+C`.
 
 Shared ADHD-friendly rules in all four: one primary action per view, pinned
 working set capped at three notes, status with icon plus text (no red counters
 or streaks), capture without required metadata, Focus Mode one action away,
-reduced-motion respected, optional quiet reminders/timer.
+reduced-motion respected, optional quiet reminders.
 
-Each mockup and index card has a “Choose this layout” button that stores the
-choice in a `sb_mockup_choice` cookie (one year, path `/`); the index and each
-mockup read the cookie server-side to show the current selection. The choice is
-only a design signal — no application layout is switched automatically.
+The static design gallery remains under `/mockups` (public test route, sample
+data only): `/mockups` plus `/mockups/quiet-rail`, `/mockups/spotlight`,
+`/mockups/command-deck` and `/mockups/triage-desk`. Its “Choose this layout”
+button stores only the gallery cookie `sb_mockup_choice`; it does not change
+the live theme (use Settings → Appearance or the shell Theme select).
