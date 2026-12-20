@@ -4,11 +4,11 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 4 implemented.** Phases 1–3 (foundations; BlockNote editor
-with version history, capture/Inbox, Now/Focus Mode, spaces/tags/wiki links/
-backlinks, Silo attachments, FTS search, PWA/Capacitor, English/Spanish UI,
-reminders/quiet hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime
-editing with presence, snapshots and offline editing/drafts) and Phase 4
+**Status: Phase 4 implemented.** Phases 1–3 (foundations; editor with version
+history, capture/Inbox, Now/Focus Mode, spaces/tags/links/backlinks, Silo
+attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
+hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
+presence, snapshots and offline editing/drafts) and Phase 4
 (capability-driven BYO provider registry for OpenAI, Anthropic and DeepSeek
 chat/reasoning providers; AES-256-GCM encrypted tenant/personal credentials;
 opt-in semantic indexing with local CPU embeddings `intfloat/multilingual-e5-small`
@@ -20,8 +20,10 @@ accessible list alternative) are implemented and deployed to
 https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
 in this environment). External AI providers are optional and used only for
 chat/reasoning (Phase 5); embeddings and reranking never call external
-providers. Chat-style AI features (Phase 5) and later phases remain design-only
-until approved.
+providers. The editor is TipTap (ProseMirror) with inline attachment images
+and inline note links (`wikiLink` nodes created from a note picker or
+`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Chat-style
+AI features (Phase 5) and later phases remain design-only until approved.
 
 ## Design goals
 

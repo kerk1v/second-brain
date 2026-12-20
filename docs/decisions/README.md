@@ -90,3 +90,4 @@ operational checks).
 - [0029 — Local CPU embeddings with multilingual-e5-small; no external embedding providers](0029-local-embeddings-e5-small.md) — Accepted; implemented with [0030](0030-local-reranker-ms-marco-minilm.md)
 - [0030 — Local CPU reranking with ms-marco-MiniLM-L-6-v2; external embedding and rerank providers removed](0030-local-reranker-ms-marco-minilm.md) — Accepted
 - [0031 — Editor: TipTap (ProseMirror) replaces BlockNote; content schema v2 with inline attachment images](0031-editor-tiptap-images-v2.md) — Accepted
+- [0032 — Wiki links as inline wikiLink nodes in the editor, synced to document_links and the graph](0032-wikilink-nodes-editor-graph.md) — Accepted

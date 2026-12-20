@@ -31,6 +31,10 @@ Explicit, user-created relationships first:
 1. **Wiki links / mentions** (`document_links` with `link_type = 'wiki'` or
    `'mention'`) — directed edge from source to target. Backlinks are the
    reverse traversal. **These are the only edges in the Phase 4 graph.**
+   Links are created from the editor as inline `wikiLink` nodes (toolbar note
+   picker or `[[Title]]` input rule) and synced by the API to `document_links`
+   (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)); plain
+   `[[Title]]` text remains supported.
 2. **Tags** — not a Phase 4 edge; possible later as a toggleable tag hub node.
 3. **Attachments / embeds** — not a Phase 4 edge; possible later as a
    toggleable node.

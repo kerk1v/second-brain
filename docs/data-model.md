@@ -46,7 +46,7 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 | `document_versions` | `id`, `tenant_id`, `document_id`, `version`, `content jsonb`, `title`, `created_by`, `created_at`, `source` | Immutable snapshots for history and conflict recovery. Retained indefinitely while the workspace exists (ADR 0004). |
 | `tags` | `id`, `tenant_id`, `name`, `color`, unique `(tenant_id, lower(name))` | Flat tags; hierarchy is out of scope for phase 1. |
 | `document_tags` | `(tenant_id, document_id, tag_id)` PK | Composite FKs include `tenant_id`. |
-| `document_links` | `id`, `tenant_id`, `source_document_id`, `target_document_id nullable`, `target_title`, `link_type`, `created_at` | Mentions and internal links extracted from blocks. Enables backlinks and the graph. |
+| `document_links` | `id`, `tenant_id`, `source_document_id`, `target_document_id nullable`, `target_title`, `link_type`, `created_at` | Internal links extracted from editor `wikiLink` nodes and `[[Title]]` plaintext on save (resolved by live document id or exact title; unresolved links keep a null target). Enables backlinks and the graph. |
 | `attachments` | `id`, `tenant_id`, `document_id nullable`, `s3_key`, `filename`, `content_type`, `size_bytes`, `sha256`, `status`, `created_by`, `created_at`, `deleted_at` | Metadata only; bytes live in S3. `status`: `pending`, `uploaded`, `scanning`, `ready`, `quarantined`, `deleted`. |
 | `pins` | `(tenant_id, user_id, document_id)` PK, `position`, `created_at` | "Now" view: a small user-pinned set (for example max 3). |
 
@@ -144,7 +144,9 @@ Notes on this snippet:
   `/v1/workspaces/{tenant}/attachments/{id}/content` proxy.
 - `plaintext` is derived deterministically from the document on save and is
   used for search, embeddings, previews and screen-reader summaries.
-- Links and wiki-link mentions are extracted on save into `document_links`.
+- Links are extracted on save from inline `wikiLink` nodes (attrs
+  `documentId`, `title`) and `[[Title]]` plaintext into `document_links`
+  (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)).
 
 ## Full-text search
 

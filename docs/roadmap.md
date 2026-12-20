@@ -203,6 +203,13 @@ embeddings and reranking, dimension-aware `vector(384)` storage with migration
 `0005_phase4_local_models`, local model cache volume, registry/settings/UI
 simplification and tests. External providers are chat/reasoning only.
 
+Post-Phase-4 note linking (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)):
+inline `wikiLink` nodes in the TipTap editor, toolbar note picker with
+title-filtered document search, `[[Title]]` input rule, backend sync of nodes
+and plaintext to `document_links` (resolved by live id/title, ghosts for
+unresolved), graph/backlinks coverage. Backend tests: 115; web tests: 57;
+realtime tests: 9.
+
 Post-Phase-4 editor replacement (ADR [0031](decisions/0031-editor-tiptap-images-v2.md)):
 BlockNote was replaced by TipTap 3 (ProseMirror) with a WYSIWYG toolbar and
 inline attachment images. Content schema is now v2

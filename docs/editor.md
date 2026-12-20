@@ -44,9 +44,10 @@ Hocuspocus server ([realtime.md](realtime.md)).
 | Blockquote, code block, horizontal rule | Quotes, code, dividers. |
 | Link, bold, italic, underline, strike, code | Inline marks. |
 | Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy. |
+| wikiLink (inline) | Link to another note (`documentId`, `title`), inserted from the note picker or `[[Title]]` input rule; stored in `document_links` and shown in the graph. |
 
-Future custom nodes (callouts, wiki-link inline nodes, AI suggestions) are
-additive and must degrade to readable text for older clients.
+Future custom nodes (callouts, AI suggestions) are additive and must degrade
+to readable text for older clients.
 
 ## Editing experience
 
@@ -58,8 +59,13 @@ additive and must degrade to readable text for older clients.
   as an inline node with the returned `attachmentId`.
 - Markdown-style input shortcuts come from TipTap StarterKit (headings, lists,
   blockquote, code block); task lists from `@tiptap/extension-list`.
-- Wiki links `[[Title]]` are extracted from plaintext on save (picker UI is a
-  later enhancement).
+- Note links: the toolbar **Link to note** button opens a searchable picker of
+  workspace notes (`GET /v1/workspaces/{tenant}/documents?q=...`) and inserts
+  an inline `wikiLink` node with `documentId` and `title`. Typing `[[Title]]`
+  is converted by an input rule into an unresolved `wikiLink` node that the
+  backend resolves by exact title on save. Resolved links render as anchors
+  to `/app/{workspace}/doc/{id}`; unresolved links render as dashed,
+  non-navigable spans. See [Links and backlinks](#links-and-backlinks).
 - Undo/redo is local for single-user editing; in collaborative mode the Yjs
   undo manager (`Collaboration` extension) replaces StarterKit history and
   does not revert other users' edits.
@@ -126,13 +132,25 @@ never shown as a blocking modal.
 
 ## Links and backlinks
 
-- Typing `[[` opens a tenant-scoped picker of documents; selecting one creates
-  a wiki link block/inline mention. If the title does not exist, the user can
-  create the target document.
-- Links are resolved by document ID when available; a title-only link is
-  resolved on save and recorded in `document_links`.
-- Backlinks panel lists documents in the same tenant linking to the current
-  note. Deleted targets show as unresolved, not as errors.
+- **Creating links:** select **Link to note** in the toolbar, search the
+  workspace notes (title filter, tenant-scoped) and choose a target. An inline
+  `wikiLink` node is inserted at the cursor with the target's `documentId` and
+  title. Typing `[[Title]]` converts to an unresolved `wikiLink` node; on save
+  the backend resolves it by exact title to a live document in the same
+  tenant. The picker excludes the current note.
+- **Rendering:** resolved links are anchors to
+  `/app/{workspace}/doc/{documentId}` (clicking in read-only mode navigates;
+  in editing mode the node is selectable); unresolved links are dashed spans.
+- **Sync:** on create, capture, update, version restore and realtime snapshots,
+  the API extracts `wikiLink` nodes plus `[[Title]]` plaintext matches into
+  `document_links` (link type `wiki`), resolving by live tenant document id
+  first and exact title second; unresolved links keep a null target. Deleted
+  or cross-tenant document ids never resolve. Duplicate titles/ids are
+  deduplicated. `plaintext` contains `[[Title]]` for wikiLink nodes.
+- **Graph and backlinks:** resolved links appear as edges in the local and
+  workspace graph views and as backlinks on the target note; unresolved links
+  appear as ghost nodes in the local graph. There is no create-new-note action
+  in the picker yet.
 - Link extraction ignores code blocks and plain URLs unless explicitly tagged.
 
 ## Attachments in the editor
@@ -180,7 +198,9 @@ never shown as a blocking modal.
 - Schema tests: legacy BlockNote blocks → v2 ProseMirror conversion, v2
   validation/normalisation, plaintext extraction and plaintext capture.
 - Extension tests: attachment image rendering/parsing through the proxy,
-  task lists, headings, marks and links.
+  task lists, headings, marks and links; wikiLink node rendering (resolved
+  anchor/workspace URL, unresolved span), parsing and round-trip; picker
+  search/exclude-current/insert-node flow.
 - Surface tests: editor render, toolbar, inline image insertion from upload,
   read-only mode.
 - Save/collision/offline tests with API stubs; realtime snapshot/load tests
@@ -191,5 +211,6 @@ never shown as a blocking modal.
 ## Open decisions
 
 - Commenting/mentions scope beyond wiki links.
-- Slash-command menu and wiki-link picker UI on top of TipTap.
+- Slash-command menu on top of TipTap.
+- Creating a new note directly from the note-link picker.
 - Comments/suggestions and AI suggestion nodes in the editor.
