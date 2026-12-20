@@ -113,6 +113,14 @@ class DocumentListResponse(BaseModel):
     next_cursor: str | None = None
 
 
+class TrashItem(DocumentSummary):
+    deleted_at: datetime
+
+
+class TrashListResponse(BaseModel):
+    items: list[TrashItem]
+
+
 class VersionSummary(BaseModel):
     id: uuid.UUID
     version: int

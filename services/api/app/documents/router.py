@@ -28,6 +28,8 @@ from app.documents.schemas import (
     DocumentSummary,
     DocumentUpdate,
     RestoreRequest,
+    TrashItem,
+    TrashListResponse,
     VersionDetail,
     VersionListResponse,
     VersionSummary,
@@ -44,7 +46,15 @@ from app.documents.service import (
 )
 from app.errors import ProblemException
 from app.ids import new_uuid7
-from app.models import document_links, document_versions, documents, pins
+from app.models import (
+    attachments,
+    document_links,
+    document_versions,
+    documents,
+    notifications,
+    pins,
+    reminders,
+)
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}", tags=["documents"])
@@ -294,6 +304,186 @@ async def quick_capture(
         detail = await document_detail_dict(conn, tenant_id, doc_id)
     assert detail is not None
     return _detail(detail)
+
+
+@router.get("/trash", response_model=TrashListResponse)
+async def list_trash(
+    tenant_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> TrashListResponse:
+    """List soft-deleted notes for this workspace, newest deletion first."""
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    stmt = (
+        select(
+            documents.c.id,
+            documents.c.title,
+            documents.c.version,
+            documents.c.created_at,
+            documents.c.updated_at,
+            documents.c.space_id,
+            documents.c.inbox,
+            documents.c.deleted_at,
+        )
+        .where(
+            documents.c.tenant_id == tenant_id,
+            documents.c.deleted_at.is_not(None),
+        )
+        .order_by(documents.c.deleted_at.desc(), documents.c.id.desc())
+        .limit(limit)
+    )
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        rows = (await conn.execute(stmt)).mappings().all()
+    return TrashListResponse(items=[TrashItem.model_validate(dict(row)) for row in rows])
+
+
+@router.post("/documents/{document_id}/restore", response_model=DocumentDetail)
+async def restore_deleted_document(
+    tenant_id: uuid.UUID,
+    document_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> DocumentDetail:
+    """Restore a soft-deleted note from Trash. Restoring a live note is a no-op."""
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(documents.c.id, documents.c.deleted_at)
+                    .where(
+                        documents.c.id == document_id,
+                        documents.c.tenant_id == tenant_id,
+                    )
+                    .with_for_update()
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise _not_found()
+        if row["deleted_at"] is not None:
+            await conn.execute(
+                update(documents)
+                .where(
+                    documents.c.id == document_id,
+                    documents.c.tenant_id == tenant_id,
+                )
+                .values(
+                    deleted_at=None,
+                    updated_at=func.now(),
+                    updated_by=principal.user_id,
+                )
+            )
+            await enqueue_outbox(
+                conn,
+                tenant_id=tenant_id,
+                event_type="document.changed",
+                aggregate_type="document",
+                aggregate_id=document_id,
+                payload={"document_id": str(document_id)},
+            )
+        detail = await document_detail_dict(conn, tenant_id, document_id)
+    if detail is None:
+        raise _not_found()
+    return _detail(detail)
+
+
+@router.delete("/trash/{document_id}", status_code=204)
+async def purge_trashed_document(
+    tenant_id: uuid.UUID,
+    document_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    """Permanently delete a note that is already in Trash.
+
+    Removes the document row and everything that belongs only to it
+    (versions, tags, chunks, realtime state, pins, reminders, attachments and
+    their stored objects). Links from other notes to this note become
+    unresolved (target cleared) so their link text remains. Tenant-scoped
+    outbox cleanup is queued for the search projection.
+    """
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    storage = getattr(request.app.state, "s3_storage", None)
+    object_keys: list[str] = []
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            await conn.execute(
+                select(documents.c.id)
+                .where(
+                    documents.c.id == document_id,
+                    documents.c.tenant_id == tenant_id,
+                    documents.c.deleted_at.is_not(None),
+                )
+                .with_for_update()
+            )
+        ).first()
+        if row is None:
+            raise _not_found()
+        attachment_rows = (
+            await conn.execute(
+                select(attachments.c.s3_key, attachments.c.preview_key).where(
+                    attachments.c.tenant_id == tenant_id,
+                    attachments.c.document_id == document_id,
+                )
+            )
+        ).all()
+        object_keys = [key for key, preview in attachment_rows if key]
+        object_keys.extend(preview for _, preview in attachment_rows if preview)
+        reminder_ids = select(reminders.c.id).where(
+            reminders.c.tenant_id == tenant_id,
+            reminders.c.document_id == document_id,
+        )
+        await conn.execute(
+            delete(notifications).where(
+                notifications.c.tenant_id == tenant_id,
+                notifications.c.reminder_id.in_(reminder_ids),
+            )
+        )
+        await conn.execute(
+            delete(reminders).where(
+                reminders.c.tenant_id == tenant_id,
+                reminders.c.document_id == document_id,
+            )
+        )
+        await conn.execute(
+            delete(attachments).where(
+                attachments.c.tenant_id == tenant_id,
+                attachments.c.document_id == document_id,
+            )
+        )
+        await conn.execute(
+            update(document_links)
+            .where(
+                document_links.c.tenant_id == tenant_id,
+                document_links.c.target_document_id == document_id,
+            )
+            .values(target_document_id=None)
+        )
+        await enqueue_outbox(
+            conn,
+            tenant_id=tenant_id,
+            event_type="document.deleted",
+            aggregate_type="document",
+            aggregate_id=document_id,
+            payload={"document_id": str(document_id)},
+        )
+        await conn.execute(
+            delete(documents).where(
+                documents.c.tenant_id == tenant_id,
+                documents.c.id == document_id,
+            )
+        )
+    if storage is not None:
+        for key in object_keys:
+            storage.delete_object(key)
+    return Response(status_code=204)
 
 
 @router.get("/documents/{document_id}", response_model=DocumentDetail)
