@@ -188,11 +188,14 @@ graph API + Cytoscape view are live. The catalog is
 Live checks included provider catalog/credential lifecycle without real keys,
 settings validation, user budget, local/workspace graph with a ghost node,
 Meilisearch projection via worker workflow (unique-term and typo search
-against the public URL), search reindex (8 documents synced) and the
-authenticated graph page. Remaining caveats: provider calls were verified
-with fake HTTP transports and live smoke checks without real provider keys;
-no formal search-load benchmark was run; graph edges are internal links only
-as decided.
+against the public URL), search reindex (8 documents synced), the
+authenticated graph page, and local model search on `secondbrain-test`
+(multilingual-e5-small embedded 9 documents with 384 dims and zero cost;
+hybrid search returned `mode=hybrid`, `degraded=false`, `reranked=true` with
+local query-embedding and rerank usage rows). Remaining caveats: external
+provider calls were verified with fake HTTP transports and live smoke checks
+without real provider keys; no formal search-load benchmark was run; graph
+edges are internal links only as decided.
 
 Local-model implementation (ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
 [0030](decisions/0030-local-reranker-ms-marco-minilm.md)) is complete: local

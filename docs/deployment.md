@@ -115,11 +115,13 @@ web publishable/secret keys). Production must not use dev auth
   and reranking uses `ms-marco-MiniLM-L-6-v2` via fastembed/ONNX Runtime in
   the API (query embedding/reranking) and worker (chunk embedding). Model
   weights are downloaded once into the `secondbrain-models-data` PVC mounted
-  at `/models` (`LOCAL_MODEL_CACHE_DIR=/models/fastembed`, ~220 MB); no AI
-  provider credential is needed. Allow a few hundred MB RAM and CPU headroom
-  per API/worker replica. Migration `0005_phase4_local_models` rebuilds
-  `document_chunks` as `vector(384)` and schedules a backfill for enabled
-  workspaces.
+  at `/models` (`LOCAL_MODEL_CACHE_DIR=/models/fastembed`, `HF_HOME=/models/huggingface`,
+  `HF_HUB_DISABLE_XET=1`, ~220 MB after both models); no AI provider
+  credential is needed. API and worker request 512Mi and have a 2Gi memory
+  limit (loading both ONNX models exceeded the earlier 512Mi limit and was
+  OOMKilled). Migration `0005_phase4_local_models` rebuilds `document_chunks`
+  as `vector(384)` and schedules a backfill for enabled workspaces; migration
+  `0006_phase4_local_defaults` sets local model DB defaults.
 - Local Compose includes a `meilisearch` service, local-only AI key /
   Meilisearch env values and a `modeldata` volume for the local model cache.
 
