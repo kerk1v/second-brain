@@ -211,7 +211,12 @@ inline attachment images. Content schema is now v2
 hashes and clears incompatible realtime Yjs states. The realtime server seeds
 and snapshots ProseMirror docs via `@tiptap/y-tiptap`; images use
 `attachmentId` and the authenticated `/attachments/{id}/content` proxy. Backend
-tests: 110; web tests: 53.
+tests: 110; web tests: 53. Verified live on `secondbrain-test`: migration 0007
+converted all 11 documents and 25 versions to v2; v2 create/patch with task
+lists and an image node round-trips with correct plaintext; image upload
+(presign/PUT/confirm) serves via the content proxy as `image/png`; Hocuspocus
+seeded a room from the v2 doc, a Yjs edit produced document version 2 with
+`source=realtime` and updated plaintext; realtime 9 tests and CI green.
 
 ## Phase 5 — AI layer (bring-your-own)
 

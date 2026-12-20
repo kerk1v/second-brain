@@ -1,6 +1,6 @@
 # 0031 — Editor: TipTap (ProseMirror) replaces BlockNote; content schema v2 with inline attachment images
 
-- Status: Accepted
+- Status: Accepted; implemented (migration `0007_phase4_editor_v2`)
 - Date: 2026-12-20
 - Deciders: repository owner (kerk1v)
 
