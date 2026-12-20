@@ -307,4 +307,11 @@ export const es: Record<MessageKey, string> = {
   "editor.redo": "Rehacer",
   "editor.imageUploadFailed": "No se pudo insertar la imagen. Inténtalo de nuevo.",
   "editor.chooseImage": "Elegir archivo de imagen",
+  "editor.linkToNote": "Enlazar nota",
+  "noteLink.title": "Enlazar a una nota",
+  "noteLink.search": "Buscar notas",
+  "noteLink.empty": "No se encontraron notas.",
+  "noteLink.loading": "Buscando…",
+  "noteLink.failed": "No se pudieron buscar notas.",
+  "noteLink.close": "Cerrar",
 };

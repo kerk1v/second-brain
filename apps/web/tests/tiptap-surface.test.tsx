@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -18,18 +19,24 @@ function renderSurface(overrides: Partial<Parameters<typeof TiptapSurface>[0]> =
     attachmentId: "att-1",
     filename: "photo.png",
   });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const utils = render(
-    <I18nProvider initialLocale="en">
-      <TiptapSurface
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider initialLocale="en">
+        <TiptapSurface
         tenantId="ws-1"
+        documentId="doc-1"
         initialDoc={initialDoc}
         editable
         ariaLabel="Content"
         onChange={onChange}
         uploadImage={uploadImage}
-        {...overrides}
-      />
-    </I18nProvider>,
+          {...overrides}
+        />
+      </I18nProvider>
+    </QueryClientProvider>,
   );
   return { ...utils, onChange, uploadImage };
 }
@@ -73,5 +80,95 @@ describe("TiptapSurface", () => {
     expect(editor).toHaveAttribute("contenteditable", "false");
     expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("inserts a note link from the picker and includes it in the document", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/documents?")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "doc-1",
+                title: "Current note",
+                version: 1,
+                created_at: "2026-12-20T10:00:00Z",
+                updated_at: "2026-12-20T10:00:00Z",
+                space_id: null,
+                inbox: true,
+              },
+              {
+                id: "doc-2",
+                title: "Target Note",
+                version: 1,
+                created_at: "2026-12-20T10:00:00Z",
+                updated_at: "2026-12-20T10:00:00Z",
+                space_id: null,
+                inbox: true,
+              },
+            ],
+            next_cursor: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Link to note" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link to a note" });
+    expect(dialog).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Target Note" })).toBeInTheDocument();
+    // The current note is excluded from the picker.
+    expect(screen.queryByRole("button", { name: "Current note" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Target Note" }));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"type":"wikiLink"') &&
+            JSON.stringify(doc).includes('"documentId":"doc-2"') &&
+            JSON.stringify(doc).includes('"title":"Target Note"'),
+        ),
+      ).toBe(true);
+    });
+    const link = screen
+      .getByRole("textbox", { name: "Content" })
+      .querySelector("a.wiki-link");
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute("href")).toBe("/app/ws-1/doc/doc-2");
+    expect(link?.textContent).toBe("Target Note");
+    expect(screen.queryByRole("dialog", { name: "Link to a note" })).not.toBeInTheDocument();
+  });
+
+  it("searches notes through the title filter in the picker", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      return new Response(
+        JSON.stringify({ items: [], next_cursor: null, url }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Link to note" }));
+    const search = await screen.findByLabelText("Search notes");
+    await user.type(search, "quarter");
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some((call) => String(call[0]).includes("q=quarter")),
+      ).toBe(true);
+    });
+    expect(await screen.findByText("No notes found.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Link to a note" })).not.toBeInTheDocument();
   });
 });

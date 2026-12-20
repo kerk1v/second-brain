@@ -1,8 +1,9 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorToolbar } from "@/components/editor-toolbar";
+import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
   useEditorImageInsert,
@@ -14,6 +15,7 @@ import type { EditorDoc } from "@/lib/types";
 
 export interface TiptapSurfaceProps {
   tenantId: string;
+  documentId: string;
   initialDoc: EditorDoc;
   editable: boolean;
   ariaLabel: string;
@@ -24,6 +26,7 @@ export interface TiptapSurfaceProps {
 
 export default function TiptapSurface({
   tenantId,
+  documentId,
   initialDoc,
   editable,
   ariaLabel,
@@ -32,6 +35,7 @@ export default function TiptapSurface({
   uploadImage,
 }: TiptapSurfaceProps) {
   const { t } = useI18n();
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
   const uploadRef = useRef(uploadImage);
   const initializingRef = useRef(true);
@@ -107,6 +111,22 @@ export default function TiptapSurface({
           uploading={uploading}
           onImageFiles={(files) => {
             void insertFiles(files);
+          }}
+          onPickNote={() => setLinkPickerOpen(true)}
+        />
+      ) : null}
+      {linkPickerOpen && editor ? (
+        <NoteLinkPicker
+          workspaceId={tenantId}
+          excludeDocumentId={documentId}
+          onClose={() => setLinkPickerOpen(false)}
+          onSelect={(doc) => {
+            editor
+              .chain()
+              .focus()
+              .insertWikiLink({ documentId: doc.id, title: doc.title.trim() || "Untitled" })
+              .run();
+            setLinkPickerOpen(false);
           }}
         />
       ) : null}

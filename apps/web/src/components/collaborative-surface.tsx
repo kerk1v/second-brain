@@ -9,6 +9,7 @@ import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { defaultSelectionBuilder } from "@tiptap/y-tiptap";
 import { EditorToolbar } from "@/components/editor-toolbar";
+import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
   useEditorImageInsert,
@@ -265,6 +266,7 @@ export default function CollaborativeSurface({
       {bundle ? (
         <CollaborativeEditor
           tenantId={tenantId}
+          documentId={documentId}
           bundle={bundle}
           realtime={realtime}
           editable={editable}
@@ -284,6 +286,7 @@ export default function CollaborativeSurface({
 
 function CollaborativeEditor({
   tenantId,
+  documentId,
   bundle,
   realtime,
   editable,
@@ -293,6 +296,7 @@ function CollaborativeEditor({
   uploadImage,
 }: {
   tenantId: string;
+  documentId: string;
   bundle: Bundle;
   realtime: RealtimeToken;
   editable: boolean;
@@ -302,6 +306,7 @@ function CollaborativeEditor({
   uploadImage: (file: File) => Promise<InsertedImage>;
 }) {
   const { t } = useI18n();
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
   const uploadRef = useRef(uploadImage);
   useEffect(() => {
@@ -414,6 +419,22 @@ function CollaborativeEditor({
           uploading={uploading}
           onImageFiles={(files) => {
             void insertFiles(files);
+          }}
+          onPickNote={() => setLinkPickerOpen(true)}
+        />
+      ) : null}
+      {linkPickerOpen && editor ? (
+        <NoteLinkPicker
+          workspaceId={tenantId}
+          excludeDocumentId={documentId}
+          onClose={() => setLinkPickerOpen(false)}
+          onSelect={(doc) => {
+            editor
+              .chain()
+              .focus()
+              .insertWikiLink({ documentId: doc.id, title: doc.title.trim() || "Untitled" })
+              .run();
+            setLinkPickerOpen(false);
           }}
         />
       ) : null}

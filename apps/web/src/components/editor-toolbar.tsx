@@ -11,6 +11,7 @@ interface EditorToolbarProps {
   editable: boolean;
   uploading: boolean;
   onImageFiles: (files: File[]) => void;
+  onPickNote: () => void;
 }
 
 function ToolbarButton({
@@ -48,6 +49,7 @@ export function EditorToolbar({
   editable,
   uploading,
   onImageFiles,
+  onPickNote,
 }: EditorToolbarProps) {
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -207,6 +209,9 @@ export function EditorToolbar({
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <ToolbarButton label={t("editor.link")} pressed={state?.link} onClick={setLink}>
         Link
+      </ToolbarButton>
+      <ToolbarButton label={t("editor.linkToNote")} onClick={onPickNote}>
+        {t("editor.linkToNote")}
       </ToolbarButton>
       <ToolbarButton
         label={t("editor.insertImage")}

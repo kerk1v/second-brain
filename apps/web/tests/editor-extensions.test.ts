@@ -105,3 +105,66 @@ describe("editor extensions", () => {
     expect(html).toContain('href="https://example.test"');
   });
 });
+
+describe("wiki link nodes", () => {
+  it("renders resolved wiki links with the workspace document URL", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "See " },
+              {
+                type: "wikiLink",
+                attrs: { documentId: "doc-2", title: "Target Note" },
+              },
+            ],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain('data-wiki-link="true"');
+    expect(html).toContain('data-document-id="doc-2"');
+    expect(html).toContain('href="/app/ws-1/doc/doc-2"');
+    expect(html).toContain("Target Note");
+  });
+
+  it("renders unresolved wiki links as non-navigable spans and parses them back", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "wikiLink", attrs: { documentId: null, title: "Future Note" } }],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain("<span");
+    expect(html).toContain("wiki-link--unresolved");
+    expect(html).not.toContain("href=");
+
+    const json = generateJSON(
+      '<p><a data-wiki-link="true" data-document-id="doc-3" data-title="Linked" href="/app/ws-1/doc/doc-3">Linked</a></p>',
+      extensions,
+    );
+    const paragraph = json.content?.[0];
+    const node = paragraph?.content?.find(
+      (item: { type?: string }) => item.type === "wikiLink",
+    );
+    expect(node?.attrs?.documentId).toBe("doc-3");
+    expect(node?.attrs?.title).toBe("Linked");
+
+    const roundtrip = generateJSON(html, extensions);
+    const unresolved = roundtrip.content?.[0]?.content?.find(
+      (item: { type?: string }) => item.type === "wikiLink",
+    );
+    expect(unresolved?.attrs?.documentId).toBeNull();
+    expect(unresolved?.attrs?.title).toBe("Future Note");
+  });
+});

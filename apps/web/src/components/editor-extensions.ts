@@ -3,6 +3,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import StarterKit from "@tiptap/starter-kit";
 import { AttachmentImage } from "@/components/attachment-image";
+import { WikiLink } from "@/components/wiki-link";
 
 export interface EditorExtensionOptions {
   tenantId: string;
@@ -28,6 +29,7 @@ export function buildEditorExtensions({
     TaskList,
     TaskItem.configure({ nested: true }),
     AttachmentImage.configure({ inline: true, allowBase64: false, tenantId }),
+    WikiLink.configure({ workspaceId: tenantId }),
     Placeholder.configure({ placeholder: placeholder ?? "" }),
   ];
 }

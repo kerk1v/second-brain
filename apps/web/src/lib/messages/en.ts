@@ -305,6 +305,13 @@ export const en = {
   "editor.redo": "Redo",
   "editor.imageUploadFailed": "Could not insert the image. Try again.",
   "editor.chooseImage": "Choose image file",
+  "editor.linkToNote": "Link to note",
+  "noteLink.title": "Link to a note",
+  "noteLink.search": "Search notes",
+  "noteLink.empty": "No notes found.",
+  "noteLink.loading": "Searching…",
+  "noteLink.failed": "Could not search notes.",
+  "noteLink.close": "Close",
 } as const;
 
 export type MessageKey = keyof typeof en;

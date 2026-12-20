@@ -579,6 +579,7 @@ export function DocumentEditor({
                 <TiptapSurface
                   key={`${documentId}-${editorKey}`}
                   tenantId={workspace.id}
+                  documentId={documentId}
                   initialDoc={doc}
                   editable={canWrite}
                   ariaLabel={t("docs.contentLabel")}
