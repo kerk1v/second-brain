@@ -13,6 +13,7 @@ import {
   Network,
   Search,
   Settings,
+  Sparkles,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -46,13 +47,18 @@ export function buildNavItems(workspace: Workspace): Array<Omit<ShellNavItem, "a
     { href: `/app/${workspace.id}`, key: "nav.now", icon: Home },
     { href: `/app/${workspace.id}/inbox`, key: "nav.inbox", icon: Inbox },
     { href: `/app/${workspace.id}/notes`, key: "nav.notes", icon: FileText },
+    { href: `/app/${workspace.id}/assistant`, key: "nav.assistant", icon: Sparkles },
     { href: `/app/${workspace.id}/search`, key: "nav.search", icon: Search },
     { href: `/app/${workspace.id}/graph`, key: "nav.graph", icon: Network },
     { href: `/app/${workspace.id}/trash`, key: "nav.trash", icon: Trash2 },
     { href: `/app/${workspace.id}/settings`, key: "nav.settings", icon: Settings },
   ];
   return items.filter(
-    (item) => !(item.key === "nav.trash" && workspace.role === "viewer"),
+    (item) =>
+      !(
+        (item.key === "nav.trash" || item.key === "nav.assistant") &&
+        workspace.role === "viewer"
+      ),
   );
 }
 

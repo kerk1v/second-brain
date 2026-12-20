@@ -242,6 +242,14 @@ export interface AICredential {
   updated_at: string;
 }
 
+export interface UserAISettings {
+  monthly_budget_usd: number | null;
+  default_provider: string | null;
+  default_model: string | null;
+  default_reasoning_effort: string | null;
+  assistant_opt_out: boolean;
+}
+
 export interface WorkspaceAISettings {
   semantic_enabled: boolean;
   embedding_provider: string | null;
@@ -254,6 +262,10 @@ export interface WorkspaceAISettings {
   monthly_budget_usd: number | null;
   soft_warning_percent: number;
   allow_personal_credentials: boolean;
+  assistant_enabled: boolean;
+  default_provider: string | null;
+  default_model: string | null;
+  default_reasoning_effort: string | null;
   reembed_status: string | null;
   reembed_target_provider: string | null;
   reembed_target_model: string | null;

@@ -79,6 +79,10 @@ export const queryKeys = {
     ["ai-settings", userId, tenantId] as const,
   aiUsage: (userId: string, tenantId: string, period: string) =>
     ["ai-usage", userId, tenantId, period] as const,
+  aiThreads: (userId: string, tenantId: string) =>
+    ["ai-threads", userId, tenantId] as const,
+  aiThread: (userId: string, tenantId: string, threadId: string) =>
+    ["ai-thread", userId, tenantId, threadId] as const,
 };
 
 export function workspaceEndpoint(tenantId: string): string {
