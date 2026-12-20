@@ -71,6 +71,10 @@ class WorkspaceAISettingsUpdate(BaseModel):
     monthly_budget_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000)
     soft_warning_percent: int | None = Field(default=None, ge=1, le=100)
     allow_personal_credentials: bool | None = None
+    assistant_enabled: bool | None = None
+    default_provider: str | None = None
+    default_model: str | None = None
+    default_reasoning_effort: str | None = None
 
 
 class WorkspaceAISettingsOut(BaseModel):
@@ -85,6 +89,10 @@ class WorkspaceAISettingsOut(BaseModel):
     monthly_budget_usd: float | None
     soft_warning_percent: int
     allow_personal_credentials: bool
+    assistant_enabled: bool = False
+    default_provider: str | None = None
+    default_model: str | None = None
+    default_reasoning_effort: str | None = None
     reembed_status: str | None
     reembed_target_provider: str | None
     reembed_target_model: str | None
@@ -96,10 +104,18 @@ class WorkspaceAISettingsOut(BaseModel):
 
 class UserAISettingsUpdate(BaseModel):
     monthly_budget_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000)
+    default_provider: str | None = None
+    default_model: str | None = None
+    default_reasoning_effort: str | None = None
+    assistant_opt_out: bool | None = None
 
 
 class UserAISettingsOut(BaseModel):
     monthly_budget_usd: float | None
+    default_provider: str | None = None
+    default_model: str | None = None
+    default_reasoning_effort: str | None = None
+    assistant_opt_out: bool = False
 
 
 class BackfillResponse(BaseModel):

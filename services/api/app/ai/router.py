@@ -43,7 +43,8 @@ from app.ai.service import (
     get_user_settings,
     list_credentials,
     month_bounds,
-    upsert_user_budget,
+    resolve_chat_selection,
+    upsert_user_settings,
     usage_summary,
 )
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
@@ -559,6 +560,53 @@ async def update_ai_settings(
             and payload.allow_personal_credentials is not None
         ):
             updates["allow_personal_credentials"] = payload.allow_personal_credentials
+        if "assistant_enabled" in fields and payload.assistant_enabled is not None:
+            updates["assistant_enabled"] = payload.assistant_enabled
+        default_fields = {"default_provider", "default_model", "default_reasoning_effort"}
+        if fields & default_fields:
+            current_provider = current.get("default_provider")
+            current_model = current.get("default_model")
+            current_reasoning = current.get("default_reasoning_effort")
+            provider = (
+                payload.default_provider
+                if "default_provider" in fields
+                else current_provider
+            )
+            if provider is None:
+                if (
+                    ("default_model" in fields and payload.default_model is not None)
+                    or (
+                        "default_reasoning_effort" in fields
+                        and payload.default_reasoning_effort is not None
+                    )
+                ):
+                    raise _invalid(
+                        "invalid-model",
+                        "A provider is required when choosing a model or reasoning effort",
+                    )
+                provider = model = reasoning = None
+            else:
+                provider_changed = "default_provider" in fields and (
+                    payload.default_provider != current_provider
+                )
+                if "default_model" in fields:
+                    model = payload.default_model
+                elif provider_changed:
+                    model = None
+                else:
+                    model = current_model
+                if "default_reasoning_effort" in fields:
+                    reasoning = payload.default_reasoning_effort
+                elif provider_changed or (
+                    "default_model" in fields and payload.default_model != current_model
+                ):
+                    reasoning = None
+                else:
+                    reasoning = current_reasoning
+            provider, model, reasoning = resolve_chat_selection(provider, model, reasoning)
+            updates["default_provider"] = provider
+            updates["default_model"] = model
+            updates["default_reasoning_effort"] = reasoning
 
         await conn.execute(
             update(ai_workspace_settings)
@@ -627,10 +675,59 @@ async def update_user_ai_settings(
 ) -> UserAISettingsOut:
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
+    fields = payload.model_fields_set
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        await upsert_user_budget(
-            conn, tenant_id, principal.user_id, payload.monthly_budget_usd
-        )
+        current = await get_user_settings(conn, tenant_id, principal.user_id)
+        updates: dict[str, Any] = {}
+        if "monthly_budget_usd" in fields:
+            updates["monthly_budget_usd"] = payload.monthly_budget_usd
+        if "assistant_opt_out" in fields and payload.assistant_opt_out is not None:
+            updates["assistant_opt_out"] = payload.assistant_opt_out
+        default_fields = {"default_provider", "default_model", "default_reasoning_effort"}
+        if fields & default_fields:
+            provider = (
+                payload.default_provider
+                if "default_provider" in fields
+                else current.get("default_provider")
+            )
+            if provider is None:
+                if (
+                    ("default_model" in fields and payload.default_model is not None)
+                    or (
+                        "default_reasoning_effort" in fields
+                        and payload.default_reasoning_effort is not None
+                    )
+                ):
+                    raise _invalid(
+                        "invalid-model",
+                        "A provider is required when choosing a model or reasoning effort",
+                    )
+                provider = model = reasoning = None
+            else:
+                provider_changed = "default_provider" in fields and (
+                    payload.default_provider != current.get("default_provider")
+                )
+                if "default_model" in fields:
+                    model = payload.default_model
+                elif provider_changed:
+                    model = None
+                else:
+                    model = current.get("default_model")
+                if "default_reasoning_effort" in fields:
+                    reasoning = payload.default_reasoning_effort
+                elif provider_changed or (
+                    "default_model" in fields
+                    and payload.default_model != current.get("default_model")
+                ):
+                    reasoning = None
+                else:
+                    reasoning = current.get("default_reasoning_effort")
+            provider, model, reasoning = resolve_chat_selection(provider, model, reasoning)
+            updates["default_provider"] = provider
+            updates["default_model"] = model
+            updates["default_reasoning_effort"] = reasoning
+        if updates:
+            await upsert_user_settings(conn, tenant_id, principal.user_id, updates)
         data = await get_user_settings(conn, tenant_id, principal.user_id)
     return UserAISettingsOut.model_validate(data)
 

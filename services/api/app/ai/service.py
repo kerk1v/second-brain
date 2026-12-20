@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.ai.crypto import CredentialCipher
-from app.ai.pricing import PriceSnapshot, compute_cost
+from app.ai.pricing import PriceSnapshot, PricingError, compute_cost, get_price
+from app.ai.registry import get_provider, validate_model_selection
 from app.errors import ProblemException
 from app.ids import new_uuid7
 from app.models import (
@@ -33,6 +34,10 @@ DEFAULT_WORKSPACE_SETTINGS: dict[str, Any] = {
     "monthly_budget_usd": None,
     "soft_warning_percent": 80,
     "allow_personal_credentials": True,
+    "assistant_enabled": False,
+    "default_provider": None,
+    "default_model": None,
+    "default_reasoning_effort": None,
     "reembed_status": None,
     "reembed_target_provider": None,
     "reembed_target_model": None,
@@ -201,8 +206,44 @@ async def get_user_settings(
         .mappings()
         .first()
     )
-    budget = row["monthly_budget_usd"] if row else None
-    return {"monthly_budget_usd": float(budget) if budget is not None else None}
+    if row is None:
+        return {
+            "monthly_budget_usd": None,
+            "default_provider": None,
+            "default_model": None,
+            "default_reasoning_effort": None,
+            "assistant_opt_out": False,
+        }
+    budget = row["monthly_budget_usd"]
+    return {
+        "monthly_budget_usd": float(budget) if budget is not None else None,
+        "default_provider": row.get("default_provider"),
+        "default_model": row.get("default_model"),
+        "default_reasoning_effort": row.get("default_reasoning_effort"),
+        "assistant_opt_out": bool(row.get("assistant_opt_out")),
+    }
+
+
+async def upsert_user_settings(
+    conn: AsyncConnection,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    updates: dict[str, Any],
+) -> None:
+    await conn.execute(
+        pg_insert(ai_user_settings)
+        .values(tenant_id=tenant_id, user_id=user_id, updated_at=func.now())
+        .on_conflict_do_nothing(index_elements=["tenant_id", "user_id"])
+    )
+    if updates:
+        await conn.execute(
+            update(ai_user_settings)
+            .where(
+                ai_user_settings.c.tenant_id == tenant_id,
+                ai_user_settings.c.user_id == user_id,
+            )
+            .values(**updates, updated_at=func.now())
+        )
 
 
 async def upsert_user_budget(
@@ -211,20 +252,68 @@ async def upsert_user_budget(
     user_id: uuid.UUID,
     monthly_budget_usd: Decimal | None,
 ) -> None:
-    stmt = (
-        pg_insert(ai_user_settings)
-        .values(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            monthly_budget_usd=monthly_budget_usd,
-            updated_at=func.now(),
-        )
-        .on_conflict_do_update(
-            index_elements=["tenant_id", "user_id"],
-            set_={"monthly_budget_usd": monthly_budget_usd, "updated_at": func.now()},
-        )
+    await upsert_user_settings(
+        conn, tenant_id, user_id, {"monthly_budget_usd": monthly_budget_usd}
     )
-    await conn.execute(stmt)
+
+
+def resolve_chat_selection(
+    provider: str | None,
+    model: str | None,
+    reasoning_effort: str | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Validate a chat/reasoning selection against the registry and price catalog.
+
+    Returns the normalised ``(provider, model, reasoning_effort)`` tuple. The
+    provider must be a credentialed chat provider; when only a provider is
+    given its default chat model is chosen.
+    """
+    reasoning = reasoning_effort or None
+    if provider is None:
+        if model is not None or reasoning is not None:
+            raise ProblemException(
+                422,
+                "invalid-model",
+                "A provider is required when choosing a model or reasoning effort",
+            )
+        return None, None, None
+    try:
+        spec = get_provider(provider)
+    except ValueError as exc:
+        raise ProblemException(422, "invalid-provider", str(exc)) from exc
+    if not spec.requires_credentials or "chat" not in spec.capabilities:
+        raise ProblemException(
+            422,
+            "invalid-provider",
+            f"Provider {provider!r} is not a chat provider",
+        )
+    chosen_model = model or spec.default_models.get("chat")
+    if not chosen_model:
+        chat_models = [item.model for item in spec.models if "chat" in item.capabilities]
+        chosen_model = chat_models[0] if chat_models else None
+    if not chosen_model:
+        raise ProblemException(
+            422, "invalid-model", f"Provider {provider!r} has no chat models"
+        )
+    try:
+        model_spec = spec.model(chosen_model)
+    except ValueError as exc:
+        raise ProblemException(422, "invalid-model", str(exc)) from exc
+    if "chat" not in model_spec.capabilities:
+        raise ProblemException(
+            422,
+            "unsupported-capability",
+            f"Model {chosen_model!r} does not support chat",
+        )
+    try:
+        validate_model_selection(provider, chosen_model, reasoning)
+    except ValueError as exc:
+        raise ProblemException(422, "invalid-reasoning", str(exc)) from exc
+    try:
+        get_price(provider, chosen_model, "chat")
+    except PricingError as exc:
+        raise ProblemException(422, "model-not-priced", str(exc)) from exc
+    return provider, chosen_model, reasoning
 
 
 def _budget_status(spent: Decimal, budget: Decimal | None, soft_percent: int) -> dict[str, Any]:
