@@ -95,3 +95,4 @@ operational checks).
 - [0034 — Four selectable workspace themes with Quiet Rail as the default](0034-four-themes-quiet-rail-default.md) — Accepted
 - [0035 — Graph view: declutter visuals, calmer layouts and canvas controls](0035-graph-view-declutter.md) — Accepted
 - [0036 — Phase 5 AI assistant: scope, orchestration, providers, history and limits](0036-phase5-ai-scope-and-orchestration.md) — Accepted decisions; implementation not started
+- [0037 — Phase 5 AI assistant implementation](0037-phase5-ai-implementation.md) — Accepted; implemented

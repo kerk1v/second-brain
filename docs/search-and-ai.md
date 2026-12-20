@@ -1,6 +1,9 @@
 # Search and AI
 
-**Status:** Phase 4 implemented and deployed to `secondbrain-test` (ADRs
+**Status:** Phase 5 implemented and deployed to `secondbrain-test`
+(ADRs [0036](decisions/0036-phase5-ai-scope-and-orchestration.md) and
+[0037](decisions/0037-phase5-ai-implementation.md)); Phase 4 below remains the
+search/embedding foundation (ADRs
 [0023](decisions/0023-phase4-graph-cytoscape-links-capped.md)–[0028](decisions/0028-phase4-chunking-hybrid-graph-defaults.md)).
 Baseline PostgreSQL FTS, opt-in semantic indexing, hybrid retrieval, optional
 reranking, the usage ledger/budgets and the optional Meilisearch projection
@@ -425,6 +428,30 @@ confirming user action. Suggestions are shown as previews.
   context crosses tenants, and no AI call occurs without configured
   credentials and explicit action/opt-in.
 - Provider contract tests that run only when credentials/feature flag are set.
+
+## Phase 5 implementation (ADR [0037](decisions/0037-phase5-ai-implementation.md))
+
+- **Providers:** OpenAI, Anthropic, DeepSeek, Google (Gemini), Mistral and
+  OpenRouter are registered chat/reasoning presets with USD chat prices; no
+  custom base URLs; embeddings and reranking remain local only.
+- **Tables (migration `0008_phase5`):** `ai_threads`, `ai_messages`,
+  `ai_pending_actions`, `ai_stream_sessions` with forced RLS; workspace/
+  user default provider/model/reasoning columns and user `assistant_opt_out`.
+- **API:** `/v1/workspaces/{tenant}/ai/threads`, `/assistant/context`,
+  `/assistant/complete`, `/actions/{id}/confirm|cancel`, plus the internal
+  service-token broker `/internal/ai/tenants/{tenant}/stream/{request_id}`.
+  Context retrieval reuses hybrid search with `<notes>` delimiters and
+  citation markers, enforces assistant enablement, opt-out, provider
+  credential resolution, budgets, model/reasoning validation and a 20/min
+  per-user request limit. Completion writes `ai_usage` rows (feature
+  `assistant`, estimated flag when provider usage is absent) and parses action
+  blocks into pending actions; confirmed actions apply through document
+  helpers with `ai_confirm` versions.
+- **BFF/UI:** Next.js `/api/assistant` streams with the Vercel AI SDK,
+  resolves the provider credential via the broker and finalises usage;
+  `/app/{workspace}/assistant` offers Ask/Chat/Summarize/Suggest with
+  citations, previews and explicit confirmation; Settings → AI configures
+  enablement, defaults, opt-out and budgets.
 
 ## Phase 5 decisions (ADR [0036](decisions/0036-phase5-ai-scope-and-orchestration.md))
 

@@ -1,7 +1,7 @@
 # Roadmap
 
-**Status:** Phases 1–4 are implemented and deployed to the test cluster
-(2026-12-19). Phase 5 and later remain design-only until explicitly approved.
+**Status:** Phases 1–5 are implemented and deployed to the test cluster
+(2026-12-20). Phase 6 remains design-only until explicitly approved.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
@@ -251,8 +251,9 @@ seeded a room from the v2 doc, a Yjs edit produced document version 2 with
 
 ## Phase 5 — AI layer (bring-your-own)
 
-**Decisions recorded (ADR [0036](decisions/0036-phase5-ai-scope-and-orchestration.md));
-implementation not started.** Next.js BFF streams with the Vercel AI SDK
+**Implemented and deployed to the test cluster
+(ADRs [0036](decisions/0036-phase5-ai-scope-and-orchestration.md) and
+[0037](decisions/0037-phase5-ai-implementation.md)).** Next.js BFF streams with the Vercel AI SDK
 while Python retrieves cited context via hybrid search, resolves user/tenant
 credentials and records usage; providers add Google (Gemini), Mistral and
 OpenRouter presets alongside OpenAI, Anthropic and DeepSeek with no custom
@@ -287,6 +288,22 @@ product; no project AI credentials exist; every AI call requires configured
 user/tenant credentials and explicit action/opt-in; model/reasoning selection
 works; usage/cost ledger is complete and tested; write actions require
 explicit confirmation; isolation and redaction suites pass.
+
+Status: implemented (backend 132 tests, web 116 tests, realtime 9). The API
+adds the six chat/reasoning provider presets with chat pricing, migration
+`0008_phase5` (assistant settings columns and RLS-forced `ai_threads`,
+`ai_messages`, `ai_pending_actions`, `ai_stream_sessions`), assistant threads
+and context preparation using hybrid retrieval with citations, an internal
+one-time credential broker guarded by `ASSISTANT_SERVICE_TOKEN`, idempotent
+completion with usage ledger rows (reported or estimated tokens), and
+confirm/cancel note actions. The Next.js BFF streams with the Vercel AI SDK
+for all provider families and finalises usage; `/app/{workspace}/assistant`
+provides Ask/Chat/Summarize/Suggest with citations, pending-action previews
+and explicit confirmation, and Settings → AI configures the assistant switch,
+workspace/user defaults, opt-out and budgets. Export includes threads and
+usage metadata. Live provider calls need a user-supplied key; tests use fake
+transports. Remaining: Q26 disclosure/legal wording, links/next-steps
+application, tier default budgets before launch.
 
 ## Phase 6 — Hardening, mobile and operations
 

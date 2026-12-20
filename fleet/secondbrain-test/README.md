@@ -32,6 +32,7 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
 | `PersistentVolumeClaim/secondbrain-meilisearch-data` | 2Gi `retained-local-path` | Meilisearch projection data (rebuildable) |
 | `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY` |
+| `SealedSecret/secondbrain-assistant` | — | `ASSISTANT_SERVICE_TOKEN` shared secret between the API credential broker and the Next.js BFF (Phase 5) |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced

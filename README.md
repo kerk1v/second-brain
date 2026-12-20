@@ -4,7 +4,7 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 4 implemented.** Phases 1–3 (foundations; editor with version
+**Status: Phase 5 implemented.** Phases 1–3 (foundations; editor with version
 history, capture/Inbox, Now/Focus Mode, spaces/tags/links/backlinks, Silo
 attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
 hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
