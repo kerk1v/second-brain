@@ -161,9 +161,9 @@ how that was implemented.
 ## Verification
 
 - Backend: `ruff check app tests migrations` clean; full pytest 132 passed,
-  including 16 new Phase 5 tests (provider presets/pricing/adapters, schema
-  and settings validation, assistant context/broker/completion/usage/actions/
-  export/tenant isolation).
+  including 13 new Phase 5 test functions (4 provider presets/pricing/
+  adapters, 2 schema/settings validation, 7 assistant context/broker/
+  completion/usage/actions/export/tenant isolation).
 - Web: `tsc --noEmit` clean, `eslint` clean, vitest 25 files/116 tests
   (provider helpers, BFF route streaming/finalisation, assistant view,
   settings UI), production build includes `/api/assistant` and
