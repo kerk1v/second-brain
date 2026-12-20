@@ -52,6 +52,11 @@ spec:
             - { name: API_BASE_URL, value: "http://secondbrain-api:8000" }
             - { name: AUTH_MODE, value: dev }
             - { name: NEXT_TELEMETRY_DISABLED, value: "1" }
+            - name: ASSISTANT_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-assistant
+                  key: ASSISTANT_SERVICE_TOKEN
           startupProbe:
             httpGet:
               path: /sign-in

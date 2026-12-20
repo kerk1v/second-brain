@@ -5,6 +5,7 @@ resources:
   - storage.yaml
   - pg-init-configmap.yaml
   - sealedsecret.yaml
+  - assistant-secret.yaml
   - postgres.yaml
   - temporal.yaml
   - temporal-services.yaml

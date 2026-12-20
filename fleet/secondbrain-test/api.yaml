@@ -133,6 +133,11 @@ spec:
                 secretKeyRef:
                   name: secondbrain-secrets
                   key: MEILISEARCH_MASTER_KEY
+            - name: ASSISTANT_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-assistant
+                  key: ASSISTANT_SERVICE_TOKEN
             - { name: TEMPORAL_TARGET, value: "secondbrain-temporal:7233" }
             - { name: TEMPORAL_NAMESPACE, value: "default" }
             - { name: TEMPORAL_TASK_QUEUE, value: "secondbrain" }
