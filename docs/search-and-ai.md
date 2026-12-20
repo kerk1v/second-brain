@@ -426,18 +426,40 @@ confirming user action. Suggestions are shown as previews.
   credentials and explicit action/opt-in.
 - Provider contract tests that run only when credentials/feature flag are set.
 
+## Phase 5 decisions (ADR [0036](decisions/0036-phase5-ai-scope-and-orchestration.md))
+
+Recorded 2026-12-20; implementation not started.
+
+- **Orchestration (Q10):** the Next.js BFF streams tokens with the Vercel AI
+  SDK; the Python API builds cited context from the existing hybrid search,
+  resolves user/tenant provider credentials and records usage. Explicit user
+  triggers only; no project AI keys.
+- **Providers (Q27):** OpenAI, Anthropic and DeepSeek plus presets for Google
+  (Gemini), Mistral and OpenRouter, with capability-verified model/reasoning
+  metadata. No tenant-supplied custom base URLs. Embeddings and reranking
+  remain local (ADRs 0029, 0030).
+- **Scope:** ask-your-workspace with citations, summaries, suggestions for
+  title/tags/links/next steps, and a chat assistant whose note create/edit
+  actions require explicit confirmation and run through the document APIs.
+- **Context:** whole workspace through hybrid retrieval with a bounded top-N
+  context and citations; only notes the requesting user can read, active
+  workspace only.
+- **Cost controls:** optional budgets with no default cap (soft warning at
+  80%, hard block at 100% when set) and a per-user rate limit of 20 requests
+  per minute; usage and cost visible in the usage view.
+- **History:** AI conversations persisted per user in tenant-scoped
+  PostgreSQL tables with forced RLS, included in export and purge, deletable
+  by the owner. The usage ledger stores metadata and cost only.
+
 ## Open decisions
 
-- Provider registry expansion and whether custom OpenAI-compatible base URLs
-  are allowed for chat/reasoning (not in Phase 4; Q27). External embedding
-  providers are excluded by ADR 0029.
 - Future local reranker evaluation (for example a larger or multilingual
   cross-encoder) to replace or complement the current ms-marco-MiniLM-L-6-v2
   default; external reranker providers remain excluded by ADR 0030.
-- Chat/text-generation orchestration split between Next.js BFF and Python
-  (Q10, Phase 5).
 - Formal search/graph performance benchmarks on a large seeded workspace
   (targets are decided; CI-level measurements are pending).
 - AI extraction for graph relations (scope; not in Phase 4).
-- Provider disclosure/terms UX and legal wording (Q26, Phase 5).
+- Provider disclosure/terms UX and legal wording (Q26, Phase 5); proposed
+  default in ADR 0036: provider metadata/links in settings plus a first-use
+  notice that note content is sent to the chosen provider.
 - Tier-specific default budget values before launch (Q28 follow-up).

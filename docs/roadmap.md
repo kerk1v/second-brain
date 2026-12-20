@@ -251,6 +251,19 @@ seeded a room from the v2 doc, a Yjs edit produced document version 2 with
 
 ## Phase 5 — AI layer (bring-your-own)
 
+**Decisions recorded (ADR [0036](decisions/0036-phase5-ai-scope-and-orchestration.md));
+implementation not started.** Next.js BFF streams with the Vercel AI SDK
+while Python retrieves cited context via hybrid search, resolves user/tenant
+credentials and records usage; providers add Google (Gemini), Mistral and
+OpenRouter presets alongside OpenAI, Anthropic and DeepSeek with no custom
+base URLs; scope is a full assistant with citations, summaries, suggestions
+and confirmed note-edit actions; context is the whole workspace via hybrid
+search with citations; budgets stay optional with no default cap (warn 80%,
+block 100% when set) plus a 20 requests/minute per-user rate limit; AI
+conversations are persisted per user server-side in tenant-scoped RLS tables
+included in export and purge. Q26 (provider disclosure/legal wording) remains
+open with a proposed default in the ADR.
+
 - Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)
   for chat/reasoning, with model/reasoning capability metadata and usage
   metadata. External providers are no longer used for embeddings (local
