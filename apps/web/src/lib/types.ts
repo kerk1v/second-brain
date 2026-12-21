@@ -120,6 +120,12 @@ export interface Attachment {
   size_bytes: number;
   status: string;
   sha256?: string | null;
+  summary?: string | null;
+  summary_status?: string;
+  summary_provider?: string | null;
+  summary_model?: string | null;
+  summary_generated_at?: string | null;
+  summarizable?: boolean;
   created_at: string;
   download_url: string | null;
   preview_url: string | null;

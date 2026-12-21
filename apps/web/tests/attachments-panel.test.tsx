@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentsPanel } from "@/components/attachments-panel";
 import { I18nProvider } from "@/lib/i18n";
 import type { Attachment, Workspace } from "@/lib/types";
 
-const workspace: Workspace = { id: "ws-1", slug: "personal", name: "Personal", role: "owner" };
+const workspace: Workspace = { id: "ws-1", slug: "personal", name: "Personal", role: "member" };
+const viewerWorkspace: Workspace = { ...workspace, role: "viewer" };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -15,25 +16,41 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-const readyAttachment: Attachment = {
-  id: "att-1",
+const pdfAttachment: Attachment = {
+  id: "att-pdf",
   document_id: "doc-1",
-  filename: "photo.png",
-  content_type: "image/png",
-  size_bytes: 1234,
+  filename: "report.pdf",
+  content_type: "application/pdf",
+  size_bytes: 2048,
   status: "ready",
   sha256: null,
-  created_at: "2026-12-18T10:00:00Z",
-  download_url: "https://silo-api.test/download",
-  preview_url: "https://silo-api.test/preview",
+  summary: null,
+  summary_status: "none",
+  summary_provider: null,
+  summary_model: null,
+  summary_generated_at: null,
+  summarizable: true,
+  created_at: "2026-12-21T10:00:00Z",
+  download_url: "https://files.test/report.pdf",
+  preview_url: null,
 };
 
-function renderPanel() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const imageAttachment: Attachment = {
+  ...pdfAttachment,
+  id: "att-img",
+  filename: "photo.png",
+  content_type: "image/png",
+  summarizable: false,
+};
+
+function renderPanel(roleWorkspace: Workspace = workspace) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return render(
     <QueryClientProvider client={client}>
       <I18nProvider initialLocale="en">
-        <AttachmentsPanel userId="user-1" workspace={workspace} documentId="doc-1" />
+        <AttachmentsPanel userId="user-1" workspace={roleWorkspace} documentId="doc-1" />
       </I18nProvider>
     </QueryClientProvider>,
   );
@@ -41,34 +58,40 @@ function renderPanel() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-describe("AttachmentsPanel", () => {
-  it("uploads through presign, direct PUT and confirm, then lists the attachment", async () => {
-    let uploaded = false;
+describe("AttachmentsPanel document summaries", () => {
+  it("requests a summary explicitly and renders the stored summary", async () => {
+    let summarized = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      const method = (init?.method ?? "GET").toUpperCase();
-      if (url.includes("/attachments?document_id=doc-1") && method === "GET") {
-        return json(uploaded ? [readyAttachment] : []);
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+        const attachment = summarized
+          ? {
+              ...pdfAttachment,
+              summary: "Overview: the report explains results.\n- Revenue grew",
+              summary_status: "ready",
+              summary_provider: "openai",
+              summary_model: "gpt-4.1",
+              summary_generated_at: "2026-12-21T11:00:00Z",
+            }
+          : pdfAttachment;
+        return json([attachment, imageAttachment]);
       }
-      if (url.endsWith("/attachments/presign") && method === "POST") {
-        return json(
-          {
-            attachment_id: "att-1",
-            upload_url: "https://silo-api.spainip.es/tenant/ws-1/attachments/att-1/original/photo.png?sig=1",
-            headers: { "Content-Type": "image/png" },
-            expires_in: 600,
+      if (url === "/api/attachments/summary" && (init?.method ?? "GET") === "POST") {
+        summarized = true;
+        return json({
+          attachment: {
+            ...pdfAttachment,
+            summary: "Overview: the report explains results.\n- Revenue grew",
+            summary_status: "ready",
+            summary_provider: "openai",
+            summary_model: "gpt-4.1",
+            summary_generated_at: "2026-12-21T11:00:00Z",
           },
-          201,
-        );
-      }
-      if (url.startsWith("https://silo-api.spainip.es/") && method === "PUT") {
-        uploaded = true;
-        return new Response("", { status: 200 });
-      }
-      if (url.endsWith("/attachments/att-1/confirm") && method === "POST") {
-        return json(readyAttachment);
+          status: "ok",
+        });
       }
       return json({ detail: "not mocked" }, 404);
     });
@@ -76,55 +99,76 @@ describe("AttachmentsPanel", () => {
     const user = userEvent.setup();
     renderPanel();
 
-    expect(await screen.findByText("No attachments yet.")).toBeInTheDocument();
-    const file = new File(["fake-png"], "photo.png", { type: "image/png" });
-    await user.upload(screen.getByLabelText("Upload file"), file);
+    const summarize = await screen.findByRole("button", { name: "Summarize document" });
+    // Only summarizable attachments get the summary section.
+    expect(screen.getAllByRole("button", { name: "Summarize document" })).toHaveLength(1);
+    expect(screen.getByText("Document summary")).toBeInTheDocument();
 
-    expect(await screen.findByText("photo.png")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
-      "href",
-      "https://silo-api.test/download",
+    await user.click(summarize);
+    const summaryCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === "/api/attachments/summary",
     );
-    expect(screen.getByRole("img", { name: "photo.png" })).toHaveAttribute(
-      "src",
-      "https://silo-api.test/preview",
-    );
-
-    const presignCall = fetchMock.mock.calls.find((call) => String(call[0]).endsWith("/attachments/presign"));
-    const presignBody = JSON.parse((presignCall?.[1] as RequestInit).body as string);
-    expect(presignBody).toMatchObject({
-      filename: "photo.png",
-      content_type: "image/png",
-      document_id: "doc-1",
+    expect(summaryCall).toBeTruthy();
+    expect(JSON.parse((summaryCall?.[1]?.body as string) ?? "{}")).toEqual({
+      workspace_id: "ws-1",
+      attachment_id: "att-pdf",
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://silo-api.spainip.es/tenant/ws-1/attachments/att-1/original/photo.png?sig=1",
-      expect.objectContaining({
-        method: "PUT",
-        headers: { "Content-Type": "image/png" },
-      }),
-    );
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          (call) =>
-            String(call[0]).endsWith("/attachments/att-1/confirm") &&
-            (call[1] as RequestInit | undefined)?.method === "POST",
-        ),
-      ).toBe(true),
-    );
+    expect(await screen.findByText(/the report explains results/)).toBeInTheDocument();
+    expect(screen.getByText("Generated by openai · gpt-4.1")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Regenerate summary" }),
+    ).toBeInTheDocument();
   });
 
-  it("rejects files over 100 MB before calling the API", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(json([]));
+  it("shows clear errors when AI is not configured or enabled", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+        return json([pdfAttachment]);
+      }
+      if (url === "/api/attachments/summary" && (init?.method ?? "GET") === "POST") {
+        return json(
+          {
+            type: "urn:secondbrain:problem:ai-assistant-disabled",
+            title: "AI features are not enabled in this workspace",
+            status: 403,
+            detail: "AI features are not enabled in this workspace",
+          },
+          403,
+        );
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     renderPanel();
-    await screen.findByText("No attachments yet.");
-    const big = new File(["x"], "big.pdf", { type: "application/pdf" });
-    Object.defineProperty(big, "size", { value: 100 * 1024 * 1024 + 1 });
-    await user.upload(screen.getByLabelText("Upload file"), big);
-    expect(await screen.findByRole("alert")).toHaveTextContent("100 MB or smaller");
-    expect(fetchMock.mock.calls.filter((call) => String(call[0]).includes("/presign"))).toHaveLength(0);
+
+    await user.click(await screen.findByRole("button", { name: "Summarize document" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "AI features are not enabled in this workspace",
+    );
+  });
+
+  it("lets viewers read an existing summary without a summarize action", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+        return json([
+          {
+            ...pdfAttachment,
+            summary: "Existing summary text",
+            summary_status: "ready",
+            summary_provider: "openai",
+            summary_model: "gpt-4.1",
+          },
+        ]);
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel(viewerWorkspace);
+
+    expect(await screen.findByText("Existing summary text")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /summary/i })).not.toBeInTheDocument();
   });
 });

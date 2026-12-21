@@ -1,5 +1,5 @@
-import { apiFetch } from "@/lib/api-client";
-import type { Attachment, PresignResponse } from "@/lib/types";
+import { ApiError, apiFetch } from "@/lib/api-client";
+import type { Attachment, PresignResponse, ProblemDetails } from "@/lib/types";
 
 export const EDITOR_IMAGE_TYPES = new Set([
   "image/png",
@@ -86,4 +86,34 @@ export function imageFilesFrom(data: DataTransfer | null): File[] {
     }
   }
   return files;
+}
+
+
+/** Ask the BFF to generate a BYO-AI summary for a document attachment. */
+export async function summarizeAttachment(
+  workspaceId: string,
+  attachmentId: string,
+): Promise<Attachment> {
+  const response = await fetch("/api/attachments/summary", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ workspace_id: workspaceId, attachment_id: attachmentId }),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    let problem: ProblemDetails;
+    try {
+      problem = (await response.json()) as ProblemDetails;
+    } catch {
+      problem = {
+        type: "urn:secondbrain:problem:http-error",
+        title: "Request failed",
+        status: response.status,
+        detail: `Request failed (${response.status})`,
+      };
+    }
+    throw new ApiError(response.status, problem);
+  }
+  const data = (await response.json()) as { attachment: Attachment };
+  return data.attachment;
 }

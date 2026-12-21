@@ -6,6 +6,7 @@ import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { summarizeAttachment } from "@/lib/attachments";
 import { queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
 import type { Attachment, PresignResponse, Workspace } from "@/lib/types";
@@ -35,6 +36,7 @@ export function AttachmentsPanel({
   const base = `${workspaceEndpoint(workspace.id)}/attachments`;
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<{ id: string; message: string } | null>(null);
 
   const attachmentsQuery = useQuery({
     queryKey: queryKeys.attachments(userId, workspace.id, documentId),
@@ -48,6 +50,23 @@ export function AttachmentsPanel({
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.attachments(userId, workspace.id, documentId),
+      });
+    },
+  });
+
+  const summaryMutation = useMutation({
+    mutationFn: (attachmentId: string) =>
+      summarizeAttachment(workspace.id, attachmentId),
+    onSuccess: async () => {
+      setSummaryError(null);
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.attachments(userId, workspace.id, documentId),
+      });
+    },
+    onError: (err, attachmentId) => {
+      setSummaryError({
+        id: attachmentId,
+        message: err instanceof ApiError ? err.problem.detail : t("editor.summaryFailed"),
       });
     },
   });
@@ -163,6 +182,56 @@ export function AttachmentsPanel({
                   alt={attachment.filename}
                   className="max-h-48 w-auto rounded-md border border-border"
                 />
+              ) : null}
+              {attachment.summarizable && attachment.status === "ready" ? (
+                <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1 text-sm font-medium">
+                      {t("editor.summaryTitle")}
+                      <Help helpKey="help.attachmentSummary" />
+                    </span>
+                    {canWrite ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => summaryMutation.mutate(attachment.id)}
+                        disabled={
+                          summaryMutation.isPending &&
+                          summaryMutation.variables === attachment.id
+                        }
+                      >
+                        {summaryMutation.isPending &&
+                        summaryMutation.variables === attachment.id
+                          ? t("editor.summarizing")
+                          : attachment.summary
+                            ? t("editor.regenerateSummary")
+                            : t("editor.summarizeDocument")}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {attachment.summary ? (
+                    <>
+                      <p className="whitespace-pre-line text-sm">{attachment.summary}</p>
+                      {attachment.summary_provider && attachment.summary_model ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t("editor.summaryModel", {
+                            provider: attachment.summary_provider,
+                            model: attachment.summary_model,
+                          })}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : attachment.summary_status === "failed" ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("editor.summaryFailed")}
+                    </p>
+                  ) : null}
+                  {summaryError?.id === attachment.id ? (
+                    <p role="alert" className="text-sm text-destructive">
+                      {summaryError.message}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </li>
           ))}

@@ -1,12 +1,7 @@
 import { streamText, type ModelMessage } from "ai";
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogle } from "@ai-sdk/google";
-import { createMistral } from "@ai-sdk/mistral";
-import { createOpenAI } from "@ai-sdk/openai";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { createProviderModel } from "@/lib/ai-model";
 import {
   problemBody,
-  providerFamily,
   reasoningProviderOptions,
   usagePayload,
   type AssistantContextInfo,
@@ -23,22 +18,6 @@ function problemResponse(status: number, code: string, detail: string): Response
     status,
     headers: { "content-type": "application/problem+json" },
   });
-}
-
-function createModel(info: AssistantStreamInfo) {
-  const options = { apiKey: info.api_key, baseURL: info.base_url };
-  switch (providerFamily(info.provider)) {
-    case "openai":
-      return createOpenAI(options)(info.model);
-    case "anthropic":
-      return createAnthropic(options)(info.model);
-    case "google":
-      return createGoogle(options)(info.model);
-    case "mistral":
-      return createMistral(options)(info.model);
-    case "openai-compatible":
-      return createOpenAICompatible({ name: info.provider, ...options })(info.model);
-  }
 }
 
 interface AssistantRequestBody {
@@ -146,7 +125,7 @@ export async function POST(request: Request): Promise<Response> {
 
   let model;
   try {
-    model = createModel(streamInfo);
+    model = createProviderModel(streamInfo);
   } catch {
     return problemResponse(502, "assistant-unavailable", "Unsupported AI provider");
   }
