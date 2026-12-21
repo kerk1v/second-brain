@@ -74,7 +74,8 @@ spec:
             - { name: TZ, value: Europe/Madrid }
             - { name: APP_ENV, value: test }
             - { name: APP_BASE_URL, value: "https://sb-test.kerkhoff.es" }
-            - { name: AUTH_MODE, value: dev }
+            - { name: AUTH_MODE, value: local }
+            - { name: LOCAL_ALLOW_SIGNUP, value: "true" }
             - { name: DEV_SEED, value: "true" }
             - { name: DEV_ALLOW_SIGNUP, value: "true" }
             - { name: DEV_DEMO_EMAIL, value: "demo@secondbrain.test" }
@@ -138,6 +139,27 @@ spec:
                 secretKeyRef:
                   name: secondbrain-assistant
                   key: ASSISTANT_SERVICE_TOKEN
+            - { name: SMTP_HOST, value: "mail.spainip.es" }
+            - { name: SMTP_PORT, value: "587" }
+            - { name: SMTP_STARTTLS, value: "true" }
+            - { name: SMTP_FROM, value: "secondbrain@conxtor.com" }
+            - { name: SMTP_FROM_NAME, value: "Second Brain" }
+            - name: SMTP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-accounts
+                  key: SMTP_USERNAME
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-accounts
+                  key: SMTP_PASSWORD
+            - { name: BOOTSTRAP_ADMIN_EMAIL, value: "volker@kerkhoff.es" }
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-accounts
+                  key: BOOTSTRAP_ADMIN_PASSWORD
             - { name: TEMPORAL_TARGET, value: "secondbrain-temporal:7233" }
             - { name: TEMPORAL_NAMESPACE, value: "default" }
             - { name: TEMPORAL_TASK_QUEUE, value: "secondbrain" }

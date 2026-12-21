@@ -34,3 +34,6 @@ htmlcov/
 *.sqlite
 *.sqlite3
 tmp/
+
+# Local credentials and deployment notes (never commit)
+.local/

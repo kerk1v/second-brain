@@ -50,7 +50,7 @@ spec:
           env:
             - { name: TZ, value: Europe/Madrid }
             - { name: API_BASE_URL, value: "http://secondbrain-api:8000" }
-            - { name: AUTH_MODE, value: dev }
+            - { name: AUTH_MODE, value: local }
             - { name: NEXT_TELEMETRY_DISABLED, value: "1" }
             - name: ASSISTANT_SERVICE_TOKEN
               valueFrom:
