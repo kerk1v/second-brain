@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.accounts.admin import router as admin_router
 from app.accounts.bootstrap import ensure_bootstrap_admin
+from app.accounts.break_glass import router as break_glass_router
 from app.accounts.members import invitations_router, members_router
 from app.accounts.router import router as accounts_router
 from app.ai.assistant_router import internal_router as ai_internal_router
@@ -39,8 +40,11 @@ from app.reminders.scheduler import NullScheduler, TemporalScheduler
 from app.search.meili import MeiliClient
 from app.search.router import router as search_router
 from app.spaces.router import router as spaces_router
+from app.support.router import admin_router as support_admin_router
+from app.support.router import router as support_router
 from app.tags.router import router as tags_router
 from app.webhooks.clerk import router as webhooks_router
+from app.workspaces.onboarding import router as onboarding_router
 from app.workspaces.router import router as workspaces_router
 
 logger = logging.getLogger("second_brain.main")
@@ -116,6 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dev_auth_router)
     app.include_router(accounts_router)
     app.include_router(admin_router)
+    app.include_router(break_glass_router)
+    app.include_router(support_admin_router)
+    app.include_router(support_router)
+    app.include_router(onboarding_router)
     app.include_router(invitations_router)
     app.include_router(members_router)
     app.include_router(workspaces_router)

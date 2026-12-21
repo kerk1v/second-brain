@@ -57,6 +57,9 @@ async def test_tenant_tables_have_forced_rls_and_policies(admin_engine) -> None:
             "ai_stream_sessions",
             "workspace_invitations",
             "audit_events",
+            "break_glass_grants",
+            "support_tickets",
+            "support_messages",
         }
         for table in tenant_tables:
             row = (
@@ -136,7 +139,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0011_stripe_billing"
+    assert revision == "0012_phase6_support"
 
 
 async def test_document_chunks_embedding_is_local_384_dimensions(admin_engine) -> None:

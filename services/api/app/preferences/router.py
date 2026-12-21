@@ -28,7 +28,12 @@ DEFAULT_PREFERENCES: dict = {
     "quiet_hours_end": "08:00",
     "timezone": "UTC",
     "theme": "quiet-rail",
+    "locale": None,
+    "onboarding_dismissed": False,
 }
+
+
+SUPPORTED_LOCALES = ("en", "es", "de", "fr", "it", "pt", "nl", "uk", "pl", "ru")
 
 
 class Preferences(BaseModel):
@@ -37,6 +42,15 @@ class Preferences(BaseModel):
     quiet_hours_end: str = "08:00"
     timezone: str = "UTC"
     theme: ThemeId = "quiet-rail"
+    locale: str | None = None
+    onboarding_dismissed: bool = False
+
+    @field_validator("locale")
+    @classmethod
+    def _check_locale(cls, value: str | None) -> str | None:
+        if value is not None and value not in SUPPORTED_LOCALES:
+            raise ValueError("Unsupported locale")
+        return value
 
     @field_validator("quiet_hours_start", "quiet_hours_end")
     @classmethod
@@ -61,6 +75,15 @@ class PreferencesUpdate(BaseModel):
     quiet_hours_end: str | None = None
     timezone: str | None = None
     theme: ThemeId | None = None
+    locale: str | None = None
+    onboarding_dismissed: bool | None = None
+
+    @field_validator("locale")
+    @classmethod
+    def _check_locale(cls, value: str | None) -> str | None:
+        if value is not None and value not in SUPPORTED_LOCALES:
+            raise ValueError("Unsupported locale")
+        return value
 
     @field_validator("quiet_hours_start", "quiet_hours_end")
     @classmethod

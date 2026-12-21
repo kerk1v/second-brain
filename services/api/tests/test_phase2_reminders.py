@@ -67,6 +67,8 @@ async def test_preferences_defaults_and_update(client, admin_engine) -> None:
         "quiet_hours_end": "08:00",
         "timezone": "UTC",
         "theme": "quiet-rail",
+        "locale": None,
+        "onboarding_dismissed": False,
     }
     updated = await client.put(
         base,
