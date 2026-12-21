@@ -451,7 +451,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("ai.credentials")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+          {t("ai.credentials")}
+          <Help helpKey="help.aiProviders" />
+        </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="text-xs text-muted-foreground">{t("ai.credentialsNote")}</p>
@@ -627,15 +630,17 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
           </CardHeader>
           <CardContent>
             <form onSubmit={onSaveSettings} className="flex flex-col gap-4">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={semanticEnabled}
-                  onChange={(event) => setSemanticEnabled(event.target.checked)}
-                />
-                {t("ai.semanticEnabled")}
-              </label>
-              <Help helpKey="help.semanticSearch" />
+              <span className="inline-flex items-center gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={semanticEnabled}
+                    onChange={(event) => setSemanticEnabled(event.target.checked)}
+                  />
+                  {t("ai.semanticEnabled")}
+                </label>
+                <Help helpKey="help.semanticSearch" />
+              </span>
               {settingsQuery.data?.reembed_status === "pending" ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   {t("ai.reembedPending", {
@@ -686,14 +691,17 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                   </select>
                 </label>
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={rerankEnabled}
-                  onChange={(event) => setRerankEnabled(event.target.checked)}
-                />
-                {t("ai.rerankEnabled")}
-              </label>
+              <span className="inline-flex items-center gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={rerankEnabled}
+                    onChange={(event) => setRerankEnabled(event.target.checked)}
+                  />
+                  {t("ai.rerankEnabled")}
+                </label>
+                <Help helpKey="help.aiRerank" />
+              </span>
               <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.rerankProvider")}</span>
@@ -735,22 +743,28 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                   </select>
                 </label>
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={allowPersonal}
-                  onChange={(event) => setAllowPersonal(event.target.checked)}
-                />
-                {t("ai.allowPersonal")}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={assistantEnabled}
-                  onChange={(event) => setAssistantEnabled(event.target.checked)}
-                />
-                {t("ai.assistantEnabled")}
-              </label>
+              <span className="inline-flex items-center gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={allowPersonal}
+                    onChange={(event) => setAllowPersonal(event.target.checked)}
+                  />
+                  {t("ai.allowPersonal")}
+                </label>
+                <Help helpKey="help.aiAllowPersonal" />
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={assistantEnabled}
+                    onChange={(event) => setAssistantEnabled(event.target.checked)}
+                  />
+                  {t("ai.assistantEnabled")}
+                </label>
+                <Help helpKey="help.aiAssistantEnabled" />
+              </span>
               <p className="text-xs text-muted-foreground">{t("ai.assistantNote")}</p>
               <div className="flex flex-wrap gap-3">
                 <span className="inline-flex items-start gap-1">

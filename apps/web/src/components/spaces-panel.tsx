@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -76,7 +77,10 @@ export function SpacesPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("spaces.title")}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {t("spaces.title")}
+          <Help helpKey="help.spaces" />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {spacesQuery.isLoading ? (

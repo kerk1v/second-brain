@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AttachmentsPanel } from "@/components/attachments-panel";
+import { Help } from "@/components/help";
 import { BacklinksPanel } from "@/components/backlinks-panel";
 import { VersionsPanel } from "@/components/versions-panel";
 import { useFocusMode } from "@/components/workspace-shell";
@@ -491,15 +492,18 @@ export function DocumentEditor({
               : ""}
           </span>
           {canWrite ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => pinMutation.mutate(!pinned)}
-              disabled={pinMutation.isPending}
-              aria-pressed={pinned}
-            >
-              {pinned ? t("editor.unpin") : t("editor.pin")}
-            </Button>
+            <span className="inline-flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => pinMutation.mutate(!pinned)}
+                disabled={pinMutation.isPending}
+                aria-pressed={pinned}
+              >
+                {pinned ? t("editor.unpin") : t("editor.pin")}
+              </Button>
+              <Help helpKey="help.editorPin" />
+            </span>
           ) : null}
           {canWrite ? (
             confirmingDelete ? (
@@ -638,9 +642,12 @@ export function DocumentEditor({
             ) : null}
             <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:flex-wrap">
               <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
-                <label htmlFor="doc-space" className="text-sm font-medium">
-                  {t("editor.spaceLabel")}
-                </label>
+                <div className="flex items-center gap-1">
+                  <label htmlFor="doc-space" className="text-sm font-medium">
+                    {t("editor.spaceLabel")}
+                  </label>
+                  <Help helpKey="help.editorSpace" />
+                </div>
                 <select
                   id="doc-space"
                   value={spaceId}
@@ -660,9 +667,12 @@ export function DocumentEditor({
                 </select>
               </div>
               <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
-                <label htmlFor="doc-tags" className="text-sm font-medium">
-                  {t("editor.tagsLabel")}
-                </label>
+                <div className="flex items-center gap-1">
+                  <label htmlFor="doc-tags" className="text-sm font-medium">
+                    {t("editor.tagsLabel")}
+                  </label>
+                  <Help helpKey="help.editorTags" />
+                </div>
                 <Input
                   id="doc-tags"
                   value={tagsText}

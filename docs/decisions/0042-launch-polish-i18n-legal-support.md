@@ -113,15 +113,23 @@ The owner reviewed the pre-launch product and asked for:
 
 ### Inline help
 
-- A reusable `Help` component renders a small focusable "?" button that shows
-  a tooltip on hover and focus (`role="tooltip"`, `aria-describedby`), with
-  text from the `help.*` message keys in the active language. Help is added to
-  the fields and controls most likely to confuse: appearance/theme, quiet
-  hours, timezone and language; semantic search, budgets and the soft warning
-  threshold; AI provider/model/reasoning and the assistant question box;
-  assistant defaults and opt-out; graph label and unlinked-note toggles;
-  member invitation; plan and billing; quick capture; and the workspace
-  switch.
+- A reusable `Help` component renders a clearly visible question mark in a
+  circle (lucide `CircleHelp` inside a bordered round button) that shows a
+  tooltip on hover and focus (`role="tooltip"`, `aria-describedby`), with text
+  from the `help.*` message keys in the active language; all `help.*` strings
+  are translated into the ten locales. The tooltip is rendered in a portal on
+  `document.body` with fixed positioning so card/overflow containers never
+  clip it, closes on Escape or outside pointer-down, and follows scroll and
+  resize.
+- Help icons appear next to the fields and controls where guidance helps:
+  workspace switcher, search, spaces and tags, editor space/tags/pin, version
+  history, attachments, backlinks, reminders and notifications; quiet hours,
+  timezone, language, appearance/theme; semantic search, reranking, personal
+  credentials, assisting enablement, budgets and the soft warning threshold;
+  AI provider/model/reasoning and the assistant question box; assistant
+  defaults and opt-out; graph scope/depth, label and unlinked-note toggles;
+  Now pin limit; member invitation and roles; plan and billing; quick capture;
+  trash; admin plans and audit log; break-glass and support pages.
 
 ## Consequences
 

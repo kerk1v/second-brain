@@ -250,23 +250,26 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
               </label>
               <Help helpKey="help.membersInvite" />
               </span>
-              <label className="flex flex-col gap-1 text-sm">
-                <span>{t("members.inviteRole")}</span>
-                <select
-                  aria-label={t("members.inviteRole")}
-                  value={inviteRole}
-                  onChange={(event) =>
-                    setInviteRole(event.target.value as (typeof INVITE_ROLES)[number])
-                  }
-                  className="h-9 rounded-md border border-border bg-card px-2 text-sm"
-                >
-                  {INVITE_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <span className="inline-flex items-start gap-1">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span>{t("members.inviteRole")}</span>
+                  <select
+                    aria-label={t("members.inviteRole")}
+                    value={inviteRole}
+                    onChange={(event) =>
+                      setInviteRole(event.target.value as (typeof INVITE_ROLES)[number])
+                    }
+                    className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                  >
+                    {INVITE_ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Help helpKey="help.membersRole" />
+              </span>
               <Button type="submit" disabled={inviteMutation.isPending}>
                 {inviteMutation.isPending ? t("common.loading") : t("members.sendInvite")}
               </Button>

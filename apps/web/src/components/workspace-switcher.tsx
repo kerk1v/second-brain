@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown } from "lucide-react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import type { Workspace } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
@@ -33,7 +34,8 @@ export function WorkspaceSwitcher({ workspaces, current }: WorkspaceSwitcherProp
   }
 
   return (
-    <DropdownMenu.Root>
+    <span className="inline-flex items-center gap-1">
+      <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <Button
           variant="outline"
@@ -67,6 +69,8 @@ export function WorkspaceSwitcher({ workspaces, current }: WorkspaceSwitcherProp
           ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+      </DropdownMenu.Root>
+      <Help helpKey="help.workspaceSwitch" />
+    </span>
   );
 }

@@ -405,18 +405,21 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
       <h1 className="text-2xl font-semibold">{t("graph.title")}</h1>
       <Card>
         <CardContent className="flex flex-wrap items-end gap-4 pt-6">
-          <label className="flex flex-col gap-1 text-sm">
-            <span>{t("graph.scope")}</span>
-            <select
-              aria-label={t("graph.scope")}
-              value={scope}
-              onChange={(event) => setScope(event.target.value as "local" | "workspace")}
-              className="h-9 rounded-md border border-border bg-card px-2 text-sm"
-            >
-              <option value="local">{t("graph.local")}</option>
-              <option value="workspace">{t("graph.workspace")}</option>
-            </select>
-          </label>
+          <span className="inline-flex items-start gap-1">
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t("graph.scope")}</span>
+              <select
+                aria-label={t("graph.scope")}
+                value={scope}
+                onChange={(event) => setScope(event.target.value as "local" | "workspace")}
+                className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+              >
+                <option value="local">{t("graph.local")}</option>
+                <option value="workspace">{t("graph.workspace")}</option>
+              </select>
+            </label>
+            <Help helpKey="help.graphScope" />
+          </span>
           {scope === "local" ? (
             <>
               <label className="flex flex-col gap-1 text-sm">
@@ -435,18 +438,21 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span>{t("graph.depth")}</span>
-                <select
-                  aria-label={t("graph.depth")}
-                  value={depth}
-                  onChange={(event) => setDepth(Number(event.target.value))}
-                  className="h-9 rounded-md border border-border bg-card px-2 text-sm"
-                >
-                  <option value={1}>{t("graph.depth1")}</option>
-                  <option value={2}>{t("graph.depth2")}</option>
-                </select>
-              </label>
+              <span className="inline-flex items-start gap-1">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span>{t("graph.depth")}</span>
+                  <select
+                    aria-label={t("graph.depth")}
+                    value={depth}
+                    onChange={(event) => setDepth(Number(event.target.value))}
+                    className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+                  >
+                    <option value={1}>{t("graph.depth1")}</option>
+                    <option value={2}>{t("graph.depth2")}</option>
+                  </select>
+                </label>
+                <Help helpKey="help.graphDepth" />
+              </span>
             </>
           ) : null}
         </CardContent>

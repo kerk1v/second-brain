@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Clock, FileText, Focus, Pin, PinOff } from "lucide-react";
+import { Help } from "@/components/help";
 import { QuickCapture } from "@/components/quick-capture";
 import { Button } from "@/components/ui/button";
 import { useFocusToggle } from "@/components/workspace-shell";
@@ -60,8 +61,12 @@ export function QuietRailNow({ model }: { model: NowModel }) {
               <p className="text-xs font-semibold uppercase tracking-wide text-primary">
                 {t("now.rightNow")}
               </p>
-              <h2 id="quiet-now-heading" className="mt-1 text-xl font-semibold">
+              <h2
+                id="quiet-now-heading"
+                className="mt-1 flex items-center gap-2 text-xl font-semibold"
+              >
                 {t("now.rightNowHeading")}
+                <Help helpKey="help.pinLimit" />
               </h2>
               {model.pinned.length === 0 ? (
                 <p className="mt-4 text-sm text-muted-foreground">{t("now.noPinned")}</p>

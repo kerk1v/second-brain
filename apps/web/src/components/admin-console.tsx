@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -281,7 +282,10 @@ export function AdminConsole() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("admin.audit")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            {t("admin.audit")}
+            <Help helpKey="help.adminAudit" />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {audit.length === 0 ? (

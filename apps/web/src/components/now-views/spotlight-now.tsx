@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Pin, PinOff } from "lucide-react";
+import { Help } from "@/components/help";
 import { QuickCapture } from "@/components/quick-capture";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -81,8 +82,11 @@ export function SpotlightNow({ model }: { model: NowModel }) {
                       {note.title.trim() || t("docs.untitled")}
                     </Link>
                   ))}
-                  <span className="inline-flex items-center rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">
-                    {t("now.maxThreePinned")}
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">
+                      {t("now.maxThreePinned")}
+                    </span>
+                    <Help helpKey="help.pinLimit" />
                   </span>
                 </div>
               </>

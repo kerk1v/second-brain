@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { Help } from "@/components/help";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch } from "@/lib/api-client";
 import { documentEndpoint, queryKeys, workspaceEndpoint } from "@/lib/documents";
@@ -43,7 +44,10 @@ export function BacklinksPanel({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <CardTitle>{t("editor.backlinks")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            {t("editor.backlinks")}
+            <Help helpKey="help.editorBacklinks" />
+          </CardTitle>
           <Link
             href={`/app/${workspace.id}/graph?document_id=${encodeURIComponent(documentId)}`}
             className="text-sm text-muted-foreground underline-offset-4 hover:underline"

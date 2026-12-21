@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -97,7 +98,10 @@ export function TrashView({ userId, workspace }: TrashViewProps) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{t("trash.title")}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            {t("trash.title")}
+            <Help helpKey="help.trash" />
+          </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             {t("trash.subtitle")}
           </p>

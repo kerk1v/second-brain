@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ChangeEvent } from "react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -105,7 +106,10 @@ export function AttachmentsPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("editor.attachments")}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {t("editor.attachments")}
+          <Help helpKey="help.editorAttachments" />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {attachmentsQuery.isLoading ? (

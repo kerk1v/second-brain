@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -73,7 +74,10 @@ export function VersionsPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("editor.versionHistory")}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {t("editor.versionHistory")}
+          <Help helpKey="help.editorVersions" />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {versionsQuery.isLoading ? (

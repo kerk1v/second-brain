@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Help } from "@/components/help";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -107,9 +108,10 @@ export function CommandDeckNow({ model }: { model: NowModel }) {
             <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-2">
               <h2
                 id="deck-notes-heading"
-                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
               >
                 {t("now.pinned")}
+                <Help helpKey="help.pinLimit" />
               </h2>
               {model.canWrite ? (
                 <Button

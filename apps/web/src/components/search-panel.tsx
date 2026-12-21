@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -55,8 +56,9 @@ export function SearchPanel({ userId, workspace }: SearchPanelProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
+      <div className="flex items-center gap-2">
         <h1 className="text-2xl font-semibold">{t("search.title")}</h1>
+        <Help helpKey="help.search" />
       </div>
       <Card>
         <CardContent>

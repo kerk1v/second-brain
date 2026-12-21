@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -276,7 +277,10 @@ export function AdminPlans({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("admin.plans")}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {t("admin.plans")}
+          <Help helpKey="help.adminPlans" />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-sm text-muted-foreground">{t("admin.plansSubtitle")}</p>

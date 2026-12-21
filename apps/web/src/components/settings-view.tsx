@@ -271,7 +271,10 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
       <section id="notifications" className="flex flex-col gap-3">
         <Card>
           <CardHeader>
-            <CardTitle>{t("settings.notifications")}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              {t("settings.notifications")}
+              <Help helpKey="help.notifications" />
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {notificationsQuery.data ? (
@@ -313,7 +316,10 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t("settings.reminders")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            {t("settings.reminders")}
+            <Help helpKey="help.editorReminder" />
+          </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {canWrite ? (
