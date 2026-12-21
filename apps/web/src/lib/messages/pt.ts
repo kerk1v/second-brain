@@ -803,4 +803,8 @@ export const pt: Record<MessageKey, string> = {
   "editor.summaryModel": "Gerado por {provider} · {model}",
   "editor.summaryFailed": "Não foi possível resumir este documento. Tente novamente.",
   "help.attachmentSummary": "Os resumos usam o fornecedor de IA configurado em Definições → IA e são contados no seu registo de utilização. O texto do documento só é enviado quando clica em Resumir.",
+  "editor.alignGroup": "Alinhamento do texto",
+  "editor.alignLeft": "Alinhar à esquerda",
+  "editor.alignCenter": "Centrar",
+  "editor.alignRight": "Alinhar à direita",
 };

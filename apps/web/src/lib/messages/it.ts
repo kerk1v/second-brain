@@ -803,4 +803,8 @@ export const it: Record<MessageKey, string> = {
   "editor.summaryModel": "Generato da {provider} · {model}",
   "editor.summaryFailed": "Impossibile riepilogare questo documento. Riprova.",
   "help.attachmentSummary": "I riepiloghi usano il fornitore IA configurato in Impostazioni → IA e vengono conteggiati nel registro d’uso. Il testo del documento viene inviato solo quando fai clic su Riassumi.",
+  "editor.alignGroup": "Allineamento del testo",
+  "editor.alignLeft": "Allinea a sinistra",
+  "editor.alignCenter": "Centra",
+  "editor.alignRight": "Allinea a destra",
 };

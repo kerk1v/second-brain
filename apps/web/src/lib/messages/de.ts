@@ -803,4 +803,8 @@ export const de: Record<MessageKey, string> = {
   "editor.summaryModel": "Erstellt von {provider} · {model}",
   "editor.summaryFailed": "Dieses Dokument konnte nicht zusammengefasst werden. Versuche es erneut.",
   "help.attachmentSummary": "Zusammenfassungen nutzen den in den Einstellungen → KI konfigurierten Anbieter und werden in deinem Nutzungsprotokoll erfasst. Dokumenttext wird nur gesendet, wenn du auf Zusammenfassen klickst.",
+  "editor.alignGroup": "Textausrichtung",
+  "editor.alignLeft": "Linksbündig",
+  "editor.alignCenter": "Zentriert",
+  "editor.alignRight": "Rechtsbündig",
 };

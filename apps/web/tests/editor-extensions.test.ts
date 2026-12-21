@@ -99,6 +99,52 @@ describe("editor extensions", () => {
     expect(clampedImage?.attrs?.widthPercent).toBe(100);
   });
 
+  it("renders and parses text alignment on paragraphs, headings and blockquotes", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            attrs: { textAlign: "center" },
+            content: [{ type: "text", text: "Centered" }],
+          },
+          {
+            type: "heading",
+            attrs: { level: 2, textAlign: "right" },
+            content: [{ type: "text", text: "Right heading" }],
+          },
+          {
+            type: "blockquote",
+            attrs: { textAlign: "left" },
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Quoted" }] },
+            ],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain("text-align: center");
+    expect(html).toContain("text-align: right");
+    expect(html).toContain("text-align: left");
+
+    const parsed = generateJSON(
+      '<p style="text-align: center">Centered</p><h2 style="text-align: right">Right heading</h2><blockquote style="text-align: left"><p>Quoted</p></blockquote>',
+      extensions,
+    );
+    const [paragraph, heading, blockquote] = parsed.content ?? [];
+    expect(paragraph?.attrs?.textAlign).toBe("center");
+    expect(heading?.attrs?.textAlign).toBe("right");
+    expect(blockquote?.attrs?.textAlign).toBe("left");
+
+    const unsupported = generateJSON(
+      '<p style="text-align: justify">Justified</p>',
+      extensions,
+    );
+    expect(unsupported.content?.[0]?.attrs?.textAlign ?? null).toBeNull();
+  });
+
   it("supports task lists, headings, marks and links", () => {
     const html = generateHTML(
       {

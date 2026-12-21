@@ -103,4 +103,4 @@ operational checks).
 - [0042 — Launch polish: ten languages, legal pages and cookie consent, break-glass, support inbox, onboarding and inline help](0042-launch-polish-i18n-legal-support.md) — Accepted; implemented
 - [0043 — Cross-space links between notes](0043-cross-space-links.md) — Accepted; implemented
 - [0044 — Resizable images with captions and document summaries](0044-resizable-images-captions-document-summaries.md) — Accepted; implemented
-- [0045 — Text alignment (left, center, right) in the WYSIWYG editor](0045-text-alignment.md) — Accepted; implementation in progress
+- [0045 — Text alignment (left, center, right) in the WYSIWYG editor](0045-text-alignment.md) — Accepted; implemented

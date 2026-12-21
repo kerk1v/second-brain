@@ -1,6 +1,7 @@
 import { getSchema, Node, type Extensions } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import TextAlign from "@tiptap/extension-text-align";
 import StarterKit from "@tiptap/starter-kit";
 import type { Schema } from "@tiptap/pm/model";
 
@@ -38,6 +39,10 @@ export const editorExtensions: Extensions = [
   TaskItem.configure({ nested: true }),
   ServerAttachmentImage.configure({ inline: true, allowBase64: false }),
   ServerWikiLink,
+  TextAlign.configure({
+    types: ["heading", "paragraph", "blockquote"],
+    alignments: ["left", "center", "right"],
+  }),
 ];
 
 let cachedSchema: Schema | null = null;

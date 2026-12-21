@@ -2,6 +2,7 @@
 
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
+import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 import { useRef, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -70,6 +71,9 @@ export function EditorToolbar({
       blockquote: current.isActive("blockquote"),
       codeBlock: current.isActive("codeBlock"),
       link: current.isActive("link"),
+      alignLeft: current.isActive({ textAlign: "left" }),
+      alignCenter: current.isActive({ textAlign: "center" }),
+      alignRight: current.isActive({ textAlign: "right" }),
       canUndo: current.can().undo(),
       canRedo: current.can().redo(),
     }),
@@ -206,6 +210,34 @@ export function EditorToolbar({
       >
         —
       </ToolbarButton>
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
+      <span
+        role="group"
+        aria-label={t("editor.alignGroup")}
+        className="inline-flex items-center gap-1"
+      >
+        <ToolbarButton
+          label={t("editor.alignLeft")}
+          pressed={Boolean(state && !state.alignCenter && !state.alignRight)}
+          onClick={() => editor.chain().focus().setTextAlign("left").run()}
+        >
+          <AlignLeft aria-hidden="true" className="h-4 w-4" />
+        </ToolbarButton>
+        <ToolbarButton
+          label={t("editor.alignCenter")}
+          pressed={state?.alignCenter}
+          onClick={() => editor.chain().focus().setTextAlign("center").run()}
+        >
+          <AlignCenter aria-hidden="true" className="h-4 w-4" />
+        </ToolbarButton>
+        <ToolbarButton
+          label={t("editor.alignRight")}
+          pressed={state?.alignRight}
+          onClick={() => editor.chain().focus().setTextAlign("right").run()}
+        >
+          <AlignRight aria-hidden="true" className="h-4 w-4" />
+        </ToolbarButton>
+      </span>
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <ToolbarButton label={t("editor.link")} pressed={state?.link} onClick={setLink}>
         Link

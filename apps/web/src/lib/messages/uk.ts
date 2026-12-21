@@ -803,4 +803,8 @@ export const uk: Record<MessageKey, string> = {
   "editor.summaryModel": "Створено {provider} · {model}",
   "editor.summaryFailed": "Не вдалося підсумувати цей документ. Спробуйте ще раз.",
   "help.attachmentSummary": "Підсумки використовують провайдера ШІ, налаштованого в Налаштування → ШІ, і враховуються в журналі використання. Текст документа надсилається лише після натискання «Підсумувати».",
+  "editor.alignGroup": "Вирівнювання тексту",
+  "editor.alignLeft": "Вирівняти ліворуч",
+  "editor.alignCenter": "Вирівняти по центру",
+  "editor.alignRight": "Вирівняти праворуч",
 };

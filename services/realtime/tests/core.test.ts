@@ -90,11 +90,12 @@ const SAMPLE_DOC = {
   content: [
     {
       type: "heading",
-      attrs: { level: 2 },
+      attrs: { level: 2, textAlign: "center" },
       content: [{ type: "text", text: "Hello live" }],
     },
     {
       type: "paragraph",
+      attrs: { textAlign: "right" },
       content: [
         { type: "text", text: "bold ", marks: [{ type: "bold" }] },
         { type: "text", text: "Second" },
@@ -149,6 +150,8 @@ describe("ProseMirror Yjs conversion", () => {
     expect(text).toContain("Hello live");
     expect(text).toContain("Second");
     expect(text).toContain('"type":"bold"');
+    expect(text).toContain('"textAlign":"center"');
+    expect(text).toContain('"textAlign":"right"');
     expect(text).toContain('"type":"taskList"');
     expect(text).toContain('"checked":true');
     expect(text).toContain('"attachmentId":"att-1"');

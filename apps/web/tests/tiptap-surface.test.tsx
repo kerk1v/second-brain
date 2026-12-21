@@ -162,11 +162,61 @@ describe("TiptapSurface", () => {
     expect(screen.queryByLabelText("Image caption")).not.toBeInTheDocument();
   });
 
+  it("aligns text left, center and right from the toolbar and reflects aria-pressed", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/documents?")) {
+        return new Response(JSON.stringify({ items: [], next_cursor: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+
+    const group = screen.getByRole("group", { name: "Text alignment" });
+    expect(group).toBeInTheDocument();
+    const left = screen.getByRole("button", { name: "Align left" });
+    const center = screen.getByRole("button", { name: "Align center" });
+    const right = screen.getByRole("button", { name: "Align right" });
+    expect(left).toHaveAttribute("aria-pressed", "true");
+    expect(center).toHaveAttribute("aria-pressed", "false");
+    expect(right).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(center);
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(docs.some((doc) => JSON.stringify(doc).includes('"textAlign":"center"'))).toBe(true);
+    });
+    await waitFor(() => expect(center).toHaveAttribute("aria-pressed", "true"));
+    expect(left).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(right);
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(docs.some((doc) => JSON.stringify(doc).includes('"textAlign":"right"'))).toBe(true);
+    });
+    await waitFor(() => expect(right).toHaveAttribute("aria-pressed", "true"));
+
+    await user.click(left);
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(docs.some((doc) => JSON.stringify(doc).includes('"textAlign":"left"'))).toBe(true);
+    });
+    await waitFor(() => expect(left).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("textbox", { name: "Content" })).toBeInTheDocument();
+  });
+
   it("hides the toolbar and makes the editor read-only when not editable", async () => {
     const { onChange } = renderSurface({ editable: false });
     const editor = await screen.findByRole("textbox", { name: "Content" });
     expect(editor).toHaveAttribute("contenteditable", "false");
     expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Text alignment" })).not.toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
   });
 

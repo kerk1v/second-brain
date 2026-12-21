@@ -803,4 +803,8 @@ export const ru: Record<MessageKey, string> = {
   "editor.summaryModel": "Создано {provider} · {model}",
   "editor.summaryFailed": "Не удалось суммировать этот документ. Попробуйте снова.",
   "help.attachmentSummary": "Резюме используют провайдера ИИ, настроенного в Настройки → ИИ, и учитываются в журнале использования. Текст документа отправляется только после нажатия «Суммировать».",
+  "editor.alignGroup": "Выравнивание текста",
+  "editor.alignLeft": "Выровнять по левому краю",
+  "editor.alignCenter": "Выровнять по центру",
+  "editor.alignRight": "Выровнять по правому краю",
 };

@@ -13,6 +13,31 @@ import { imageFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 import type { EditorDoc } from "@/lib/types";
 
+function stripNullAttrs(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripNullAttrs);
+  if (node && typeof node === "object") {
+    const source = node as Record<string, unknown>;
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(source)) {
+      if (value === null) continue;
+      if (key === "attrs" && value && typeof value === "object") {
+        const attrs = Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).filter(
+            ([, attrValue]) => attrValue !== null,
+          ),
+        );
+        if (Object.keys(attrs).length > 0) {
+          result[key] = attrs;
+        }
+      } else {
+        result[key] = stripNullAttrs(value);
+      }
+    }
+    return result;
+  }
+  return node;
+}
+
 export interface TiptapSurfaceProps {
   tenantId: string;
   documentId: string;
@@ -39,7 +64,7 @@ export default function TiptapSurface({
   const onChangeRef = useRef(onChange);
   const uploadRef = useRef(uploadImage);
   const initializingRef = useRef(true);
-  const initialJsonRef = useRef(JSON.stringify(initialDoc));
+  const initialJsonRef = useRef(JSON.stringify(stripNullAttrs(initialDoc)));
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -67,7 +92,7 @@ export default function TiptapSurface({
       const next = current.getJSON() as unknown as EditorDoc;
       if (initializingRef.current) {
         initializingRef.current = false;
-        if (JSON.stringify(next) === initialJsonRef.current) return;
+        if (JSON.stringify(stripNullAttrs(next)) === initialJsonRef.current) return;
       }
       onChangeRef.current(next);
     },

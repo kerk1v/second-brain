@@ -803,4 +803,8 @@ export const pl: Record<MessageKey, string> = {
   "editor.summaryModel": "Wygenerowano przez {provider} · {model}",
   "editor.summaryFailed": "Nie udało się podsumować tego dokumentu. Spróbuj ponownie.",
   "help.attachmentSummary": "Podsumowania korzystają z dostawcy AI skonfigurowanego w Ustawienia → AI i są liczone w dzienniku użycia. Tekst dokumentu jest wysyłany dopiero po kliknięciu Podsumuj.",
+  "editor.alignGroup": "Wyrównanie tekstu",
+  "editor.alignLeft": "Wyrównaj do lewej",
+  "editor.alignCenter": "Wyśrodkuj",
+  "editor.alignRight": "Wyrównaj do prawej",
 };

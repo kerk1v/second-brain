@@ -1,6 +1,6 @@
 # 0045 — Text alignment (left, center, right) in the WYSIWYG editor
 
-- Status: Accepted; implementation in progress
+- Status: Accepted; implemented
 - Date: 2026-12-21
 - Deciders: repository owner (kerk1v)
 
