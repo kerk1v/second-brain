@@ -36,7 +36,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: web
-          image: ghcr.io/kerk1v/second-brain-web@sha256:8bb20e727fd0a0afc6b91a61571bc42f163c4891f9e4be855fda9e14df709b57
+          image: ghcr.io/kerk1v/second-brain-web@sha256:ffbb1e180db203c749234917f2024470690be4ff15202ed84a09d4bca400a6a2
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
