@@ -24,8 +24,10 @@ Hocuspocus server ([realtime.md](realtime.md)).
 - Inline text marks: bold, italic, underline, strike, inline code and link
   (`mark` type `link` with `href`, `target`, `rel`).
 - **Images are inline nodes backed by attachments.** Node attrs:
-  `attachmentId`, `src` (null for new images), `alt`, `title`, optional
-  `width`/`height`. The rendered `src` is derived at display time from
+  `attachmentId`, `src` (null for new images), `alt`, `title`, `widthPercent`
+  (10–100 or null for natural size) and `caption` (ADR
+  [0044](decisions/0044-resizable-images-captions-document-summaries.md)).
+  The rendered `src` is derived at display time from
   `GET /v1/workspaces/{tenant}/attachments/{id}/content` (authenticated proxy
   through the Next.js BFF). Presigned URLs are never stored in content.
 - Legacy BlockNote `schema_version: 1` blocks are converted to v2
@@ -43,7 +45,7 @@ Hocuspocus server ([realtime.md](realtime.md)).
 | Bullet list, ordered list, task list | Lists and checklists (task items carry `checked`). |
 | Blockquote, code block, horizontal rule | Quotes, code, dividers. |
 | Link, bold, italic, underline, strike, code | Inline marks. |
-| Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy. |
+| Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy, resizable (Small/Medium/Large/Original and drag) with an optional Confluence-style caption below. |
 | wikiLink (inline) | Link to another note (`documentId`, `title`), inserted from the note picker or `[[Title]]` input rule; stored in `document_links` and shown in the graph. |
 
 Future custom nodes (callouts, AI suggestions) are additive and must degrade
@@ -57,6 +59,14 @@ to readable text for older clients.
   onto the editor. Each image uploads through the existing attachment
   presign → PUT → confirm flow linked to the current document and is inserted
   as an inline node with the returned `attachmentId`.
+- **Resizing and captions (ADR 0044):** selecting an image shows a drag handle
+  at the bottom-right and accessible presets **Small (25%)**, **Medium (50%)**,
+  **Large (75%)** and **Original (100%)**; width is stored as `widthPercent`
+  and cannot exceed the editor column. A caption input appears directly below
+  the selected image ("Add a caption"); captions are stored in the node's
+  `caption` attr, shown centered and muted, included in plaintext/search, and
+  preserved by Yjs collaboration. Read-only users see the image and caption
+  without editing controls.
 - Markdown-style input shortcuts come from TipTap StarterKit (headings, lists,
   blockquote, code block); task lists from `@tiptap/extension-list`.
 - Note links: the toolbar **Link to note** button opens a searchable picker of
@@ -189,7 +199,13 @@ never shown as a blocking modal.
 - Allowed image types are PNG, JPEG, GIF and WebP (SVG is rejected); files
   over the attachment limit fail with a visible error. Pasted/dropped images
   are uploaded as attachments, never stored as base64 in JSONB.
-- Other files (PDF, Office, text) use the Attachments panel.
+- Other files (PDF, Office, text) use the Attachments panel. Document
+  attachments (PDF, text, Markdown, DOCX, PPTX, ODT) have a **Summarize
+  document** action in that panel; the summary is generated on explicit
+  request through the workspace's BYO AI provider (usage recorded as
+  `attachment_summary`), stored on the attachment and shown in the panel with
+  a **Regenerate summary** action for members. The **Help** icon beside the
+  action explains that AI must be configured and that usage is counted.
 - Failed image uploads show an inline error; the document is unchanged.
 
 ## AI assistance in the editor

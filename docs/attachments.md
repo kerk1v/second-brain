@@ -1,6 +1,9 @@
 # Attachments
 
-**Status:** Phase 2 decisions recorded (ADR [0016](decisions/0016-attachments-silo-limits-scanning.md)); no bucket or upload code exists yet.
+**Status:** Phase 2 upload, preview and Silo storage implemented (ADR
+[0016](decisions/0016-attachments-silo-limits-scanning.md)); document
+summaries and editor image resizing/captions added in ADR
+[0044](decisions/0044-resizable-images-captions-document-summaries.md).
 
 Attachments will be stored in a **new S3 bucket in the existing Silo deployment**.
 PostgreSQL stores metadata only. The Silo S3 endpoint, region and access-key
@@ -66,6 +69,29 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
   origin and `Content-Security-Policy: sandbox`. Verify behavior in tests.
 - Preview generation (image resizing, thumbnails, text extraction if added)
   runs in a worker and writes under the same tenant prefix.
+
+## Document summaries
+
+- Attachments that are documents — **PDF** (via the pure-Python `pypdf`
+  library), plain text, Markdown, DOCX, PPTX and ODT — can be summarized.
+  Text is extracted locally on demand with page/character caps; extracted text
+  is not stored.
+- Summaries are **explicit user actions** ("Summarize document" in the
+  Attachments panel). They reuse the workspace AI assistant configuration:
+  the assistant must be enabled, the user must not have opted out, a tenant or
+  personal provider credential must exist, provider/model/reasoning are
+  validated against the registry and price catalog, budgets and the per-minute
+  rate limit apply. Nothing is sent to a provider automatically.
+- The Next.js BFF exchanges a one-use, short-lived `attachment_summary_sessions`
+  row for the decrypted provider key and calls the provider with the Vercel AI
+  SDK; the browser never sees keys. A bounded excerpt (head and tail for long
+  documents) is sent with a prompt treating document text as untrusted data.
+- The summary (`summary`, `summary_status`, `summary_provider`,
+  `summary_model`, `summary_generated_at`) is stored on the `attachments` row,
+  shown under the document in the Attachments panel, and can be regenerated.
+  Every call writes an `ai_usage` row with `feature = 'attachment_summary'`
+  (tokens and estimated cost, no document text). `attachment_summary_sessions`
+  is tenant-scoped with forced RLS and expires automatically.
 
 ## Limits and quotas
 

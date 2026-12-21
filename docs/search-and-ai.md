@@ -490,3 +490,5 @@ Recorded 2026-12-20; implementation not started.
   default in ADR 0036: provider metadata/links in settings plus a first-use
   notice that note content is sent to the chosen provider.
 - Tier-specific default budget values before launch (Q28 follow-up).
+
+Document summaries for attachments use the same BYO chat provider configuration and record ledger rows with `feature = 'attachment_summary'`; the summary is stored on the attachment and regenerated only on explicit user action (ADR [0044](decisions/0044-resizable-images-captions-document-summaries.md)).

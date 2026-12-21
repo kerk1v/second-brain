@@ -102,3 +102,4 @@ operational checks).
 - [0041 — Stripe Billing integration: Checkout, Customer Portal and signed webhooks](0041-stripe-billing-integration.md) — Accepted; implemented (live keys pending)
 - [0042 — Launch polish: ten languages, legal pages and cookie consent, break-glass, support inbox, onboarding and inline help](0042-launch-polish-i18n-legal-support.md) — Accepted; implemented
 - [0043 — Cross-space links between notes](0043-cross-space-links.md) — Accepted; implemented
+- [0044 — Resizable images with captions and document summaries](0044-resizable-images-captions-document-summaries.md) — Accepted; implementation in progress
