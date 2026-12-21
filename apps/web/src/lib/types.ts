@@ -445,3 +445,35 @@ export interface AdminPlan {
   assigned_tenants: number;
   yearly_savings_percent: number | null;
 }
+
+export interface PublicPlan {
+  id: string;
+  label: string;
+  description: string;
+  max_members: number;
+  max_documents: number;
+  storage_bytes: number;
+  monthly_price_usd: number;
+  yearly_price_usd: number;
+  trial_days: number;
+  yearly_savings_percent: number | null;
+}
+
+export interface BillingStatus {
+  plan: string;
+  plan_label: string;
+  subscription_status: string;
+  billing_interval: "month" | "year" | null;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+  trial_used: boolean;
+  has_stripe_customer: boolean;
+  has_stripe_subscription: boolean;
+  billing_configured: boolean;
+  monthly_price_usd: number;
+  yearly_price_usd: number;
+  max_members: number;
+  max_documents: number;
+  storage_bytes: number;
+  can_manage: boolean;
+}

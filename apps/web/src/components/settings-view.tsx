@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { AISettings } from "@/components/ai-settings";
 import { ThemePicker } from "@/components/theme-picker";
 import { MembersPanel } from "@/components/members-panel";
+import { BillingPanel } from "@/components/billing-panel";
 import { SpacesPanel } from "@/components/spaces-panel";
 import { TagsPanel } from "@/components/tags-panel";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -370,6 +371,7 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
       </Card>
 
       <h2 className="text-xl font-semibold">{t("settings.manageSpaces")}</h2>
+      <BillingPanel userId={userId} workspace={workspace} />
       <SpacesPanel userId={userId} workspace={workspace} />
       <TagsPanel userId={userId} workspace={workspace} />
       {workspace.role !== "viewer" ? (
