@@ -114,6 +114,11 @@ export default function CollaborativeSurface({
       statusRef.current(next);
     };
 
+    // The provider connects while createCollaborativeProvider runs, so status
+    // callbacks can fire before the destructured `provider` binding exists.
+    // Reference a mutable ref instead of the const to avoid a TDZ throw that
+    // makes the provider retry after delay and seed duplicate content.
+    let providerRef: HocuspocusProvider | null = null;
     const { provider, websocketProvider } = createCollaborativeProvider({
       url: realtime.url,
       room: realtime.room,
@@ -127,7 +132,7 @@ export default function CollaborativeSurface({
           updateStatus("offline");
           return;
         }
-        updateStatus(mapSocketStatus(socketStatus, provider.isSynced));
+        updateStatus(mapSocketStatus(socketStatus, providerRef?.isSynced ?? false));
       },
       onAuthenticationFailed: () => updateStatus("error"),
       onStateless: ({ payload }) => {
@@ -155,6 +160,7 @@ export default function CollaborativeSurface({
         }
       },
     });
+    providerRef = provider;
     provider.setAwarenessField("user", {
       id: realtime.user.id,
       name: realtime.user.name,
