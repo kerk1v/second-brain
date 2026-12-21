@@ -76,6 +76,8 @@ admin pages.
   console tests for plan listing, editing prices/limits, creating and deleting
   plans and the catalog-driven workspace plan selector; production build
   succeeds.
-- Live: operator console `/admin` shows the plan catalog; editing Pro/Team
-  prices and limits and creating a plan were verified against
-  `secondbrain-test` (see deployment notes).
+- Live: operator console `/admin` shows the plan catalog; creating a
+  temporary plan, editing its prices/limits, assigning a workspace to it
+  (entitlements reflected the edited values), delete refused while in use and
+  allowed after moving the workspace back, editing and restoring Pro's
+  monthly/yearly prices were all verified against `secondbrain-test`.
