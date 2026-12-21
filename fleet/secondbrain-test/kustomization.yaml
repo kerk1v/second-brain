@@ -7,6 +7,7 @@ resources:
   - sealedsecret.yaml
   - assistant-secret.yaml
   - account-secrets.yaml
+  - stripe-secret.yaml
   - postgres.yaml
   - temporal.yaml
   - temporal-services.yaml
