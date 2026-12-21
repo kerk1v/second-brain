@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.accounts.audit import record_audit
+from app.accounts.security import hash_password, verify_password
+from app.auth.seed import unique_tenant_slug
+from app.config import Settings
+from app.ids import new_uuid7
+from app.models import memberships, tenants, users
+
+
+async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> None:
+    """Create or update the operator account from bootstrap settings.
+
+    Runs at startup; the password comes from deployment secrets and is never
+    stored in the repository. Also guarantees the operator has a personal
+    workspace so they can use the product immediately.
+    """
+    email = (settings.bootstrap_admin_email or "").strip().lower()
+    password = settings.bootstrap_admin_password or ""
+    if not email or not password:
+        return
+    async with engine.begin() as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(users).where(
+                        func.lower(users.c.email) == email,
+                        users.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            user_id = new_uuid7()
+            await conn.execute(
+                insert(users).values(
+                    id=user_id,
+                    clerk_user_id=f"local:{user_id}",
+                    email=email,
+                    display_name=email.split("@", 1)[0],
+                    password_hash=hash_password(password),
+                    email_verified_at=func.now(),
+                    is_operator=True,
+                )
+            )
+            created = True
+        else:
+            user_id = row["id"]
+            created = False
+            values: dict = {"updated_at": func.now()}
+            if not verify_password(password, row.get("password_hash")):
+                values["password_hash"] = hash_password(password)
+                values["failed_login_attempts"] = 0
+                values["locked_until"] = None
+            if not row.get("is_operator"):
+                values["is_operator"] = True
+            if row.get("email_verified_at") is None:
+                values["email_verified_at"] = func.now()
+            if len(values) > 1:
+                await conn.execute(
+                    update(users).where(users.c.id == user_id).values(**values)
+                )
+
+        membership = (
+            await conn.execute(
+                select(memberships.c.tenant_id)
+                .where(
+                    memberships.c.user_id == user_id,
+                    memberships.c.status == "active",
+                )
+                .limit(1)
+            )
+        ).first()
+        if membership is None:
+            tenant_id = new_uuid7()
+            slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
+            await conn.execute(
+                insert(tenants).values(
+                    id=tenant_id, slug=slug, name="Personal", settings={"plan": "free"}
+                )
+            )
+            await conn.execute(select(func.set_config("app.tenant_id", str(tenant_id), True)))
+            await conn.execute(select(func.set_config("app.user_id", str(user_id), True)))
+            await conn.execute(
+                insert(memberships).values(
+                    tenant_id=tenant_id, user_id=user_id, role="owner", status="active"
+                )
+            )
+            await record_audit(
+                conn,
+                tenant_id=tenant_id,
+                actor_user_id=user_id,
+                action="operator.bootstrapped",
+                target_type="user",
+                target_id=str(user_id),
+                metadata={"created": created},
+            )

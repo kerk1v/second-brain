@@ -23,7 +23,7 @@ from app.auth.principal import Principal
 from app.documents.service import enqueue_outbox
 from app.errors import ProblemException
 from app.ids import new_uuid7
-from app.models import attachments, documents, tenants
+from app.models import attachments, documents
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}/attachments", tags=["attachments"])
@@ -100,15 +100,12 @@ def _attachment_out(row: dict[str, Any], request: Request) -> AttachmentOut:
 
 
 async def _quota_bytes(conn, tenant_id: uuid.UUID, default_quota: int) -> int:
-    settings = (
-        await conn.execute(select(tenants.c.settings).where(tenants.c.id == tenant_id))
-    ).scalar_one_or_none()
-    if isinstance(settings, dict) and "storage_quota_bytes" in settings:
-        try:
-            return int(settings["storage_quota_bytes"])
-        except (TypeError, ValueError):
-            pass
-    return default_quota
+    from app.billing.plans import storage_quota_bytes
+
+    try:
+        return await storage_quota_bytes(conn, tenant_id)
+    except Exception:  # noqa: BLE001
+        return default_quota
 
 
 async def _used_bytes(conn, tenant_id: uuid.UUID) -> int:

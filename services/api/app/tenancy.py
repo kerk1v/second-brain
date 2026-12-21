@@ -37,3 +37,18 @@ async def tenant_transaction(
             {"uid": str(user_id)},
         )
         yield conn
+
+
+@asynccontextmanager
+async def operator_transaction(
+    engine: AsyncEngine, user_id: uuid.UUID
+) -> AsyncIterator[AsyncConnection]:
+    """Cross-tenant operator transaction: explicit operator flag, no tenant id."""
+    async with engine.begin() as conn:
+        await conn.execute(text("select set_config('app.tenant_id', '', true)"))
+        await conn.execute(
+            text("select set_config('app.user_id', :uid, true)"),
+            {"uid": str(user_id)},
+        )
+        await conn.execute(text("select set_config('app.operator', 'true', true)"))
+        yield conn

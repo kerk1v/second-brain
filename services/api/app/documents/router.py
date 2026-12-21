@@ -11,6 +11,7 @@ from sqlalchemy import and_, delete, func, insert, or_, select, update
 
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
+from app.billing.plans import ensure_can_add_document
 from app.documents.content import (
     content_from_plaintext,
     content_hash,
@@ -167,6 +168,7 @@ async def create_document(
     digest = content_hash(payload.title, content)
     doc_id = new_uuid7()
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        await ensure_can_add_document(conn, tenant_id)
         if payload.space_id is not None and not await ensure_space_exists(
             conn, tenant_id, payload.space_id
         ):
@@ -252,6 +254,7 @@ async def quick_capture(
     digest = content_hash(title, content)
     doc_id = new_uuid7()
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        await ensure_can_add_document(conn, tenant_id)
         await conn.execute(
             insert(documents).values(
                 id=doc_id,

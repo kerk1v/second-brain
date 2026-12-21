@@ -6,6 +6,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.accounts.admin import router as admin_router
+from app.accounts.bootstrap import ensure_bootstrap_admin
+from app.accounts.members import invitations_router, members_router
+from app.accounts.router import router as accounts_router
 from app.ai.assistant_router import internal_router as ai_internal_router
 from app.ai.assistant_router import router as ai_assistant_router
 from app.ai.local_models import default_local_runtime
@@ -18,6 +22,7 @@ from app.auth.seed import seed_dev_data
 from app.config import Settings, get_settings
 from app.db import create_db_engine
 from app.documents.router import router as documents_router
+from app.email.sender import build_email_sender
 from app.errors import RequestIdMiddleware, install_exception_handlers
 from app.exports.router import router as exports_router
 from app.graph.router import router as graph_router
@@ -48,6 +53,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         if settings.auth_mode == "dev" and settings.dev_seed:
             await seed_dev_data(engine, settings)
+        if settings.bootstrap_admin_email and settings.bootstrap_admin_password:
+            await ensure_bootstrap_admin(engine, settings)
         yield
         await engine.dispose()
         shutdown_observability(getattr(app.state, "otel_provider", None))
@@ -62,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.email_sender = build_email_sender(settings)
     app.state.local_runtime = default_local_runtime(settings)
     if settings.temporal_target:
         app.state.scheduler = TemporalScheduler(
@@ -105,6 +113,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(dev_auth_router)
+    app.include_router(accounts_router)
+    app.include_router(admin_router)
+    app.include_router(invitations_router)
+    app.include_router(members_router)
     app.include_router(workspaces_router)
     app.include_router(documents_router)
     app.include_router(realtime_user_router)

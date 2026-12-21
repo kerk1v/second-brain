@@ -60,9 +60,57 @@ users = Table(
     Column("clerk_user_id", Text, nullable=False, unique=True),
     Column("email", Text, nullable=False),
     Column("display_name", Text, nullable=False, server_default=""),
+    Column("password_hash", Text, nullable=True),
+    Column("email_verified_at", DateTime(timezone=True), nullable=True),
+    Column("is_operator", Boolean, nullable=False, server_default="false"),
+    Column("failed_login_attempts", Integer, nullable=False, server_default="0"),
+    Column("locked_until", DateTime(timezone=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
+)
+
+email_tokens = Table(
+    "email_tokens",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
+    Column("purpose", Text, nullable=False),
+    Column("token_hash", Text, nullable=False, unique=True),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("used_at", DateTime(timezone=True), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+workspace_invitations = Table(
+    "workspace_invitations",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("email", Text, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("token_hash", Text, nullable=False, unique=True),
+    Column("invited_by", UUID(as_uuid=True), nullable=False),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("accepted_at", DateTime(timezone=True), nullable=True),
+    Column("accepted_by", UUID(as_uuid=True), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("tenant_id", "id", name="workspace_invitations_tenant_id_id_key"),
+)
+
+audit_events = Table(
+    "audit_events",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=True),
+    Column("actor_user_id", UUID(as_uuid=True), nullable=True),
+    Column("action", Text, nullable=False),
+    Column("target_type", Text, nullable=False),
+    Column("target_id", Text, nullable=True),
+    Column("metadata", JSONB, nullable=False, server_default="{}"),
+    Column("ip_hash", Text, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 memberships = Table(

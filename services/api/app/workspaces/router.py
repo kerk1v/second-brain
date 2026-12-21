@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.auth.dependencies import get_engine, get_principal
 from app.auth.principal import Principal
-from app.models import memberships, tenants
+from app.models import memberships, tenants, users
 from app.tenancy import user_transaction
 
 router = APIRouter(prefix="/v1", tags=["me"])
@@ -19,6 +19,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
+    is_operator: bool = False
 
 
 class WorkspaceOut(BaseModel):
@@ -60,11 +61,18 @@ async def get_me(
             .mappings()
             .all()
         )
+    async with user_transaction(engine, principal.user_id) as conn:
+        operator_row = (
+            await conn.execute(
+                select(users.c.is_operator).where(users.c.id == principal.user_id)
+            )
+        ).first()
     return MeResponse(
         user=UserOut(
             id=principal.user_id,
             email=principal.email,
             display_name=principal.display_name,
+            is_operator=bool(operator_row[0]) if operator_row else False,
         ),
         workspaces=[
             WorkspaceOut(id=row["id"], slug=row["slug"], name=row["name"], role=row["role"])

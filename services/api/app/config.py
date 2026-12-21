@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     )
     database_migration_url: str | None = None
 
-    auth_mode: Literal["clerk", "dev"] = "dev"
+    auth_mode: Literal["clerk", "dev", "local"] = "dev"
     clerk_issuer: str | None = None
     clerk_jwks_url: str | None = None
     clerk_audience: str | None = None
@@ -31,6 +31,25 @@ class Settings(BaseSettings):
     dev_allow_signup: bool = True
     dev_seed: bool = False
     dev_demo_email: str = "demo@secondbrain.test"
+    local_allow_signup: bool = True
+    password_min_length: int = 10
+    login_max_failed_attempts: int = 5
+    login_lockout_seconds: int = 900
+    email_token_verify_ttl_seconds: int = 86400
+    email_token_reset_ttl_seconds: int = 3600
+    invitation_ttl_seconds: int = 7 * 86400
+    bootstrap_admin_email: str | None = None
+    bootstrap_admin_password: str | None = None
+
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_from_name: str = "Second Brain"
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+    smtp_timeout_seconds: float = 15.0
 
     s3_endpoint: str | None = None
     s3_signing_endpoint: str | None = None
