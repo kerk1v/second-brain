@@ -11,10 +11,31 @@ import {
 } from "react";
 import { en, type MessageKey } from "@/lib/messages/en";
 import { es } from "@/lib/messages/es";
+import { de } from "@/lib/messages/de";
+import { fr } from "@/lib/messages/fr";
+import { it } from "@/lib/messages/it";
+import { pt } from "@/lib/messages/pt";
+import { nl } from "@/lib/messages/nl";
+import { uk } from "@/lib/messages/uk";
+import { pl } from "@/lib/messages/pl";
+import { ru } from "@/lib/messages/ru";
+import { isLocale, LOCALE_IDS, type Locale } from "@/lib/locales";
 
-export type Locale = "en" | "es";
-export const LOCALES: Locale[] = ["en", "es"];
-const catalogs: Record<Locale, Record<string, string>> = { en, es };
+export type { Locale } from "@/lib/locales";
+export { LOCALE_IDS };
+export const LOCALES: Locale[] = [...LOCALE_IDS];
+const catalogs: Record<Locale, Record<string, string>> = {
+  en,
+  es,
+  de,
+  fr,
+  it,
+  pt,
+  nl,
+  uk,
+  pl,
+  ru,
+};
 const STORAGE_KEY = "sb_locale";
 
 export function translate(
@@ -54,7 +75,7 @@ export function I18nProvider({
     if (initialLocale) return initialLocale;
     if (typeof window !== "undefined") {
       const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === "en" || stored === "es") return stored;
+      if (isLocale(stored)) return stored;
     }
     return "en";
   });

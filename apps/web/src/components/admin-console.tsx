@@ -7,6 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { AdminPlans } from "@/components/admin-plans";
+import {
+  BreakGlassForm,
+  BreakGlassGrants,
+} from "@/components/break-glass-admin";
+import { LanguageSelect } from "@/components/language-select";
 import { useI18n } from "@/lib/i18n";
 import type { AdminAuditEvent, AdminPlan, AdminTenant, AdminUser } from "@/lib/types";
 
@@ -19,6 +24,7 @@ export function AdminConsole() {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [grantTenantId, setGrantTenantId] = useState<string | null>(null);
 
   const tenantsQuery = useQuery({
     queryKey: ["admin-tenants"],
@@ -97,9 +103,18 @@ export function AdminConsole() {
           <h1 className="text-2xl font-semibold">{t("admin.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("admin.subtitle")}</p>
         </div>
-        <Link href="/app" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-          {t("admin.backToApp")}
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/admin/support"
+            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {t("admin.supportInbox")}
+          </Link>
+          <LanguageSelect />
+          <Link href="/app" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            {t("admin.backToApp")}
+          </Link>
+        </div>
       </div>
 
       {message ? (
@@ -142,46 +157,75 @@ export function AdminConsole() {
           ) : null}
           <ul className="flex flex-col divide-y divide-border">
             {tenants.map((tenant) => (
-              <li key={tenant.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                <span className="flex min-w-0 flex-col">
-                  <span className="font-medium">{tenant.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {tenant.slug} · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
-                    {tenant.subscription_status} ·{" "}
-                    {t("admin.usageLine", {
-                      members: tenant.usage.members,
-                      maxMembers: tenant.entitlements.max_members,
-                      documents: tenant.usage.documents,
-                      maxDocuments: tenant.entitlements.max_documents,
-                    })}
+              <li key={tenant.id} className="flex flex-col py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{tenant.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {tenant.slug} · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
+                      {tenant.subscription_status} ·{" "}
+                      {t("admin.usageLine", {
+                        members: tenant.usage.members,
+                        maxMembers: tenant.entitlements.max_members,
+                        documents: tenant.usage.documents,
+                        maxDocuments: tenant.entitlements.max_documents,
+                      })}
+                    </span>
                   </span>
-                </span>
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>{t("admin.plan")}</span>
-                  <select
-                    aria-label={t("admin.planNamed", { name: tenant.name })}
-                    value={tenant.plan}
-                    disabled={tenantMutation.isPending}
-                    onChange={(event) =>
-                      tenantMutation.mutate({ id: tenant.id, plan: event.target.value })
-                    }
-                    className="h-8 rounded-md border border-border bg-card px-2 text-sm"
-                  >
-                    {!planOptions.some((plan) => plan.id === tenant.plan) ? (
-                      <option value={tenant.plan}>{tenant.plan}</option>
-                    ) : null}
-                    {planOptions.map((plan) => (
-                      <option key={plan.id} value={plan.id}>
-                        {plan.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`${t("breakglass.title")}: ${tenant.name}`}
+                      aria-expanded={grantTenantId === tenant.id}
+                      onClick={() =>
+                        setGrantTenantId((current) =>
+                          current === tenant.id ? null : tenant.id,
+                        )
+                      }
+                    >
+                      {t("breakglass.title")}
+                    </Button>
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{t("admin.plan")}</span>
+                      <select
+                        aria-label={t("admin.planNamed", { name: tenant.name })}
+                        value={tenant.plan}
+                        disabled={tenantMutation.isPending}
+                        onChange={(event) =>
+                          tenantMutation.mutate({ id: tenant.id, plan: event.target.value })
+                        }
+                        className="h-8 rounded-md border border-border bg-card px-2 text-sm"
+                      >
+                        {!planOptions.some((plan) => plan.id === tenant.plan) ? (
+                          <option value={tenant.plan}>{tenant.plan}</option>
+                        ) : null}
+                        {planOptions.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </span>
+                </div>
+                {grantTenantId === tenant.id ? (
+                  <BreakGlassForm
+                    tenantId={tenant.id}
+                    onClose={() => setGrantTenantId(null)}
+                    onCreated={(value) => {
+                      setError(null);
+                      setMessage(value);
+                    }}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
         </CardContent>
       </Card>
+
+      <BreakGlassGrants />
 
       <Card>
         <CardHeader>

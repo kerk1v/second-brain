@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MessageKey } from "@/lib/messages/en";
+import { LanguageSelect } from "@/components/language-select";
 import { useI18n } from "@/lib/i18n";
 import { readQueue, subscribeQueue } from "@/lib/offline-queue";
 import type { Workspace } from "@/lib/types";
@@ -159,25 +160,11 @@ export function OfflineBadges({
 }
 
 export function LanguageToggle() {
-  const { t, locale, setLocale } = useI18n();
+  const { t } = useI18n();
   return (
-    <div className="flex items-center gap-1" role="group" aria-label={t("settings.language")}>
-      {(["en", "es"] as const).map((code) => (
-        <button
-          key={code}
-          type="button"
-          onClick={() => setLocale(code)}
-          aria-pressed={locale === code}
-          className={`rounded px-2 py-1 text-xs ${
-            locale === code
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-muted"
-          }`}
-        >
-          {code.toUpperCase()}
-        </button>
-      ))}
-    </div>
+    <span className="inline-flex items-center" role="group" aria-label={t("settings.language")}>
+      <LanguageSelect />
+    </span>
   );
 }
 

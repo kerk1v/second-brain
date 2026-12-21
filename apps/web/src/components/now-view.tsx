@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
+import { OnboardingCard } from "@/components/onboarding-card";
 import { useTheme } from "@/components/theme-context";
 import { CommandDeckNow } from "@/components/now-views/command-deck-now";
 import { QuietRailNow } from "@/components/now-views/quiet-rail-now";
@@ -69,8 +70,18 @@ export function NowView({ userId, workspace, userName }: NowViewProps) {
     pinError,
   };
 
-  if (theme === "spotlight") return <SpotlightNow model={model} />;
-  if (theme === "command-deck") return <CommandDeckNow model={model} />;
-  if (theme === "triage-desk") return <TriageDeskNow model={model} />;
-  return <QuietRailNow model={model} />;
+  return (
+    <>
+      {canWrite ? <OnboardingCard userId={userId} workspace={workspace} /> : null}
+      {theme === "spotlight" ? (
+        <SpotlightNow model={model} />
+      ) : theme === "command-deck" ? (
+        <CommandDeckNow model={model} />
+      ) : theme === "triage-desk" ? (
+        <TriageDeskNow model={model} />
+      ) : (
+        <QuietRailNow model={model} />
+      )}
+    </>
+  );
 }

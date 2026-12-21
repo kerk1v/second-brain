@@ -1,4 +1,5 @@
 "use client";
+import { Help } from "@/components/help";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -635,7 +636,8 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                     ))}
                   </div>
                 </div>
-                <label className="flex flex-col gap-1 text-sm">
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("assistant.provider")}</span>
                   <select
                     aria-label={t("assistant.provider")}
@@ -654,7 +656,10 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <Help helpKey="help.assistantProvider" />
+                </span>
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("assistant.model")}</span>
                   <select
                     aria-label={t("assistant.model")}
@@ -672,7 +677,10 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <Help helpKey="help.assistantModel" />
+                </span>
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("assistant.reasoning")}</span>
                   <select
                     aria-label={t("assistant.reasoning")}
@@ -689,6 +697,8 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                     ))}
                   </select>
                 </label>
+                <Help helpKey="help.assistantReasoning" />
+                </span>
                 {mode === "summarize" || mode === "suggest" ? (
                   <label className="flex flex-col gap-1 text-sm">
                     <span>{t("assistant.note")}</span>
@@ -823,7 +833,8 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                       : t("assistant.suggestPrompt")}
                   </p>
                 ) : (
-                  <label className="flex flex-col gap-1 text-sm">
+                  <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                     <span>{t("assistant.question")}</span>
                     <Textarea
                       aria-label={t("assistant.question")}
@@ -837,6 +848,8 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                       rows={3}
                     />
                   </label>
+                  <Help helpKey="help.assistantQuestion" />
+                  </span>
                 )}
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="submit" disabled={streaming}>

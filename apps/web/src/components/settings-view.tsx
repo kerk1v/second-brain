@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,10 +10,13 @@ import { AISettings } from "@/components/ai-settings";
 import { ThemePicker } from "@/components/theme-picker";
 import { MembersPanel } from "@/components/members-panel";
 import { BillingPanel } from "@/components/billing-panel";
+import { LegalFooter } from "@/components/legal-pages";
 import { SpacesPanel } from "@/components/spaces-panel";
 import { TagsPanel } from "@/components/tags-panel";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { queryKeys, workspaceEndpoint } from "@/lib/documents";
+import { LanguageSelect } from "@/components/language-select";
+import { Help } from "@/components/help";
 import { useI18n } from "@/lib/i18n";
 import type {
   NotificationList,
@@ -40,7 +44,7 @@ function formatDateTime(value: string, locale: string): string {
 }
 
 export function SettingsView({ userId, workspace }: SettingsViewProps) {
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const base = workspaceEndpoint(workspace.id);
   const canWrite = workspace.role !== "viewer";
@@ -182,14 +186,17 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
         </CardHeader>
         <CardContent>
           <form onSubmit={savePrefs} className="flex flex-col gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={quietEnabled}
-                onChange={(event) => setQuietEnabled(event.target.checked)}
-              />
-              {t("settings.quietHours")}
-            </label>
+            <span className="flex items-center gap-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={quietEnabled}
+                  onChange={(event) => setQuietEnabled(event.target.checked)}
+                />
+                {t("settings.quietHours")}
+              </label>
+              <Help helpKey="help.quietHours" />
+            </span>
             <div className="flex flex-wrap gap-4">
               <label className="flex flex-col gap-1 text-sm">
                 <span>{t("settings.quietStart")}</span>
@@ -209,7 +216,8 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
                   className="w-32"
                 />
               </label>
-              <label className="flex flex-col gap-1 text-sm">
+              <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                 <span>{t("settings.timezone")}</span>
                 <Input
                   value={timezone}
@@ -217,6 +225,8 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
                   className="w-48"
                 />
               </label>
+              <Help helpKey="help.timezone" />
+              </span>
             </div>
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={prefsMutation.isPending}>
@@ -237,18 +247,10 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
             ) : null}
             <div className="flex items-center gap-2 text-sm">
               <span>{t("settings.language")}</span>
-              <label className="sr-only" htmlFor="settings-language">
-                {t("settings.language")}
-              </label>
-              <select
-                id="settings-language"
-                value={locale}
-                onChange={(event) => setLocale(event.target.value === "es" ? "es" : "en")}
-                className="h-9 rounded-md border border-border bg-card px-2 text-sm"
-              >
-                <option value="en">{t("settings.languageEn")}</option>
-                <option value="es">{t("settings.languageEs")}</option>
-              </select>
+              <span id="settings-language">
+                <LanguageSelect />
+              </span>
+              <Help helpKey="help.language" />
             </div>
           </form>
         </CardContent>
@@ -256,7 +258,10 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
 
       <Card id="appearance">
         <CardHeader>
-          <CardTitle>{t("settings.appearance")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            {t("settings.appearance")}
+            <Help helpKey="help.theme" />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <ThemePicker />
@@ -382,6 +387,26 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
           <AISettings userId={userId} workspace={workspace} />
         </div>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("settings.helpAndLegal")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm">
+          {workspace.role !== "viewer" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-muted-foreground">{t("settings.supportBoxBody")}</span>
+              <Link
+                href={`/app/${workspace.id}/support`}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {t("settings.openSupport")}
+              </Link>
+            </div>
+          ) : null}
+          <LegalFooter supportHref={workspace.role === "viewer" ? undefined : `/app/${workspace.id}/support`} />
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import type { ReactNode } from "react";
 import { isClerkEnabled } from "@/lib/auth-mode";
+import { CookieConsent } from "@/components/cookie-consent";
 import { PwaRegister } from "@/components/pwa-register";
 import { I18nProvider } from "@/lib/i18n";
 import { Providers } from "./providers";
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <I18nProvider>
             <PwaRegister />
             {children}
+            <CookieConsent />
           </I18nProvider>
         </Providers>
       </body>

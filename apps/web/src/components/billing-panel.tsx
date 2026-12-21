@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { workspaceEndpoint } from "@/lib/documents";
+import { Help } from "@/components/help";
 import { useI18n } from "@/lib/i18n";
+import { planDescription, planLabel } from "@/lib/plans";
 import type { BillingStatus, PublicPlan, Workspace } from "@/lib/types";
 
 interface BillingPanelProps {
@@ -137,12 +139,17 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
   return (
     <Card id="billing">
       <CardHeader>
-        <CardTitle>{t("billing.title")}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {t("billing.title")}
+          <Help helpKey="help.billing" />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
           <p className="font-medium">
-            {t("billing.currentPlan", { plan: status.plan_label })}
+            {t("billing.currentPlan", {
+              plan: planLabel(t, status.plan, status.plan_label),
+            })}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {t("billing.statusLine", {
@@ -189,6 +196,8 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
           <ul className="grid gap-3 md:grid-cols-2">
             {paidPlans.map((plan) => {
               const current = status.plan === plan.id;
+              const label = planLabel(t, plan.id, plan.label);
+              const description = planDescription(t, plan.id, plan.description);
               return (
                 <li
                   key={plan.id}
@@ -200,7 +209,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                   }
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{plan.label}</span>
+                    <span className="font-semibold">{label}</span>
                     {current ? (
                       <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] text-primary-foreground">
                         {t("billing.currentBadge")}
@@ -212,7 +221,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-xs text-muted-foreground">{plan.description}</p>
+                  <p className="text-xs text-muted-foreground">{description}</p>
                   <p className="text-xs text-muted-foreground">
                     {t("billing.limitsLine", {
                       members: plan.max_members,
@@ -231,7 +240,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                       onClick={() =>
                         checkoutMutation.mutate({ plan: plan.id, interval: "month" })
                       }
-                      aria-label={t("billing.chooseMonthlyNamed", { plan: plan.label })}
+                      aria-label={t("billing.chooseMonthlyNamed", { plan: label })}
                     >
                       {t("billing.chooseMonthly", { price: money(plan.monthly_price_usd) })}
                     </Button>
@@ -240,7 +249,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                       variant={current && status.billing_interval === "year" ? "outline" : "default"}
                       disabled={!status.can_manage || !status.billing_configured || busy}
                       onClick={() => checkoutMutation.mutate({ plan: plan.id, interval: "year" })}
-                      aria-label={t("billing.chooseYearlyNamed", { plan: plan.label })}
+                      aria-label={t("billing.chooseYearlyNamed", { plan: label })}
                     >
                       {t("billing.chooseYearly", { price: money(plan.yearly_price_usd) })}
                     </Button>

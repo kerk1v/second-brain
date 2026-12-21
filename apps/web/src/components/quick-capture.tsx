@@ -1,4 +1,5 @@
 "use client";
+import { Help } from "@/components/help";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -171,6 +172,9 @@ export function QuickCapture({
 
   const form = (
     <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <Help helpKey="help.capture" />
+      </div>
       <Textarea
         ref={textareaRef}
         aria-label={t("capture.title")}

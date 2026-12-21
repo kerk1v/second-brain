@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Help } from "@/components/help";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
@@ -126,7 +127,7 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
   const invitations = invitationsQuery.data?.items ?? [];
 
   return (
-    <Card>
+    <Card id="members">
       <CardHeader>
         <CardTitle>{t("members.title")}</CardTitle>
       </CardHeader>
@@ -236,7 +237,8 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
               </div>
             ) : null}
             <form onSubmit={onInvite} className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-sm">
+              <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                 <span>{t("members.inviteEmail")}</span>
                 <Input
                   type="email"
@@ -246,6 +248,8 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
                   className="w-64"
                 />
               </label>
+              <Help helpKey="help.membersInvite" />
+              </span>
               <label className="flex flex-col gap-1 text-sm">
                 <span>{t("members.inviteRole")}</span>
                 <select

@@ -1,4 +1,5 @@
 "use client";
+import { Help } from "@/components/help";
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -502,23 +503,29 @@ export function GraphView({ userId, workspace, initialDocumentId }: GraphViewPro
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {scope === "workspace" ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-pressed={showIsolated}
+                            onClick={() => setShowIsolated((value) => !value)}
+                          >
+                            {t("graph.showIsolated")}
+                          </Button>
+                          <Help helpKey="help.graphUnlinked" />
+                        </span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1">
                         <Button
                           variant="outline"
                           size="sm"
-                          aria-pressed={showIsolated}
-                          onClick={() => setShowIsolated((value) => !value)}
+                          aria-pressed={showAllLabels}
+                          onClick={() => setShowAllLabels((value) => !value)}
                         >
-                          {t("graph.showIsolated")}
+                          {t("graph.showAllLabels")}
                         </Button>
-                      ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-pressed={showAllLabels}
-                        onClick={() => setShowAllLabels((value) => !value)}
-                      >
-                        {t("graph.showAllLabels")}
-                      </Button>
+                        <Help helpKey="help.graphLabels" />
+                      </span>
                       <span className="inline-flex items-center gap-1">
                         <Button
                           variant="outline"

@@ -1,4 +1,5 @@
 "use client";
+import { Help } from "@/components/help";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -634,6 +635,7 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 />
                 {t("ai.semanticEnabled")}
               </label>
+              <Help helpKey="help.semanticSearch" />
               {settingsQuery.data?.reembed_status === "pending" ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   {t("ai.reembedPending", {
@@ -751,7 +753,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
               </label>
               <p className="text-xs text-muted-foreground">{t("ai.assistantNote")}</p>
               <div className="flex flex-wrap gap-3">
-                <label className="flex flex-col gap-1 text-sm">
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.assistantDefaultProvider")}</span>
                   <select
                     aria-label={t("ai.assistantDefaultProvider")}
@@ -775,6 +778,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                     ))}
                   </select>
                 </label>
+                <Help helpKey="help.assistantDefaults" />
+                </span>
                 <label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.defaultModel")}</span>
                   <select
@@ -814,7 +819,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 </label>
               </div>
               <div className="flex flex-wrap gap-3">
-                <label className="flex flex-col gap-1 text-sm">
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.monthlyBudget")}</span>
                   <Input
                     type="number"
@@ -825,7 +831,10 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                     className="w-40"
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-sm">
+                <Help helpKey="help.budget" />
+                </span>
+                <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
                   <span>{t("ai.softThreshold")}</span>
                   <Input
                     type="number"
@@ -836,6 +845,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                     className="w-28"
                   />
                 </label>
+                <Help helpKey="help.softWarning" />
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" disabled={saveSettingsMutation.isPending}>
@@ -879,7 +890,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-sm">
+            <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
               <span>{t("ai.userDefaultProvider")}</span>
               <select
                 aria-label={t("ai.userDefaultProvider")}
@@ -901,6 +913,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 ))}
               </select>
             </label>
+            <Help helpKey="help.assistantDefaults" />
+            </span>
             <label className="flex flex-col gap-1 text-sm">
               <span>{t("ai.userDefaultModel")}</span>
               <select
@@ -938,7 +952,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <span className="inline-flex items-start gap-1">
+<label className="flex flex-col gap-1 text-sm">
               <span>{t("ai.personalBudget")}</span>
               <Input
                 type="number"
@@ -949,6 +964,8 @@ export function AISettings({ userId, workspace }: AISettingsProps) {
                 className="w-40"
               />
             </label>
+            <Help helpKey="help.personalBudget" />
+            </span>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input
