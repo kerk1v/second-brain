@@ -141,13 +141,25 @@ not yet tied to Stripe price ids.
   uploads, invites and optional AI calls are rejected with a clear message;
   existing data is never deleted on downgrade (ADR
   [0004](decisions/0004-unlimited-data-retention.md)).
-- Stripe Billing: Checkout for upgrades, Customer Portal for plan/payment
-  management (owner/admin only, via BFF), `POST /webhooks/stripe` with
-  signature verification and idempotent handling of subscription lifecycle and
-  invoice events, trial start/end, audit rows for every change. Stripe Tax (or
-  configured equivalent) handles VAT; invoices and receipts are Stripe's.
-- Secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (see [deployment.md](deployment.md)).
+- **Stripe Billing (implemented, ADR
+  [0041](decisions/0041-stripe-billing-integration.md)):** Checkout Sessions
+  with inline `price_data` from the plan catalog monthly/yearly prices (no
+  Stripe products/prices needed), trial days for first subscriptions, Customer
+  Portal for plan/payment management, and `POST /v1/webhooks/stripe`
+  (public, signature-verified, idempotent via `stripe_events`) handling
+  checkout completion, subscription created/updated/deleted and
+  invoice.paid/payment_failed. Plan, status, interval, trial/period dates and
+  Stripe ids are stored on the workspace; cancellation downgrades to Free and
+  keeps the customer id; every change is audited. Settings → Plan and billing
+  shows the current plan, purchasable plans with Monthly/Yearly buttons and
+  year savings, and Manage subscription. Stripe Tax, invoices and receipts
+  come from the Stripe account.
+- Secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (API only; the web
+  hook BFF forwards raw payloads and signatures). In `secondbrain-test` they
+  live in the optional `secondbrain-stripe` Secret; the webhook endpoint URL
+  is `https://sb-test.kerkhoff.es/api/webhooks/stripe` with events
+  `checkout.session.completed`, `customer.subscription.*`, `invoice.paid`,
+  `invoice.payment_failed`. Live activation is pending the owner's keys.
 
 ## Data model additions (planned)
 

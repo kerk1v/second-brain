@@ -330,8 +330,11 @@ and ADR [0038](decisions/0038-saas-account-layer.md).
   the `/admin` console; tenant overrides; server-side quota enforcement for
   documents, attachments and members; clear over-quota errors; no data
   deletion on downgrade (ADR 0040).
-- [ ] Stripe Billing: Checkout, Customer Portal, signed and idempotent
-  `/webhooks/stripe`, test-mode flows, secrets in deployment.
+- [x] Stripe Billing (ADR 0041): Checkout Sessions from catalog
+  monthly/yearly prices, Customer Portal, signed and idempotent
+  `/webhooks/stripe` (public `/api/webhooks/stripe` BFF), Settings → Plan and
+  billing UI, optional `secondbrain-stripe` secret wiring. Live activation
+  pending the owner's Stripe keys and webhook endpoint.
 - [ ] Optional Clerk production setup as an alternative identity backend
   (Clerk mode remains supported in code; not configured in this deployment).
 - [ ] Legal and support: terms, privacy policy, subprocessor list (mail

@@ -34,6 +34,7 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY` |
 | `SealedSecret/secondbrain-assistant` | — | `ASSISTANT_SERVICE_TOKEN` shared secret between the API credential broker and the Next.js BFF (Phase 5) |
 | `SealedSecret/secondbrain-accounts` | — | `SMTP_USERNAME`, `SMTP_PASSWORD` for mailcow (transactional e-mail) and `BOOTSTRAP_ADMIN_PASSWORD` for the operator account |
+| Secret `secondbrain-stripe` (optional, sealed by owner) | — | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` for Stripe Billing; read optionally by the API, so the deployment works without it (billing disabled). Webhook endpoint: `https://sb-test.kerkhoff.es/api/webhooks/stripe` |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced

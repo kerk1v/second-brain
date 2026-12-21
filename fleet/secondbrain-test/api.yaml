@@ -154,6 +154,18 @@ spec:
                 secretKeyRef:
                   name: secondbrain-accounts
                   key: SMTP_PASSWORD
+            - name: STRIPE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-stripe
+                  key: STRIPE_SECRET_KEY
+                  optional: true
+            - name: STRIPE_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: secondbrain-stripe
+                  key: STRIPE_WEBHOOK_SECRET
+                  optional: true
             - { name: BOOTSTRAP_ADMIN_EMAIL, value: "volker@kerkhoff.es" }
             - name: BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
