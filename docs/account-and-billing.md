@@ -110,13 +110,23 @@ gitignored `.local/admin-credentials.txt`.
 
 ## Plans, entitlements and billing (Stripe)
 
-**Implemented (ADR 0039):** plan catalog in `app/billing/plans.py`
-(Free: 1 member / 500 notes / 100 MB; Pro: 1 / 10,000 / 5 GB; Team: 25 /
-50,000 / 50 GB), tenant `plan`, `subscription_status`, `trial_ends_at`,
-`feature_overrides` in `tenants.settings`; enforcement on document
-create/capture, attachment presign and invitations; operator plan overrides.
-**Not yet implemented:** Stripe Checkout, Customer Portal, `/webhooks/stripe`,
-trial automation and receipts.
+**Implemented (ADR 0039 and ADR
+[0040](decisions/0040-operator-plan-catalog-pricing.md)):** plans live in the
+`plan_catalog` table (migration `0010_plan_catalog`) and are managed by
+operators from the `/admin` console or `GET/POST/PATCH/DELETE /v1/admin/plans`.
+Each plan has `max_members`, `max_documents`, `storage_bytes`,
+`monthly_price_usd`, `yearly_price_usd`, `trial_days`, `is_active` and
+`position`; the console shows assigned workspaces and the yearly savings
+percentage. Seeded plans: Free (1 / 500 / 100 MB, $0/$0), Pro (1 / 10,000 /
+5 GB, $8/month or $80/year, 14-day trial), Team (25 / 50,000 / 50 GB,
+$20/month or $200/year, 14-day trial). Plan changes apply immediately to
+workspaces on that plan; quota enforcement covers documents, attachments and
+members; the Free fallback plan cannot be deactivated or deleted and plans in
+use cannot be deleted. Tenant `plan`, `subscription_status`, `trial_ends_at`
+and `feature_overrides` live in `tenants.settings`; operator changes are
+audited. **Not yet implemented:** Stripe Checkout, Customer Portal,
+`/webhooks/stripe`, trial automation and receipts; prices in the catalog are
+not yet tied to Stripe price ids.
 
 - Tiers: **Free** (small limits, local features only), **Pro** (individual),
   **Team** (shared workspaces, member management, larger limits). Monthly with

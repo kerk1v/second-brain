@@ -98,3 +98,4 @@ operational checks).
 - [0037 — Phase 5 AI assistant implementation](0037-phase5-ai-implementation.md) — Accepted; implemented
 - [0038 — SaaS account layer: registration, member management, operator console, billing and email](0038-saas-account-layer.md) — Accepted decisions; implementation not started
 - [0039 — Account layer implementation: built-in password accounts, SMTP e-mail, members, operator console and plan limits](0039-account-layer-local-auth-implementation.md) — Accepted; implemented
+- [0040 — Operator-managed plan catalog with limits and monthly/yearly pricing](0040-operator-plan-catalog-pricing.md) — Accepted; implemented

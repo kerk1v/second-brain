@@ -324,9 +324,12 @@ and ADR [0038](decisions/0038-saas-account-layer.md).
   console (tenants, users, usage, plan/override changes, disable/enable,
   audit log); `audit_events`; operator bootstrap from sealed deployment
   secret. Break-glass content access remains pending.
-- [x] Plans and entitlements engine: Free/Pro/Team catalog, tenant overrides,
-  server-side quota enforcement for documents, attachments and members, clear
-  over-quota errors, no data deletion on downgrade.
+- [x] Plans and entitlements engine: operator-managed plan catalog
+  (`plan_catalog`) with limits, monthly and yearly prices, trial days and
+  active flag; create/update/delete plans and the workspace plan selector in
+  the `/admin` console; tenant overrides; server-side quota enforcement for
+  documents, attachments and members; clear over-quota errors; no data
+  deletion on downgrade (ADR 0040).
 - [ ] Stripe Billing: Checkout, Customer Portal, signed and idempotent
   `/webhooks/stripe`, test-mode flows, secrets in deployment.
 - [ ] Optional Clerk production setup as an alternative identity backend
