@@ -23,6 +23,12 @@ Hocuspocus server ([realtime.md](realtime.md)).
 
 - Inline text marks: bold, italic, underline, strike, inline code and link
   (`mark` type `link` with `href`, `target`, `rel`).
+- Block alignment: paragraph, heading and blockquote nodes carry an optional
+  `textAlign` attribute (`left`, `center` or `right`; default left/null) via
+  `@tiptap/extension-text-align` (ADR
+  [0045](decisions/0045-text-alignment.md)), rendered as an inline
+  `text-align` style and preserved by Yjs collaboration. Existing notes
+  without the attribute render unchanged.
 - **Images are inline nodes backed by attachments.** Node attrs:
   `attachmentId`, `src` (null for new images), `alt`, `title`, `widthPercent`
   (10–100 or null for natural size) and `caption` (ADR
@@ -41,9 +47,9 @@ Hocuspocus server ([realtime.md](realtime.md)).
 
 | Node | Purpose |
 | --- | --- |
-| Paragraph, heading (1–4) | Structured text. |
+| Paragraph, heading (1–4) | Structured text; optional `textAlign` (left/center/right). |
 | Bullet list, ordered list, task list | Lists and checklists (task items carry `checked`). |
-| Blockquote, code block, horizontal rule | Quotes, code, dividers. |
+| Blockquote, code block, horizontal rule | Quotes (blockquote supports `textAlign`), code, dividers. |
 | Link, bold, italic, underline, strike, code | Inline marks. |
 | Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy, resizable (Small/Medium/Large/Original and drag) with an optional Confluence-style caption below. |
 | wikiLink (inline) | Link to another note (`documentId`, `title`), inserted from the note picker or `[[Title]]` input rule; stored in `document_links` and shown in the graph. |
@@ -54,7 +60,9 @@ to readable text for older clients.
 ## Editing experience
 
 - WYSIWYG toolbar with marks, headings, lists, quote, code block, divider,
-  link, insert image, undo/redo; aria-pressed state reflects the selection.
+  link, insert image, text alignment (left/center/right icon buttons with
+  `aria-pressed` and localized labels; `Mod-Shift-L/E/R` shortcuts),
+  undo/redo; aria-pressed state reflects the selection.
 - Images can be inserted at the cursor, pasted from the clipboard or dropped
   onto the editor. Each image uploads through the existing attachment
   presign → PUT → confirm flow linked to the current document and is inserted

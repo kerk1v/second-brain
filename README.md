@@ -26,9 +26,10 @@ and inline note links (`wikiLink` nodes created from a note picker or
 are workspace-scoped and may connect notes across spaces, with the picker
 labelling and filtering by space (ADR 0043). Images in the editor are
 resizable (drag handle and Small/Medium/Large/Original presets) with a
-Confluence-style caption below, and document attachments (PDF, text,
-Markdown, Office/ODT) can be summarized on request through the configured AI
-provider (ADR 0044). The
+Confluence-style caption below, paragraphs/headings/blockquotes can be aligned
+left, center or right, and document attachments (PDF, text, Markdown,
+Office/ODT) can be summarized on request through the configured AI provider
+(ADRs 0044 and 0045). The
 account layer is implemented for local accounts (ADR 0039): email/password
 registration, sign-in, verification and password recovery through the
 configured SMTP server, workspace member management with e-mail invitations,

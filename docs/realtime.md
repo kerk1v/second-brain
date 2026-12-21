@@ -145,7 +145,7 @@ Postgres, and operational burden. Record the decision in an ADR.
 
 - **Server:** `services/realtime`, a pnpm workspace package using Hocuspocus
   v4 with a ProseMirror/TipTap schema (`@tiptap/core`, StarterKit, list,
-  image extensions) and `@tiptap/y-tiptap` conversions, bundled by esbuild to
+  image, text-align extensions) and `@tiptap/y-tiptap` conversions, bundled by esbuild to
   `dist/server.mjs` and shipped as `ghcr.io/kerk1v/second-brain-realtime`
   (non-root, read-only rootfs). Environment: `PORT` (default 1234),
   `API_BASE_URL` (`http://secondbrain-api:8000`), `REALTIME_SECRET`
