@@ -138,6 +138,16 @@ never shown as a blocking modal.
   title. Typing `[[Title]]` converts to an unresolved `wikiLink` node; on save
   the backend resolves it by exact title to a live document in the same
   tenant. The picker excludes the current note.
+- **Cross-space links (ADR [0043](decisions/0043-cross-space-links.md)):**
+  links are workspace-scoped, so a note in one space can link to a note in
+  another space or in the Inbox. The picker lists notes from all spaces by
+  default, labels each result with its space name (or Inbox) and offers a
+  **Filter by space** select starting at **All spaces**. When a link without a
+  usable id matches duplicate titles, resolution prefers the source note's own
+  space (Inbox counts as a space), then the most recently updated note, then
+  the highest id. Renaming a note does not retarget links already resolved to
+  another note with the same title, and moving notes or deleting a space keeps
+  links intact. Cross-tenant links remain forbidden.
 - **Rendering:** resolved links are anchors to
   `/app/{workspace}/doc/{documentId}` (clicking in read-only mode navigates;
   in editing mode the node is selectable); unresolved links are dashed spans.
@@ -149,8 +159,9 @@ never shown as a blocking modal.
   deduplicated. `plaintext` contains `[[Title]]` for wikiLink nodes.
 - **Graph and backlinks:** resolved links appear as edges in the local and
   workspace graph views and as backlinks on the target note; unresolved links
-  appear as ghost nodes in the local graph. There is no create-new-note action
-  in the picker yet.
+  appear as ghost nodes in the local graph. Cross-space links appear in both
+  graph scopes, and the backlinks panel labels each source note with its space
+  name (or Inbox). There is no create-new-note action in the picker yet.
 - Link extraction ignores code blocks and plain URLs unless explicitly tagged.
 
 ## Deleting notes and Trash

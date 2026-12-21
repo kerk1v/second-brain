@@ -22,7 +22,9 @@ in this environment). External AI providers are optional and used only for
 chat/reasoning (Phase 5); embeddings and reranking never call external
 providers. The editor is TipTap (ProseMirror) with inline attachment images
 and inline note links (`wikiLink` nodes created from a note picker or
-`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. The
+`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Note links
+are workspace-scoped and may connect notes across spaces, with the picker
+labelling and filtering by space (ADR 0043). The
 account layer is implemented for local accounts (ADR 0039): email/password
 registration, sign-in, verification and password recovery through the
 configured SMTP server, workspace member management with e-mail invitations,

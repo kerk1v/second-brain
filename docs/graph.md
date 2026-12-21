@@ -61,7 +61,9 @@ Explicit, user-created relationships first:
    Links are created from the editor as inline `wikiLink` nodes (toolbar note
    picker or `[[Title]]` input rule) and synced by the API to `document_links`
    (ADR [0032](decisions/0032-wikilink-nodes-editor-graph.md)); plain
-   `[[Title]]` text remains supported.
+   `[[Title]]` text remains supported. Links are workspace-scoped and may
+   cross spaces (including the Inbox) — spaces are not a connectivity boundary
+   (ADR [0043](decisions/0043-cross-space-links.md)).
 2. **Tags** — not a Phase 4 edge; possible later as a toggleable tag hub node.
 3. **Attachments / embeds** — not a Phase 4 edge; possible later as a
    toggleable node.
