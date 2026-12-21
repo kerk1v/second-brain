@@ -156,10 +156,13 @@ not yet tied to Stripe price ids.
   come from the Stripe account.
 - Secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (API only; the web
   hook BFF forwards raw payloads and signatures). In `secondbrain-test` they
-  live in the optional `secondbrain-stripe` Secret; the webhook endpoint URL
-  is `https://sb-test.kerkhoff.es/api/webhooks/stripe` with events
+  live in the sealed `secondbrain-stripe` Secret (restricted test key +
+  webhook signing secret); the webhook endpoint URL is
+  `https://sb-test.kerkhoff.es/api/webhooks/stripe` with events
   `checkout.session.completed`, `customer.subscription.*`, `invoice.paid`,
-  `invoice.payment_failed`. Live activation is pending the owner's keys.
+  `invoice.payment_failed`. **Active in Stripe test mode** on
+  `secondbrain-test`; live mode needs the owner's live key and live webhook
+  endpoint.
 
 ## Data model additions (planned)
 

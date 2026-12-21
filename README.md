@@ -28,9 +28,9 @@ registration, sign-in, verification and password recovery through the
 configured SMTP server, workspace member management with e-mail invitations,
 a global operator console (`/admin`) with an audit log, and a Free/Pro/Team
 plan and quota engine. Stripe subscription billing is integrated (Checkout, Customer Portal, signed
-webhooks, Settings → Plan and billing; ADR 0041) and activates once Stripe
-keys are provided; optional Clerk production setup and legal/support pages
-remain Phase 6 work. Notes are
+webhooks, Settings → Plan and billing; ADR 0041) and active in Stripe test
+mode on the test deployment; optional Clerk production setup and legal/support
+pages remain Phase 6 work. Notes are
 soft-deleted from lists and the editor into a visible Trash with restore,
 Undo and confirmed permanent delete (ADR 0033). The four layout directions —
 Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are

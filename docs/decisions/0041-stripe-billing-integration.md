@@ -1,6 +1,6 @@
 # 0041 — Stripe Billing integration: Checkout, Customer Portal and signed webhooks
 
-- Status: Accepted; implemented (live activation pending Stripe keys)
+- Status: Accepted; implemented and activated in Stripe test mode on `secondbrain-test`
 - Date: 2026-12-21
 - Deciders: repository owner (kerk1v)
 
@@ -75,8 +75,18 @@ and the existing app keeps working.
 - Webhook processing is synchronous in the API request; Stripe retries failed
   deliveries and duplicates are ignored via `stripe_events`.
 - Live checkout/webhook flows require the owner's Stripe keys and a webhook
-  endpoint created in the Stripe dashboard; verification so far uses fake
-  HTTP transports and signed synthetic events.
+  endpoint created in the Stripe dashboard. In `secondbrain-test` this is now
+  active in Stripe **test mode**: the optional `secondbrain-stripe` Secret is
+  sealed with a restricted test key and the webhook signing secret for
+  `https://sb-test.kerkhoff.es/api/webhooks/stripe` (six events confirmed via
+  the Stripe API). A Checkout Session was created against the live Stripe API
+  and returned a hosted checkout URL; a Billing Portal session for a real test
+  customer returned a portal URL; signature-valid subscription events were
+  delivered to the public webhook endpoint and moved the workspace to Pro
+  (trialing), ignored a duplicate event and downgraded it to Free on
+  deletion. Completing the hosted card form in a browser and switching to
+  live-mode keys were not performed here (live mode needs the owner's live
+  key and live webhook endpoint).
 
 ## Verification
 
