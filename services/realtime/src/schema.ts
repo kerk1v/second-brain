@@ -11,6 +11,8 @@ export const ServerAttachmentImage = Image.extend({
     return {
       ...this.parent?.(),
       attachmentId: { default: null },
+      widthPercent: { default: null },
+      caption: { default: "" },
     };
   },
 });

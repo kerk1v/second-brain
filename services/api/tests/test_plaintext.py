@@ -37,6 +37,31 @@ def test_extract_plaintext_handles_empty_and_invalid() -> None:
     assert extract_plaintext({}) == ""
 
 
+def test_extract_plaintext_includes_image_captions() -> None:
+    content = {
+        "schema_version": 2,
+        "doc": {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {"type": "text", "text": "See "},
+                        {
+                            "type": "image",
+                            "attrs": {
+                                "attachmentId": "att-1",
+                                "caption": "Architecture overview",
+                            },
+                        },
+                    ],
+                }
+            ],
+        },
+    }
+    assert extract_plaintext(content) == "See Architecture overview"
+
+
 def test_new_uuid7_shape() -> None:
     value = new_uuid7()
     assert isinstance(value, uuid.UUID)

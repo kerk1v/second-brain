@@ -51,6 +51,54 @@ describe("editor extensions", () => {
     expect(image?.attrs?.src).toContain("/attachments/att-9/content");
   });
 
+  it("renders and parses image widthPercent and caption attributes", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "image",
+                attrs: {
+                  attachmentId: "att-5",
+                  src: null,
+                  alt: "diagram",
+                  title: "diagram",
+                  widthPercent: 50,
+                  caption: "Architecture overview",
+                },
+              },
+            ],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain('data-width-percent="50"');
+    expect(html).toContain('data-caption="Architecture overview"');
+
+    const json = generateJSON(
+      '<p><img src="/api/backend/v1/workspaces/ws-1/attachments/att-5/content" data-attachment-id="att-5" data-width-percent="75" data-caption="Hello caption" alt="diagram"></p>',
+      extensions,
+    );
+    const image = json.content?.[0]?.content?.find(
+      (node: { type?: string }) => node.type === "image",
+    );
+    expect(image?.attrs?.widthPercent).toBe(75);
+    expect(image?.attrs?.caption).toBe("Hello caption");
+
+    const clamped = generateJSON(
+      '<p><img src="/api/backend/v1/workspaces/ws-1/attachments/att-5/content" data-attachment-id="att-5" data-width-percent="250"></p>',
+      extensions,
+    );
+    const clampedImage = clamped.content?.[0]?.content?.find(
+      (node: { type?: string }) => node.type === "image",
+    );
+    expect(clampedImage?.attrs?.widthPercent).toBe(100);
+  });
+
   it("supports task lists, headings, marks and links", () => {
     const html = generateHTML(
       {

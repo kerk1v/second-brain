@@ -74,6 +74,94 @@ describe("TiptapSurface", () => {
     });
   });
 
+  it("resizes an image with presets and edits its caption in the editor", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/documents?")) {
+        return new Response(JSON.stringify({ items: [], next_cursor: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { uploadImage, onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+
+    const input = screen.getByLabelText("Choose image file") as HTMLInputElement;
+    const file = new File([new Uint8Array([1, 2])], "photo.png", { type: "image/png" });
+    await user.upload(input, file);
+    await waitFor(() => expect(uploadImage).toHaveBeenCalled());
+    const image = await screen.findByRole("img", { name: "photo.png" });
+    await user.click(image);
+
+    const medium = await screen.findByRole("button", { name: "Medium (50%)" });
+    expect(screen.getByRole("group", { name: "Image size" })).toBeInTheDocument();
+    expect(medium).toHaveAttribute("aria-pressed", "false");
+    await user.click(medium);
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some((doc) => JSON.stringify(doc).includes('"widthPercent":50')),
+      ).toBe(true);
+    });
+    expect(screen.getByRole("button", { name: "Medium (50%)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const caption = screen.getByLabelText("Image caption");
+    expect(caption).toHaveAttribute("placeholder", "Add a caption");
+    await user.type(caption, "Architecture overview");
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some((doc) =>
+          JSON.stringify(doc).includes('"caption":"Architecture overview"'),
+        ),
+      ).toBe(true);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Original (100%)" }));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      const last = docs[docs.length - 1];
+      expect(JSON.stringify(last)).toContain('"caption":"Architecture overview"');
+    });
+  });
+
+  it("shows a read-only caption without resize or caption controls", async () => {
+    const docWithCaption: EditorDoc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "image",
+              attrs: {
+                attachmentId: "att-1",
+                src: null,
+                alt: "photo.png",
+                title: "photo.png",
+                widthPercent: 50,
+                caption: "Existing caption",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    renderSurface({ editable: false, initialDoc: docWithCaption });
+    const image = await screen.findByRole("img", { name: "photo.png" });
+    expect(image).toBeInTheDocument();
+    expect(screen.getByText("Existing caption")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Image size" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Image caption")).not.toBeInTheDocument();
+  });
+
   it("hides the toolbar and makes the editor read-only when not editable", async () => {
     const { onChange } = renderSurface({ editable: false });
     const editor = await screen.findByRole("textbox", { name: "Content" });

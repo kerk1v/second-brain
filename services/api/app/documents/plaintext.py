@@ -16,7 +16,9 @@ def _inline_text(content: Any) -> str:
         if node_type == "hardBreak":
             return "\n"
         if node_type == "image":
-            return ""
+            attrs = content.get("attrs") if isinstance(content.get("attrs"), dict) else {}
+            caption = attrs.get("caption")
+            return caption.strip() if isinstance(caption, str) else ""
         if node_type == "wikiLink":
             attrs = content.get("attrs") if isinstance(content.get("attrs"), dict) else {}
             title = attrs.get("title")
@@ -45,7 +47,9 @@ def _node_lines(node: Any) -> list[str]:
     if node_type == "hardBreak":
         return [""]
     if node_type == "image":
-        return []
+        attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+        caption = attrs.get("caption")
+        return [caption.strip()] if isinstance(caption, str) and caption.strip() else []
     if node_type == "wikiLink":
         text = _inline_text(node)
         return [text] if text else []

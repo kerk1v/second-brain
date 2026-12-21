@@ -115,7 +115,14 @@ const SAMPLE_DOC = {
       content: [
         {
           type: "image",
-          attrs: { src: null, attachmentId: "att-1", alt: "cap", title: "cap" },
+          attrs: {
+            src: null,
+            attachmentId: "att-1",
+            alt: "cap",
+            title: "cap",
+            widthPercent: 50,
+            caption: "A caption",
+          },
         },
       ],
     },
@@ -145,6 +152,8 @@ describe("ProseMirror Yjs conversion", () => {
     expect(text).toContain('"type":"taskList"');
     expect(text).toContain('"checked":true');
     expect(text).toContain('"attachmentId":"att-1"');
+    expect(text).toContain('"widthPercent":50');
+    expect(text).toContain('"caption":"A caption"');
     expect(text).toContain('"type":"image"');
     expect(text).toContain('"type":"wikiLink"');
     expect(text).toContain('"documentId":"doc-target"');
