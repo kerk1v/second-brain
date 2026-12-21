@@ -22,7 +22,11 @@ in this environment). External AI providers are optional and used only for
 chat/reasoning (Phase 5); embeddings and reranking never call external
 providers. The editor is TipTap (ProseMirror) with inline attachment images
 and inline note links (`wikiLink` nodes created from a note picker or
-`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Notes are
+`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. The
+account layer — self-service registration, password recovery, member
+management, a global operator console and subscription billing — is **not yet
+implemented**: the test deployment runs with dev sign-in and manually seeded
+workspaces, and these are recorded as Phase 6 work in ADR 0038. Notes are
 soft-deleted from lists and the editor into a visible Trash with restore,
 Undo and confirmed permanent delete (ADR 0033). The four layout directions —
 Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
@@ -89,6 +93,7 @@ Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
 - [docs/backend.md](docs/backend.md) — Python service structure, API style, persistence rules
 - [docs/data-model.md](docs/data-model.md) — PostgreSQL schema, JSONB document model, embeddings, audit
 - [docs/multi-tenancy.md](docs/multi-tenancy.md) — tenant model, roles, row-level security, isolation across every subsystem
+- [docs/account-and-billing.md](docs/account-and-billing.md) — designed account layer: Clerk registration/login/password recovery, member management, operator console, Stripe plans and quota enforcement (not implemented)
 - [docs/adhd-friendly.md](docs/adhd-friendly.md) — product and UX principles, accessibility, anti-patterns
 - [docs/frontend.md](docs/frontend.md) — Next.js app structure, UI kit, mobile strategy
 - [docs/editor.md](docs/editor.md) — TipTap/ProseMirror v2 document model, inline images, autosave, versioning, collaboration

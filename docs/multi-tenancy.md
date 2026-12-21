@@ -155,7 +155,9 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 ## Tenant lifecycle
 
 - **Provision:** creating a user or organization creates or links a tenant
-  and an owner membership idempotently from Clerk events.
+  and an owner membership idempotently from Clerk events. The in-app member
+  management UI and operator console are **not implemented yet** (ADR
+  [0038](decisions/0038-saas-account-layer.md), [account-and-billing.md](account-and-billing.md)).
 - **Rename/settings:** owner/admin only; audited.
 - **Suspend:** blocks API writes and realtime token issuance; reads may be
   restricted depending on the reason. Operator action, audited.

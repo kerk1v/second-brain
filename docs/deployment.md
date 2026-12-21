@@ -167,7 +167,8 @@ Indicative groups:
 | --- | --- |
 | Core | `APP_ENV`, `APP_BASE_URL`, `API_BASE_URL` |
 | Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
-| Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` |
+| Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`; custom SMTP (owner's mail server) configured in Clerk for verification and password-reset e-mails |
+| Billing (Phase 6, not implemented) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`; plan catalog and Stripe price ids per environment (ADR 0038) |
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
 | Realtime | `REALTIME_URL` (public `wss://` URL given to clients), `REALTIME_SECRET` (shared HS256 token signing key and HMAC snapshot-callback key), `REALTIME_TTL_SECONDS` (default 900); realtime server also uses `API_BASE_URL`, `PORT`, `REALTIME_DEBOUNCE_MS`, `REALTIME_MAX_DEBOUNCE_MS` |

@@ -307,6 +307,35 @@ application, tier default budgets before launch.
 
 ## Phase 6 — Hardening, mobile and operations
 
+Status: design-only; not started. Decisions for the account layer were
+recorded in ADR [0038](decisions/0038-saas-account-layer.md) and the design is
+in [account-and-billing.md](account-and-billing.md).
+
+**Account layer (missing today; needed for real users and launch):**
+
+- [ ] Clerk production setup: real instance/keys, JWT/audience, webhook, custom
+  SMTP on the owner's mail server, sign-up, password recovery, verification,
+  MFA/OAuth, switch `AUTH_MODE=clerk` and verify onboarding to a personal
+  workspace.
+- [ ] Workspace and member management: Members settings page and API/BFF
+  endpoints calling the Clerk Backend API (invite, role change, remove,
+  transfer ownership; owner/admin only; last-owner protected), mirrored by the
+  existing webhook sync.
+- [ ] Global operator: app-owned operator capability, `/admin` console and
+  `/v1/admin` API (tenants, users, usage/quotas, plan overrides, feature
+  flags, deactivate, audit log), `audit_events` table, audited time-limited
+  break-glass; no routine content access.
+- [ ] Plans and entitlements: Free/Pro/Team catalog in versioned config, 14-day
+  Pro trial, subscription fields on tenants, entitlement service and
+  server-side quota enforcement (documents, attachments, members, optional AI
+  defaults), clear over-quota messages, no data deletion on downgrade.
+- [ ] Stripe Billing: Checkout, Customer Portal, signed and idempotent
+  `/webhooks/stripe`, test-mode flows, secrets in deployment.
+- [ ] Legal and support: terms, privacy policy, subprocessor list (Clerk,
+  Stripe, hosting), billing disclosures, support and break-glass procedure.
+
+**Hardening and operations:**
+
 - PWA polish and Capacitor wrapper if native capabilities are needed.
 - Full accessibility audit (automated + manual keyboard/screen reader).
 - Tenant export and purge workflows verified across all stores.

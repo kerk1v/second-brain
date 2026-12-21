@@ -1,6 +1,11 @@
 # Security and privacy
 
-**Status:** proposed design. Nothing is implemented.
+**Status:** Phases 1–5 are implemented and deployed to the test cluster. The
+account layer — real Clerk registration, password recovery, member management,
+the global operator console, audit logging and billing — is **not implemented
+yet**; decisions are recorded in ADR
+[0038](decisions/0038-saas-account-layer.md) and the design in
+[account-and-billing.md](account-and-billing.md).
 
 ## Authentication
 
@@ -17,6 +22,11 @@
   supports it.
 - Multi-factor authentication and session lifetime policies are configured
   in Clerk; their settings are verified before launch.
+- **Not implemented yet:** the test deployment runs `AUTH_MODE=dev` (open
+  e-mail sign-in) because no real Clerk instance exists in this environment.
+  Self-service registration, password recovery and e-mail verification come
+  from Clerk in production mode and still need to be configured and verified
+  (ADR 0038).
 
 ## Authorization
 
@@ -180,10 +190,32 @@ shipping-blocking defect and a security incident.
 - **User rights:** support access, correction, export and deletion requests
   through documented operator procedures.
 
+## Accounts, operator access and billing
+
+- **Identity:** Clerk owns sign-up, sign-in, password recovery, verification,
+  MFA and OAuth; e-mails go through the owner's SMTP/IMAP server configured
+  in Clerk. The API validates Clerk JWTs and syncs users, organizations and
+  memberships via signed webhooks.
+- **Members:** owner/admin invite, change roles and remove members through
+  the app's Members page, which calls the Clerk Backend API server-side
+  through the Next.js BFF; the last owner cannot be removed. (Not implemented
+  yet.)
+- **Global operator:** a separate, app-owned operator capability (not a
+  tenant role) gives a small set of accounts an `/admin` console for tenant
+  and user metadata, usage/quotas, plan overrides and feature flags. Operators
+  do not read note content routinely; any content access requires an
+  explicit, time-limited, audited break-glass action. All operator actions
+  are written to `audit_events`. (Not implemented yet; see ADR 0038.)
+- **Billing:** Stripe Billing (Checkout, Customer Portal, signed idempotent
+  webhooks) with Free/Pro/Team plans and a 14-day Pro trial; quotas are
+  enforced server-side and downgrades never delete data. Stripe secrets are
+  deployment secrets. (Not implemented yet.)
+
 ## Audit logging
 
 Security-relevant events are written to the append-only `audit_events` table
-with actor, tenant, action, target and timestamp: role/membership changes,
+with actor, tenant, action, target and timestamp (the table is planned in ADR
+0038 and not created yet): role/membership changes,
 invitations, workspace export, workspace deletion, suspension, admin
 attachment download, attachment quarantine, AI policy/feature toggles, AI
 provider credential add/rotate/delete, budget changes and operator actions.
