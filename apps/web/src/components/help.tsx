@@ -81,9 +81,9 @@ export function Help({
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onClick={() => setOpen(true)}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground/70 shadow-xs transition-colors hover:border-foreground/40 hover:bg-muted hover:text-foreground focus-visible:text-foreground"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground/70 shadow-xs transition-colors hover:border-foreground/40 hover:bg-muted hover:text-foreground focus-visible:text-foreground"
         >
-          <CircleHelp aria-hidden="true" className="h-3.5 w-3.5" />
+          <CircleHelp aria-hidden="true" className="h-4 w-4" />
         </button>
       </span>
       {tooltip && typeof document !== "undefined"
