@@ -19,6 +19,7 @@ from app.attachments.storage import S3Storage
 from app.auth.clerk import ClerkVerifier
 from app.auth.router import router as dev_auth_router
 from app.auth.seed import seed_dev_data
+from app.billing.router import router as billing_router
 from app.config import Settings, get_settings
 from app.db import create_db_engine
 from app.documents.router import router as documents_router
@@ -135,6 +136,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)
     app.include_router(exports_router)
     app.include_router(webhooks_router)
+    app.include_router(billing_router)
     return app
 
 

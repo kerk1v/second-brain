@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     smtp_ssl: bool = False
     smtp_timeout_seconds: float = 15.0
 
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_api_base_url: str = "https://api.stripe.com"
+    stripe_portal_return_url: str | None = None
+    stripe_timeout_seconds: float = 20.0
+    stripe_webhook_tolerance_seconds: int = 300
+
     s3_endpoint: str | None = None
     s3_signing_endpoint: str | None = None
     s3_region: str = "us-east-1"

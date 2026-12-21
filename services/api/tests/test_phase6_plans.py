@@ -232,6 +232,11 @@ async def test_plan_catalog_crud_and_pricing(client, admin_engine) -> None:
         )
         assert deactivate.status_code == 200
         assert deactivate.json()["is_active"] is False
+        reactivate = await local.patch(
+            "/v1/admin/plans/team", json={"is_active": True}, headers=operator
+        )
+        assert reactivate.status_code == 200
+        assert reactivate.json()["is_active"] is True
 
         audit = await local.get("/v1/admin/audit?limit=50", headers=operator)
         actions = [item["action"] for item in audit.json()["items"]]
