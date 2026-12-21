@@ -1,6 +1,6 @@
 # 0044 — Resizable images with captions and document summaries
 
-- Status: Accepted; implementation in progress
+- Status: Accepted; implemented
 - Date: 2026-12-21
 - Deciders: repository owner (kerk1v)
 
