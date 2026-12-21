@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -97,6 +98,24 @@ workspace_invitations = Table(
     Column("accepted_by", UUID(as_uuid=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     UniqueConstraint("tenant_id", "id", name="workspace_invitations_tenant_id_id_key"),
+)
+
+plan_catalog = Table(
+    "plan_catalog",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("label", Text, nullable=False),
+    Column("description", Text, nullable=False, server_default=""),
+    Column("max_members", Integer, nullable=False),
+    Column("max_documents", Integer, nullable=False),
+    Column("storage_bytes", BigInteger, nullable=False),
+    Column("monthly_price_usd", Numeric(10, 2), nullable=False, server_default="0"),
+    Column("yearly_price_usd", Numeric(10, 2), nullable=False, server_default="0"),
+    Column("trial_days", Integer, nullable=False, server_default="0"),
+    Column("is_active", Boolean, nullable=False, server_default="true"),
+    Column("position", Integer, nullable=False, server_default="0"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 audit_events = Table(

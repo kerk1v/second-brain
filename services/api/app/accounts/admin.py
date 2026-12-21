@@ -4,18 +4,21 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from app.accounts.audit import record_audit
 from app.auth.dependencies import get_engine, get_principal
 from app.auth.principal import Principal
 from app.billing.plans import (
+    DEFAULT_PLAN,
     LIMIT_KEYS,
-    PLANS,
+    PLAN_ID_RE,
     SUBSCRIPTION_STATUSES,
     entitlements_for,
+    load_plan_catalog,
+    normalize_plan_row,
     resolve_plan,
 )
 from app.errors import ProblemException
@@ -24,6 +27,7 @@ from app.models import (
     audit_events,
     documents,
     memberships,
+    plan_catalog,
     tenants,
     users,
 )
@@ -120,24 +124,116 @@ class AuditListResponse(BaseModel):
     items: list[AuditEventOut]
 
 
+class PlanOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    max_members: int
+    max_documents: int
+    storage_bytes: int
+    monthly_price_usd: float
+    yearly_price_usd: float
+    trial_days: int
+    is_active: bool
+    position: int
+    assigned_tenants: int = 0
+    yearly_savings_percent: float | None = None
+
+
+class PlanListResponse(BaseModel):
+    items: list[PlanOut]
+
+
+class PlanCreate(BaseModel):
+    id: str = Field(min_length=2, max_length=40)
+    label: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=400)
+    max_members: int = Field(ge=0, le=1_000_000)
+    max_documents: int = Field(ge=0, le=100_000_000)
+    storage_bytes: int = Field(ge=0, le=10**15)
+    monthly_price_usd: float = Field(default=0, ge=0, le=1_000_000)
+    yearly_price_usd: float = Field(default=0, ge=0, le=1_000_000)
+    trial_days: int = Field(default=0, ge=0, le=3650)
+    is_active: bool = True
+    position: int = Field(default=0, ge=0, le=10_000)
+
+
+class PlanUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=400)
+    max_members: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_documents: int | None = Field(default=None, ge=0, le=100_000_000)
+    storage_bytes: int | None = Field(default=None, ge=0, le=10**15)
+    monthly_price_usd: float | None = Field(default=None, ge=0, le=1_000_000)
+    yearly_price_usd: float | None = Field(default=None, ge=0, le=1_000_000)
+    trial_days: int | None = Field(default=None, ge=0, le=3650)
+    is_active: bool | None = None
+    position: int | None = Field(default=None, ge=0, le=10_000)
+
+
+def _yearly_savings(monthly: float, yearly: float) -> float | None:
+    if monthly <= 0 or yearly <= 0:
+        return None
+    full = monthly * 12
+    if full <= yearly:
+        return 0.0
+    return round((full - yearly) / full * 100, 1)
+
+
+def _plan_out(plan: dict[str, Any], assigned: int = 0) -> PlanOut:
+    monthly = float(plan["monthly_price_usd"])
+    yearly = float(plan["yearly_price_usd"])
+    return PlanOut(
+        id=plan["id"],
+        label=plan["label"],
+        description=plan.get("description") or "",
+        max_members=int(plan["max_members"]),
+        max_documents=int(plan["max_documents"]),
+        storage_bytes=int(plan["storage_bytes"]),
+        monthly_price_usd=monthly,
+        yearly_price_usd=yearly,
+        trial_days=int(plan.get("trial_days") or 0),
+        is_active=bool(plan.get("is_active", True)),
+        position=int(plan.get("position") or 0),
+        assigned_tenants=assigned,
+        yearly_savings_percent=_yearly_savings(monthly, yearly),
+    )
+
+
+async def _plan_usage(conn, catalog: dict[str, dict[str, Any]]) -> dict[str, int]:  # noqa: ANN001
+    rows = (
+        (await conn.execute(select(tenants.c.settings).where(tenants.c.deleted_at.is_(None))))
+        .scalars()
+        .all()
+    )
+    counts: dict[str, int] = {plan_id: 0 for plan_id in catalog}
+    for settings in rows:
+        if isinstance(settings, dict):
+            plan_id = resolve_plan(settings, catalog)
+            counts[plan_id] = counts.get(plan_id, 0) + 1
+    return counts
+
+
 def _tenant_summary(
     row: dict[str, Any],
     *,
     members: int,
     documents_count: int,
     storage_bytes: int,
+    catalog: dict[str, dict[str, Any]],
 ) -> TenantSummary:
     settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
-    plan = resolve_plan(settings)
+    plan = resolve_plan(settings, catalog)
+    entitlements = entitlements_for(settings, catalog)
     return TenantSummary(
         id=row["id"],
         name=row["name"],
         slug=row["slug"],
         plan=plan,
-        plan_label=str(PLANS[plan]["label"]),
+        plan_label=str(entitlements.get("label") or plan),
         subscription_status=str(settings.get("subscription_status") or "active"),
         trial_ends_at=settings.get("trial_ends_at"),
-        entitlements=entitlements_for(settings),
+        entitlements=entitlements,
         usage=TenantUsage(
             members=members,
             documents=documents_count,
@@ -190,6 +286,7 @@ async def list_tenants(
             .all()
         )
         member_map, doc_map, storage_map = await _usage_maps(conn)
+        catalog = await load_plan_catalog(conn)
     return TenantListResponse(
         items=[
             _tenant_summary(
@@ -197,6 +294,7 @@ async def list_tenants(
                 members=member_map.get(row["id"], 0),
                 documents_count=doc_map.get(row["id"], 0),
                 storage_bytes=storage_map.get(row["id"], 0),
+                catalog=catalog,
             )
             for row in rows
         ]
@@ -223,7 +321,8 @@ async def update_tenant(
         settings = dict(row.get("settings") or {})
         changes: dict[str, Any] = {}
         if "plan" in fields and payload.plan is not None:
-            if payload.plan not in PLANS:
+            catalog = await load_plan_catalog(conn)
+            if payload.plan not in catalog:
                 raise ProblemException(422, "invalid-plan", "Unknown plan")
             settings["plan"] = payload.plan
             changes["plan"] = payload.plan
@@ -264,6 +363,7 @@ async def update_tenant(
                 metadata={"changes": changes},
             )
         member_map, doc_map, storage_map = await _usage_maps(conn)
+        catalog = await load_plan_catalog(conn)
         refreshed = dict(row)
         refreshed["settings"] = settings
     return _tenant_summary(
@@ -271,6 +371,7 @@ async def update_tenant(
         members=member_map.get(tenant_id, 0),
         documents_count=doc_map.get(tenant_id, 0),
         storage_bytes=storage_map.get(tenant_id, 0),
+        catalog=catalog,
     )
 
 
@@ -428,3 +529,189 @@ async def list_audit(
             for row in rows
         ]
     )
+
+
+@router.get("/plans", response_model=PlanListResponse)
+async def list_plans(
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> PlanListResponse:
+    engine = get_engine(request)
+    async with operator_transaction(engine, principal.user_id) as conn:
+        catalog = await load_plan_catalog(conn)
+        usage = await _plan_usage(conn, catalog)
+    ordered = sorted(catalog.values(), key=lambda plan: (plan.get("position", 0), plan["id"]))
+    return PlanListResponse(items=[_plan_out(plan, usage.get(plan["id"], 0)) for plan in ordered])
+
+
+@router.post("/plans", response_model=PlanOut, status_code=201)
+async def create_plan(
+    payload: PlanCreate,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> PlanOut:
+    engine = get_engine(request)
+    plan_id = payload.id.strip().lower()
+    if not PLAN_ID_RE.match(plan_id):
+        raise ProblemException(
+            422,
+            "invalid-plan-id",
+            "Plan id must use 2–40 lowercase letters, digits or hyphens",
+        )
+    async with operator_transaction(engine, principal.user_id) as conn:
+        existing = (
+            await conn.execute(select(plan_catalog.c.id).where(plan_catalog.c.id == plan_id))
+        ).first()
+        if existing is not None:
+            raise ProblemException(409, "plan-exists", "A plan with this id already exists")
+        row = (
+            (
+                await conn.execute(
+                    insert(plan_catalog)
+                    .values(
+                        id=plan_id,
+                        label=payload.label.strip(),
+                        description=payload.description.strip(),
+                        max_members=payload.max_members,
+                        max_documents=payload.max_documents,
+                        storage_bytes=payload.storage_bytes,
+                        monthly_price_usd=payload.monthly_price_usd,
+                        yearly_price_usd=payload.yearly_price_usd,
+                        trial_days=payload.trial_days,
+                        is_active=payload.is_active,
+                        position=payload.position,
+                    )
+                    .returning(plan_catalog)
+                )
+            )
+            .mappings()
+            .one()
+        )
+        await record_audit(
+            conn,
+            actor_user_id=principal.user_id,
+            action="operator.plan_created",
+            target_type="plan",
+            target_id=plan_id,
+            metadata={
+                "label": payload.label.strip(),
+                "monthly_price_usd": payload.monthly_price_usd,
+                "yearly_price_usd": payload.yearly_price_usd,
+            },
+        )
+    return _plan_out(normalize_plan_row(row))
+
+
+@router.patch("/plans/{plan_id}", response_model=PlanOut)
+async def update_plan(
+    plan_id: str,
+    payload: PlanUpdate,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> PlanOut:
+    engine = get_engine(request)
+    fields = payload.model_fields_set
+    if not fields:
+        raise ProblemException(422, "validation-error", "No changes provided")
+    async with operator_transaction(engine, principal.user_id) as conn:
+        current = (
+            (await conn.execute(select(plan_catalog).where(plan_catalog.c.id == plan_id)))
+            .mappings()
+            .first()
+        )
+        if current is None:
+            raise ProblemException(404, "plan-not-found", "Plan not found")
+        values: dict[str, Any] = {"updated_at": func.now()}
+        changes: dict[str, Any] = {}
+        for key in (
+            "label",
+            "description",
+            "max_members",
+            "max_documents",
+            "storage_bytes",
+            "monthly_price_usd",
+            "yearly_price_usd",
+            "trial_days",
+            "is_active",
+            "position",
+        ):
+            if key not in fields:
+                continue
+            value = getattr(payload, key)
+            if value is None:
+                continue
+            if key in ("label", "description"):
+                value = value.strip()
+                if key == "label" and not value:
+                    raise ProblemException(422, "validation-error", "Label cannot be empty")
+            if key == "is_active" and value is False and plan_id == DEFAULT_PLAN:
+                raise ProblemException(
+                    409,
+                    "default-plan-locked",
+                    "The fallback plan must stay active",
+                )
+            values[key] = value
+            changes[key] = value
+        if not changes:
+            raise ProblemException(422, "validation-error", "No changes provided")
+        row = (
+            (
+                await conn.execute(
+                    update(plan_catalog)
+                    .where(plan_catalog.c.id == plan_id)
+                    .values(**values)
+                    .returning(plan_catalog)
+                )
+            )
+            .mappings()
+            .one()
+        )
+        catalog = await load_plan_catalog(conn)
+        usage = await _plan_usage(conn, catalog)
+        await record_audit(
+            conn,
+            actor_user_id=principal.user_id,
+            action="operator.plan_updated",
+            target_type="plan",
+            target_id=plan_id,
+            metadata={"changes": changes},
+        )
+    return _plan_out(normalize_plan_row(row), usage.get(plan_id, 0))
+
+
+@router.delete("/plans/{plan_id}", status_code=204)
+async def delete_plan(
+    plan_id: str,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> Response:
+    engine = get_engine(request)
+    if plan_id == DEFAULT_PLAN:
+        raise ProblemException(
+            409, "default-plan-locked", "The fallback plan cannot be deleted"
+        )
+    async with operator_transaction(engine, principal.user_id) as conn:
+        row = (
+            await conn.execute(select(plan_catalog.c.id).where(plan_catalog.c.id == plan_id))
+        ).first()
+        if row is None:
+            raise ProblemException(404, "plan-not-found", "Plan not found")
+        catalog = await load_plan_catalog(conn)
+        usage = await _plan_usage(conn, catalog)
+        if usage.get(plan_id, 0) > 0:
+            raise ProblemException(
+                409,
+                "plan-in-use",
+                "Move workspaces to another plan before deleting this plan",
+                assigned_tenants=usage.get(plan_id, 0),
+            )
+        await conn.execute(delete(plan_catalog).where(plan_catalog.c.id == plan_id))
+        await record_audit(
+            conn,
+            actor_user_id=principal.user_id,
+            action="operator.plan_deleted",
+            target_type="plan",
+            target_id=plan_id,
+            metadata={},
+        )
+    return Response(status_code=204)

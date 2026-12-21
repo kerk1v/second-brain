@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -7,45 +8,128 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.errors import ProblemException
-from app.models import attachments, documents, memberships, tenants, workspace_invitations
+from app.models import (
+    attachments,
+    documents,
+    memberships,
+    plan_catalog,
+    tenants,
+    workspace_invitations,
+)
 
-PLANS: dict[str, dict[str, Any]] = {
+DEFAULT_PLANS: dict[str, dict[str, Any]] = {
     "free": {
+        "id": "free",
         "label": "Free",
+        "description": "Small personal workspace with local features only.",
         "max_members": 1,
         "max_documents": 500,
         "storage_bytes": 100 * 1024 * 1024,
+        "monthly_price_usd": 0.0,
+        "yearly_price_usd": 0.0,
+        "trial_days": 0,
+        "is_active": True,
+        "position": 0,
     },
     "pro": {
+        "id": "pro",
         "label": "Pro",
+        "description": "For individuals who want more room.",
         "max_members": 1,
         "max_documents": 10_000,
         "storage_bytes": 5 * 1024 * 1024 * 1024,
+        "monthly_price_usd": 8.0,
+        "yearly_price_usd": 80.0,
+        "trial_days": 14,
+        "is_active": True,
+        "position": 1,
     },
     "team": {
+        "id": "team",
         "label": "Team",
+        "description": "Shared workspace with members and larger limits.",
         "max_members": 25,
         "max_documents": 50_000,
         "storage_bytes": 50 * 1024 * 1024 * 1024,
+        "monthly_price_usd": 20.0,
+        "yearly_price_usd": 200.0,
+        "trial_days": 14,
+        "is_active": True,
+        "position": 2,
     },
 }
 DEFAULT_PLAN = "free"
 SUBSCRIPTION_STATUSES = ("active", "trialing", "past_due", "canceled", "paused")
 LIMIT_KEYS = ("max_members", "max_documents", "storage_bytes")
+PRICE_KEYS = ("monthly_price_usd", "yearly_price_usd")
+PLAN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 
 
-def resolve_plan(settings: dict[str, Any] | None) -> str:
+def normalize_plan_row(row: Any) -> dict[str, Any]:
+    data = dict(row)
+    return {
+        "id": str(data["id"]),
+        "label": str(data.get("label") or data["id"]),
+        "description": str(data.get("description") or ""),
+        "max_members": int(data.get("max_members") or 0),
+        "max_documents": int(data.get("max_documents") or 0),
+        "storage_bytes": int(data.get("storage_bytes") or 0),
+        "monthly_price_usd": float(data.get("monthly_price_usd") or 0),
+        "yearly_price_usd": float(data.get("yearly_price_usd") or 0),
+        "trial_days": int(data.get("trial_days") or 0),
+        "is_active": bool(data.get("is_active", True)),
+        "position": int(data.get("position") or 0),
+    }
+
+
+def default_catalog() -> dict[str, dict[str, Any]]:
+    return {key: dict(value) for key, value in DEFAULT_PLANS.items()}
+
+
+async def load_plan_catalog(conn: AsyncConnection) -> dict[str, dict[str, Any]]:
+    rows = (
+        (
+            await conn.execute(
+                select(plan_catalog).order_by(plan_catalog.c.position, plan_catalog.c.id)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    if not rows:
+        return default_catalog()
+    return {row["id"]: normalize_plan_row(row) for row in rows}
+
+
+def resolve_plan(
+    settings: dict[str, Any] | None, catalog: dict[str, dict[str, Any]] | None = None
+) -> str:
+    plans = catalog or DEFAULT_PLANS
     if isinstance(settings, dict):
         plan = settings.get("plan")
-        if isinstance(plan, str) and plan in PLANS:
+        if isinstance(plan, str) and plan in plans:
             return plan
-    return DEFAULT_PLAN
+    if DEFAULT_PLAN in plans:
+        return DEFAULT_PLAN
+    return next(iter(plans))
 
 
-def entitlements_for(settings: dict[str, Any] | None) -> dict[str, Any]:
-    plan = resolve_plan(settings)
-    limits = dict(PLANS[plan])
-    limits["plan"] = plan
+def entitlements_for(
+    settings: dict[str, Any] | None, catalog: dict[str, dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    plans = catalog or DEFAULT_PLANS
+    plan = resolve_plan(settings, plans)
+    source = plans[plan]
+    limits: dict[str, Any] = {
+        "plan": plan,
+        "label": source.get("label", plan),
+        "max_members": int(source["max_members"]),
+        "max_documents": int(source["max_documents"]),
+        "storage_bytes": int(source["storage_bytes"]),
+        "monthly_price_usd": float(source.get("monthly_price_usd", 0)),
+        "yearly_price_usd": float(source.get("yearly_price_usd", 0)),
+        "trial_days": int(source.get("trial_days", 0)),
+    }
     overrides = settings.get("feature_overrides") if isinstance(settings, dict) else None
     if isinstance(overrides, dict):
         for key in LIMIT_KEYS:
@@ -63,14 +147,17 @@ async def fetch_tenant_settings(conn: AsyncConnection, tenant_id: uuid.UUID) -> 
 
 
 async def tenant_entitlements(conn: AsyncConnection, tenant_id: uuid.UUID) -> dict[str, Any]:
-    return entitlements_for(await fetch_tenant_settings(conn, tenant_id))
+    settings = await fetch_tenant_settings(conn, tenant_id)
+    catalog = await load_plan_catalog(conn)
+    return entitlements_for(settings, catalog)
 
 
 async def storage_quota_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     settings = await fetch_tenant_settings(conn, tenant_id)
     if isinstance(settings.get("storage_quota_bytes"), (int, float)):
         return int(settings["storage_quota_bytes"])
-    return int(entitlements_for(settings)["storage_bytes"])
+    catalog = await load_plan_catalog(conn)
+    return int(entitlements_for(settings, catalog)["storage_bytes"])
 
 
 async def count_documents(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
