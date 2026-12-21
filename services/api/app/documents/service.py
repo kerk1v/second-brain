@@ -105,18 +105,54 @@ async def sync_wiki_links(
             clauses.append(documents.c.id.in_(candidate_ids))
         if candidate_titles:
             clauses.append(func.lower(documents.c.title).in_(candidate_titles))
-        query = select(documents.c.id, documents.c.title).where(
+        query = select(
+            documents.c.id,
+            documents.c.title,
+            documents.c.space_id,
+            documents.c.updated_at,
+        ).where(
             documents.c.tenant_id == tenant_id,
             documents.c.deleted_at.is_(None),
             or_(*clauses) if len(clauses) > 1 else clauses[0],
         )
         rows = (await conn.execute(query)).mappings().all()
     live_by_id = {row["id"]: row["title"] for row in rows}
-    live_by_title = {
-        row["title"].lower(): (row["id"], row["title"])
-        for row in rows
-        if isinstance(row["title"], str) and row["title"]
-    }
+    live_by_title: dict[str, list[Any]] = {}
+    for row in rows:
+        if isinstance(row["title"], str) and row["title"]:
+            live_by_title.setdefault(row["title"].lower(), []).append(row)
+
+    source_row = (
+        await conn.execute(
+            select(documents.c.space_id).where(
+                documents.c.id == document_id,
+                documents.c.tenant_id == tenant_id,
+            )
+        )
+    ).first()
+    source_space_id = source_row[0] if source_row else None
+
+    def pick_title(key: str) -> Any:
+        """Deterministic title match across spaces (ADR 0043).
+
+        Prefer the source note's own space (Inbox is its own space), then the
+        most recently updated note, then the highest document id.
+        """
+        candidates = live_by_title.get(key)
+        if not candidates:
+            return None
+        return min(
+            candidates,
+            key=lambda row: (
+                0 if row["space_id"] == source_space_id else 1,
+                -(row["updated_at"].timestamp() if row["updated_at"] else 0.0),
+                -(
+                    row["id"].int
+                    if hasattr(row["id"], "int")
+                    else int(str(row["id"]).replace("-", ""), 16)
+                ),
+            ),
+        )
 
     entries: dict[tuple[str | None, str], dict[str, Any]] = {}
 
@@ -136,11 +172,17 @@ async def sync_wiki_links(
         if target_uuid in live_by_id:
             add_entry(target_uuid, title or live_by_id[target_uuid])
         elif title:
-            match = live_by_title.get(title.lower())
-            add_entry(match[0] if match else None, match[1] if match else title)
+            match = pick_title(title.lower())
+            add_entry(
+                match["id"] if match else None,
+                match["title"] if match else title,
+            )
     for key, title in by_title.items():
-        match = live_by_title.get(key)
-        add_entry(match[0] if match else None, match[1] if match else title)
+        match = pick_title(key)
+        add_entry(
+            match["id"] if match else None,
+            match["title"] if match else title,
+        )
 
     for entry in entries.values():
         await conn.execute(
@@ -169,6 +211,10 @@ async def resolve_links_to_renamed_document(
         .where(
             document_links.c.tenant_id == tenant_id,
             func.lower(document_links.c.target_title) == new_title.strip().lower(),
+            or_(
+                document_links.c.target_document_id.is_(None),
+                document_links.c.target_document_id == document_id,
+            ),
         )
         .values(target_document_id=document_id)
     )
