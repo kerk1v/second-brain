@@ -33,23 +33,27 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `PersistentVolumeClaim/secondbrain-meilisearch-data` | 2Gi `retained-local-path` | Meilisearch projection data (rebuildable) |
 | `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY` |
 | `SealedSecret/secondbrain-assistant` | — | `ASSISTANT_SERVICE_TOKEN` shared secret between the API credential broker and the Next.js BFF (Phase 5) |
+| `SealedSecret/secondbrain-accounts` | — | `SMTP_USERNAME`, `SMTP_PASSWORD` for mailcow (transactional e-mail) and `BOOTSTRAP_ADMIN_PASSWORD` for the operator account |
 
 The API connects to PostgreSQL as `secondbrain_app` (`NOSUPERUSER`,
 `NOBYPASSRLS`); Alembic runs as `postgres` in the API init container. Forced
 RLS policies are enabled by migrations `0001_initial`, `0002_phase2`,
 `0003_phase3` and `0004_phase4`.
 
-## Test-mode authentication
+## Authentication
 
-No Clerk credentials exist for this test deployment, so it runs explicit
-`AUTH_MODE=dev` (ADR 0009): the sign-in page accepts any email and creates a
-personal workspace on first use. The API seeds a demo user
-(`demo@secondbrain.test`) with `Personal` and `Team` workspaces so workspace
-switching can be exercised immediately.
+This deployment runs `AUTH_MODE=local` (ADR 0039): email/password accounts
+with e-mail verification, password recovery and invitations sent through the
+mailcow SMTP server (`mail.spainip.es`, mailbox `secondbrain@conxtor.com`,
+sealed in `secondbrain-accounts`). The operator account
+`volker@kerkhoff.es` (global admin console at `/admin`) is bootstrapped from
+`BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD`; its credentials are kept
+only in the owner's local, gitignored `.local/admin-credentials.txt`.
+`AUTH_MODE=dev` (open e-mail sign-in) remains available for tests and is
+rejected in production; Clerk mode remains supported in code but is not
+configured here.
 
-This is a public URL. Store only test data in this namespace. Production must
-run with `AUTH_MODE=clerk` and real Clerk keys; `APP_ENV=production` rejects
-dev auth.
+This is a public URL. Store only test data in this namespace.
 
 ## Secrets
 

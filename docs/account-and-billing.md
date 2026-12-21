@@ -1,11 +1,14 @@
 # Accounts, workspaces, operators and billing
 
-**Status:** Decisions recorded in ADR [0038](decisions/0038-saas-account-layer.md)
-(2026-12-21); **not implemented**. This page describes the designed account
-layer that the test deployment currently lacks. Today the app has tenant-scoped
-roles and a Clerk webhook sync, but it runs with `AUTH_MODE=dev`, has no
-self-service registration, no member-management API/UI, no global operator
-console, no Stripe integration and no plan/quota enforcement.
+**Status:** Account layer implemented in ADR
+[0039](decisions/0039-account-layer-local-auth-implementation.md) (2026-12-21):
+built-in email/password registration, login, e-mail verification and password
+recovery with SMTP e-mail; workspace member management and invitations; a
+global operator console with audit log; and a Free/Pro/Team plan and quota
+engine. The test deployment runs `AUTH_MODE=local`. **Still pending:** Clerk
+production setup (optional alternative identity backend), Stripe Checkout /
+Customer Portal / webhooks, legal pages and break-glass content access.
+This page keeps the full design; implemented parts are marked below.
 
 ## Why it is missing
 
@@ -18,12 +21,22 @@ console, no Stripe integration and no plan/quota enforcement.
 - Billing was deferred by ADR [0003](decisions/0003-saas-subscription-tiers.md)
   to "before public launch" and placed in Phase 6.
 
-## Identity and registration (Clerk)
+## Identity and registration
+
+**Implemented (local accounts, ADR 0039):** `AUTH_MODE=local` uses app-owned
+email + password accounts (scrypt hashes, min 10 characters, lockout after 5
+failed attempts for 15 minutes), e-mail verification tokens (24 h), password
+reset tokens (1 h), and verification/reset e-mails sent through SMTP
+(`mail.spainip.es`, mailbox `secondbrain@conxtor.com`, sealed in
+`secondbrain-accounts`). Web pages: `/sign-up`, `/sign-in`,
+`/forgot-password`, `/reset-password`, `/verify-email`; BFF route
+`/api/auth/local/[action]`. Dev auth (`AUTH_MODE=dev`) stays test-only.
+
+**Clerk remains an optional alternative backend** (mode `clerk`):
 
 - **Sign-up / sign-in / password recovery / verification / MFA / OAuth:**
   Clerk. The web app uses Clerk's components or hosted pages when
-  `AUTH_MODE=clerk`; the test deployment keeps `AUTH_MODE=dev` and must never
-  be used for real users.
+  `AUTH_MODE=clerk`.
 - **JWT:** the API validates Clerk session tokens with the configured
   issuer/JWKS/audience (`API_JWT_AUDIENCE` / `CLERK_JWT_TEMPLATE`) and reads
   the user id, e-mail, name and active organization.
@@ -38,7 +51,17 @@ console, no Stripe integration and no plan/quota enforcement.
   "no workspace" notice; the Flow adds workspace creation (Clerk Organization)
   and a link to accept pending invitations.
 
-## Workspaces and members (Clerk Organizations + in-app UI)
+## Workspaces and members
+
+**Implemented (ADR 0039):** `/v1/workspaces/{tenant}/members` and
+`/invitations`, public `/v1/invitations/{token}` and `/accept`, and a
+**Members** panel in Settings. Invitations are e-mailed (7-day token) and must
+be accepted by a signed-in user with the invited address. Owner/admin rules
+apply (admins cannot change/remove owners; last owner protected; no
+self-removal); changes are audited; invites are checked against the plan
+member limit.
+
+**Clerk Organizations variant (not configured):**
 
 - Each Clerk Organization maps to a tenant/workspace; the tenant owner is the
   organization owner. Creation and invitations are issued through Clerk.
@@ -59,7 +82,17 @@ console, no Stripe integration and no plan/quota enforcement.
 
 ## Global operator (cross-tenant)
 
-- An app-owned operator capability (for example `operators` table or
+**Implemented (ADR 0039):** `users.is_operator`; `/v1/admin/tenants`,
+`/v1/admin/users`, `/v1/admin/audit`; `/admin` console (tenants with plan,
+status, entitlements and usage; plan/status/trial/override updates; users
+with disable/enable and operator toggles; audit log). Operators cannot disable
+or demote themselves; operator transactions use a transaction-local
+`app.operator` flag; the console shows metadata only. The operator account in
+the test deployment is `volker@kerkhoff.es`, bootstrapped from the sealed
+`secondbrain-accounts` secret; its credentials are kept only in the owner's
+gitignored `.local/admin-credentials.txt`.
+
+**Design:** an app-owned operator capability (for example `operators` table or
   `users.is_operator`) is separate from tenant roles and is granted only by
   direct database operation by the service owner.
 - `/admin` console (and `/v1/admin` API, operator-only, all actions written
@@ -76,6 +109,14 @@ console, no Stripe integration and no plan/quota enforcement.
   actions are logged with actor, tenant, reason and expiry.
 
 ## Plans, entitlements and billing (Stripe)
+
+**Implemented (ADR 0039):** plan catalog in `app/billing/plans.py`
+(Free: 1 member / 500 notes / 100 MB; Pro: 1 / 10,000 / 5 GB; Team: 25 /
+50,000 / 50 GB), tenant `plan`, `subscription_status`, `trial_ends_at`,
+`feature_overrides` in `tenants.settings`; enforcement on document
+create/capture, attachment presign and invitations; operator plan overrides.
+**Not yet implemented:** Stripe Checkout, Customer Portal, `/webhooks/stripe`,
+trial automation and receipts.
 
 - Tiers: **Free** (small limits, local features only), **Pro** (individual),
   **Team** (shared workspaces, member management, larger limits). Monthly with

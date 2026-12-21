@@ -167,7 +167,9 @@ Indicative groups:
 | --- | --- |
 | Core | `APP_ENV`, `APP_BASE_URL`, `API_BASE_URL` |
 | Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
-| Auth | `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`; custom SMTP (owner's mail server) configured in Clerk for verification and password-reset e-mails |
+| Auth | `AUTH_MODE` (`local` in the test deployment, `clerk` optional, `dev` test-only), `LOCAL_ALLOW_SIGNUP`, `PASSWORD_MIN_LENGTH`, `LOGIN_MAX_FAILED_ATTEMPTS`, `LOGIN_LOCKOUT_SECONDS`; Clerk mode: `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE` |
+| E-mail (SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` — test deployment uses mailcow `mail.spainip.es:587` with mailbox `secondbrain@conxtor.com` (sealed in `secondbrain-accounts`) |
+| Operator bootstrap | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` — creates/updates the verified operator account with a personal workspace at startup; sealed in `secondbrain-accounts` in the test deployment |
 | Billing (Phase 6, not implemented) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`; plan catalog and Stripe price ids per environment (ADR 0038) |
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |

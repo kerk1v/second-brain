@@ -307,32 +307,33 @@ application, tier default budgets before launch.
 
 ## Phase 6 — Hardening, mobile and operations
 
-Status: design-only; not started. Decisions for the account layer were
-recorded in ADR [0038](decisions/0038-saas-account-layer.md) and the design is
-in [account-and-billing.md](account-and-billing.md).
+Account-layer implementation (ADR
+[0039](decisions/0039-account-layer-local-auth-implementation.md)) is in
+progress; design and decisions are in [account-and-billing.md](account-and-billing.md)
+and ADR [0038](decisions/0038-saas-account-layer.md).
 
-**Account layer (missing today; needed for real users and launch):**
+**Account layer:**
 
-- [ ] Clerk production setup: real instance/keys, JWT/audience, webhook, custom
-  SMTP on the owner's mail server, sign-up, password recovery, verification,
-  MFA/OAuth, switch `AUTH_MODE=clerk` and verify onboarding to a personal
-  workspace.
-- [ ] Workspace and member management: Members settings page and API/BFF
-  endpoints calling the Clerk Backend API (invite, role change, remove,
-  transfer ownership; owner/admin only; last-owner protected), mirrored by the
-  existing webhook sync.
-- [ ] Global operator: app-owned operator capability, `/admin` console and
-  `/v1/admin` API (tenants, users, usage/quotas, plan overrides, feature
-  flags, deactivate, audit log), `audit_events` table, audited time-limited
-  break-glass; no routine content access.
-- [ ] Plans and entitlements: Free/Pro/Team catalog in versioned config, 14-day
-  Pro trial, subscription fields on tenants, entitlement service and
-  server-side quota enforcement (documents, attachments, members, optional AI
-  defaults), clear over-quota messages, no data deletion on downgrade.
+- [x] Built-in local accounts (`AUTH_MODE=local`): registration, sign-in,
+  e-mail verification, password recovery via SMTP (mailcow), lockout, web
+  pages and BFF routes.
+- [x] Workspace and member management: Members settings panel and API
+  endpoints for listing, invitations (e-mail token), role changes and removal
+  with owner/admin rules and last-owner protection.
+- [x] Global operator: `is_operator` flag, `/v1/admin` API and `/admin`
+  console (tenants, users, usage, plan/override changes, disable/enable,
+  audit log); `audit_events`; operator bootstrap from sealed deployment
+  secret. Break-glass content access remains pending.
+- [x] Plans and entitlements engine: Free/Pro/Team catalog, tenant overrides,
+  server-side quota enforcement for documents, attachments and members, clear
+  over-quota errors, no data deletion on downgrade.
 - [ ] Stripe Billing: Checkout, Customer Portal, signed and idempotent
   `/webhooks/stripe`, test-mode flows, secrets in deployment.
-- [ ] Legal and support: terms, privacy policy, subprocessor list (Clerk,
-  Stripe, hosting), billing disclosures, support and break-glass procedure.
+- [ ] Optional Clerk production setup as an alternative identity backend
+  (Clerk mode remains supported in code; not configured in this deployment).
+- [ ] Legal and support: terms, privacy policy, subprocessor list (mail
+  server, Stripe, hosting), billing disclosures, support and break-glass
+  procedure.
 
 **Hardening and operations:**
 

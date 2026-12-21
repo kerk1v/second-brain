@@ -1,10 +1,11 @@
 # Security and privacy
 
 **Status:** Phases 1–5 are implemented and deployed to the test cluster. The
-account layer — real Clerk registration, password recovery, member management,
-the global operator console, audit logging and billing — is **not implemented
-yet**; decisions are recorded in ADR
-[0038](decisions/0038-saas-account-layer.md) and the design in
+account layer is implemented with built-in password accounts and SMTP e-mail
+(registration, verification, password recovery, member management, operator
+console, audit log, plan limits) per ADR
+[0039](decisions/0039-account-layer-local-auth-implementation.md); Stripe
+billing and optional Clerk production setup are still pending. Design in
 [account-and-billing.md](account-and-billing.md).
 
 ## Authentication
@@ -22,11 +23,11 @@ yet**; decisions are recorded in ADR
   supports it.
 - Multi-factor authentication and session lifetime policies are configured
   in Clerk; their settings are verified before launch.
-- **Not implemented yet:** the test deployment runs `AUTH_MODE=dev` (open
-  e-mail sign-in) because no real Clerk instance exists in this environment.
-  Self-service registration, password recovery and e-mail verification come
-  from Clerk in production mode and still need to be configured and verified
-  (ADR 0038).
+- **Built-in local accounts (ADR 0039):** the test deployment runs
+  `AUTH_MODE=local` with email/password accounts (scrypt hashes, 10-character
+  minimum, lockout after 5 failures), hashed single-use verification and reset
+  tokens, and SMTP delivery through the owner's mail server. Clerk mode
+  remains supported in code as an alternative identity backend.
 
 ## Authorization
 

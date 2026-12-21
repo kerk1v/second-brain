@@ -4,7 +4,7 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phase 5 implemented.** Phases 1–3 (foundations; editor with version
+**Status: Phases 1–5 implemented; Phase 6 account layer in progress.** Phases 1–3 (foundations; editor with version
 history, capture/Inbox, Now/Focus Mode, spaces/tags/links/backlinks, Silo
 attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
 hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
@@ -23,10 +23,12 @@ chat/reasoning (Phase 5); embeddings and reranking never call external
 providers. The editor is TipTap (ProseMirror) with inline attachment images
 and inline note links (`wikiLink` nodes created from a note picker or
 `[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. The
-account layer — self-service registration, password recovery, member
-management, a global operator console and subscription billing — is **not yet
-implemented**: the test deployment runs with dev sign-in and manually seeded
-workspaces, and these are recorded as Phase 6 work in ADR 0038. Notes are
+account layer is implemented for local accounts (ADR 0039): email/password
+registration, sign-in, verification and password recovery through the
+configured SMTP server, workspace member management with e-mail invitations,
+a global operator console (`/admin`) with an audit log, and a Free/Pro/Team
+plan and quota engine. Stripe subscription billing, optional Clerk production
+setup and legal/support pages remain Phase 6 work. Notes are
 soft-deleted from lists and the editor into a visible Trash with restore,
 Undo and confirmed permanent delete (ADR 0033). The four layout directions —
 Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
