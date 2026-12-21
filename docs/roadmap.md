@@ -235,6 +235,15 @@ and plaintext to `document_links` (resolved by live id/title, ghosts for
 unresolved), graph/backlinks coverage. Backend tests: 115; web tests: 57;
 realtime tests: 9.
 
+Cross-space note links (ADR [0043](decisions/0043-cross-space-links.md)):
+links are workspace-scoped and may connect notes in different spaces or the
+Inbox; the link picker labels results with their space (or Inbox) and offers a
+space filter; title resolution prefers the source note's space then the most
+recent note; rename propagation does not retarget already-resolved links;
+cross-space links appear in local/workspace graphs, backlinks and their space
+labels. Backend tests include `tests/test_cross_space_links.py`; web tests
+cover the picker filter and backlinks labels.
+
 Post-Phase-4 editor replacement (ADR [0031](decisions/0031-editor-tiptap-images-v2.md)):
 BlockNote was replaced by TipTap 3 (ProseMirror) with a WYSIWYG toolbar and
 inline attachment images. Content schema is now v2

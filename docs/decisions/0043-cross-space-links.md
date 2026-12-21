@@ -1,6 +1,6 @@
 # 0043 — Cross-space links between notes
 
-- Status: Accepted; implementation in progress
+- Status: Accepted; implemented
 - Date: 2026-12-21
 - Deciders: repository owner (kerk1v)
 
