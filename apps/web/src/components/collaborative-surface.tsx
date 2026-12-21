@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
-import { HocuspocusProvider } from "@hocuspocus/provider";
+import type { HocuspocusProvider } from "@hocuspocus/provider";
 import { IndexeddbPersistence } from "y-indexeddb";
+import { createCollaborativeProvider } from "@/lib/collab-provider";
 import { Collaboration } from "@tiptap/extension-collaboration";
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor } from "@tiptap/react";
@@ -113,11 +114,11 @@ export default function CollaborativeSurface({
       statusRef.current(next);
     };
 
-    const provider: HocuspocusProvider = new HocuspocusProvider({
+    const { provider, websocketProvider } = createCollaborativeProvider({
       url: realtime.url,
-      name: realtime.room,
-      document: ydoc,
+      room: realtime.room,
       token: realtime.token,
+      document: ydoc,
       onSynced: ({ state }) => {
         if (state) updateStatus("synced");
       },
@@ -198,6 +199,7 @@ export default function CollaborativeSurface({
         pending.current = null;
       }
       provider.destroy();
+      websocketProvider.destroy();
       void persistence.destroy();
       ydoc.destroy();
       setBundle(null);
