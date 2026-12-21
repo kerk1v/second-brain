@@ -180,7 +180,15 @@ describe("POST /api/attachments/summary", () => {
       model: "gpt-4.1",
       options: { apiKey: "secret-provider-key", baseURL: "https://api.openai.com/v1" },
     });
-    expect(captured.messages).toEqual(streamInfo.messages);
+    expect(captured.instructions).toBe("system instructions");
+    expect(captured.messages).toEqual([
+      { role: "user", content: "<document>text</document>" },
+    ]);
+    expect(
+      (captured.messages as Array<{ role: string }>).some(
+        (message) => message.role === "system",
+      ),
+    ).toBe(false);
     expect(captured.maxOutputTokens).toBe(1200);
 
     const prepareCall = calls.find((call) => call.url.endsWith("/attachments/att-1/summary"));

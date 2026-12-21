@@ -89,6 +89,9 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
   row for the decrypted provider key and calls the provider with the Vercel AI
   SDK; the browser never sees keys. A bounded excerpt (head and tail for long
   documents) is sent with a prompt treating document text as untrusted data.
+  AI SDK v7 disallows `system` messages inside `messages`, so the BFF passes
+  the system prompt through the `instructions` option and only user messages
+  in `messages`.
 - The summary (`summary`, `summary_status`, `summary_provider`,
   `summary_model`, `summary_generated_at`) is stored on the `attachments` row,
   shown under the document in the Attachments panel, and can be regenerated.

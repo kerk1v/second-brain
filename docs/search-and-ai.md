@@ -448,7 +448,11 @@ confirming user action. Suggestions are shown as previews.
   blocks into pending actions; confirmed actions apply through document
   helpers with `ai_confirm` versions.
 - **BFF/UI:** Next.js `/api/assistant` streams with the Vercel AI SDK,
-  resolves the provider credential via the broker and finalises usage;
+  resolves the provider credential via the broker and finalises usage.
+  Because AI SDK v7 rejects `system` messages inside `messages`/`prompt`,
+  both the assistant and attachment-summary BFF routes split the
+  provider-neutral prompt built by the API into the top-level `instructions`
+  option (system text) and user/assistant `messages`;
   `/app/{workspace}/assistant` offers Ask/Chat/Summarize/Suggest with
   citations, previews and explicit confirmation; Settings → AI configures
   enablement, defaults, opt-out and budgets.

@@ -3,6 +3,7 @@ import { createProviderModel } from "@/lib/ai-model";
 import {
   problemBody,
   reasoningProviderOptions,
+  splitSystemInstructions,
   usagePayload,
   type AssistantStreamInfo,
 } from "@/lib/assistant-provider";
@@ -149,9 +150,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    const prompt = splitSystemInstructions(streamInfo.messages);
     const result = await generateText({
       model,
-      messages: streamInfo.messages as ModelMessage[],
+      instructions: prompt.instructions,
+      messages: prompt.messages as ModelMessage[],
       maxOutputTokens: streamInfo.max_output_tokens,
       providerOptions: reasoningProviderOptions(
         streamInfo.provider,

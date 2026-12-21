@@ -3,6 +3,36 @@ export interface AssistantMessage {
   content: string;
 }
 
+export interface AssistantPromptMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * AI SDK v7 rejects system messages inside `messages`/`prompt` and expects
+ * them in the top-level `instructions` option instead. Split the
+ * provider-neutral prompt built by the API into instructions and messages.
+ */
+export function splitSystemInstructions(messages: AssistantMessage[]): {
+  instructions: string | undefined;
+  messages: AssistantPromptMessage[];
+} {
+  const systemParts: string[] = [];
+  const rest: AssistantPromptMessage[] = [];
+  for (const message of messages) {
+    if (message.role === "system") {
+      const content = message.content.trim();
+      if (content) systemParts.push(content);
+    } else {
+      rest.push({ role: message.role, content: message.content });
+    }
+  }
+  return {
+    instructions: systemParts.length > 0 ? systemParts.join("\n\n") : undefined,
+    messages: rest,
+  };
+}
+
 export interface AssistantStreamInfo {
   request_id: string;
   provider: string;

@@ -3,6 +3,7 @@ import {
   problemBody,
   providerFamily,
   reasoningProviderOptions,
+  splitSystemInstructions,
   usagePayload,
 } from "@/lib/assistant-provider";
 
@@ -150,6 +151,28 @@ describe("assistant provider helpers", () => {
     });
   });
 
+  it("splits system messages into instructions for AI SDK v7", () => {
+    expect(
+      splitSystemInstructions([
+        { role: "system", content: "first instruction" },
+        { role: "system", content: "  " },
+        { role: "user", content: "Question?" },
+        { role: "assistant", content: "Earlier answer" },
+        { role: "system", content: "second instruction" },
+      ]),
+    ).toEqual({
+      instructions: "first instruction\n\nsecond instruction",
+      messages: [
+        { role: "user", content: "Question?" },
+        { role: "assistant", content: "Earlier answer" },
+      ],
+    });
+    expect(splitSystemInstructions([{ role: "user", content: "Hi" }])).toEqual({
+      instructions: undefined,
+      messages: [{ role: "user", content: "Hi" }],
+    });
+  });
+
   it("normalises usage metadata and estimates when missing", () => {
     expect(usagePayload(undefined)).toEqual({
       usage_reported: false,
@@ -281,7 +304,15 @@ describe("POST /api/assistant", () => {
     });
     expect((captured.model as { family: string; model: string }).family).toBe("openai");
     expect((captured.model as { model: string }).model).toBe("o4-mini");
-    expect(captured.messages).toEqual(streamInfo.messages);
+    expect(captured.instructions).toBe("system instructions");
+    expect(captured.messages).toEqual([
+      { role: "user", content: "Question?" },
+    ]);
+    expect(
+      (captured.messages as Array<{ role: string }>).some(
+        (message) => message.role === "system",
+      ),
+    ).toBe(false);
     expect(captured.maxOutputTokens).toBe(1200);
     expect(captured.providerOptions).toEqual({ openai: { reasoningEffort: "high" } });
 
