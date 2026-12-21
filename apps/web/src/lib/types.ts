@@ -429,3 +429,19 @@ export interface AdminAuditEvent {
   metadata: Record<string, unknown>;
   created_at: string;
 }
+
+export interface AdminPlan {
+  id: string;
+  label: string;
+  description: string;
+  max_members: number;
+  max_documents: number;
+  storage_bytes: number;
+  monthly_price_usd: number;
+  yearly_price_usd: number;
+  trial_days: number;
+  is_active: boolean;
+  position: number;
+  assigned_tenants: number;
+  yearly_savings_percent: number | null;
+}

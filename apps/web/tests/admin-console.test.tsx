@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminConsole } from "@/components/admin-console";
 import { I18nProvider } from "@/lib/i18n";
-import type { AdminTenant, AdminUser } from "@/lib/types";
+import type { AdminPlan, AdminTenant, AdminUser } from "@/lib/types";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -49,9 +49,58 @@ const normalUser = {
   deleted_at: null,
 };
 
+const basePlans: AdminPlan[] = [
+  {
+    id: "free",
+    label: "Free",
+    description: "Small personal workspace.",
+    max_members: 1,
+    max_documents: 500,
+    storage_bytes: 100 * 1024 * 1024,
+    monthly_price_usd: 0,
+    yearly_price_usd: 0,
+    trial_days: 0,
+    is_active: true,
+    position: 0,
+    assigned_tenants: 1,
+    yearly_savings_percent: null,
+  },
+  {
+    id: "pro",
+    label: "Pro",
+    description: "For individuals.",
+    max_members: 1,
+    max_documents: 10000,
+    storage_bytes: 5 * 1024 * 1024 * 1024,
+    monthly_price_usd: 8,
+    yearly_price_usd: 80,
+    trial_days: 14,
+    is_active: true,
+    position: 1,
+    assigned_tenants: 0,
+    yearly_savings_percent: 16.7,
+  },
+  {
+    id: "team",
+    label: "Team",
+    description: "Shared workspace.",
+    max_members: 25,
+    max_documents: 50000,
+    storage_bytes: 50 * 1024 * 1024 * 1024,
+    monthly_price_usd: 20,
+    yearly_price_usd: 200,
+    trial_days: 14,
+    is_active: true,
+    position: 2,
+    assigned_tenants: 0,
+    yearly_savings_percent: 16.7,
+  },
+];
+
 function setup() {
   let tenants: AdminTenant[] = [{ ...tenant }];
   let users: AdminUser[] = [{ ...adminUser }, { ...normalUser }];
+  let plans: AdminPlan[] = basePlans.map((plan) => ({ ...plan }));
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -76,6 +125,49 @@ function setup() {
         };
       });
       return json(users.find((u) => u.id === id));
+    }
+    if (url.endsWith("/v1/admin/plans") && method === "GET") return json({ items: plans });
+    if (url.endsWith("/v1/admin/plans") && method === "POST") {
+      const body = JSON.parse(init?.body as string);
+      const created: AdminPlan = {
+        id: body.id,
+        label: body.label,
+        description: body.description ?? "",
+        max_members: body.max_members,
+        max_documents: body.max_documents,
+        storage_bytes: body.storage_bytes,
+        monthly_price_usd: body.monthly_price_usd,
+        yearly_price_usd: body.yearly_price_usd,
+        trial_days: body.trial_days ?? 0,
+        is_active: true,
+        position: plans.length,
+        assigned_tenants: 0,
+        yearly_savings_percent: null,
+      };
+      plans = [...plans, created];
+      return json(created, 201);
+    }
+    if (url.includes("/v1/admin/plans/") && method === "PATCH") {
+      const body = JSON.parse(init?.body as string);
+      const id = url.split("/").pop();
+      plans = plans.map((plan) => (plan.id === id ? { ...plan, ...body } : plan));
+      return json(plans.find((plan) => plan.id === id));
+    }
+    if (url.includes("/v1/admin/plans/") && method === "DELETE") {
+      const id = url.split("/").pop();
+      if (plans.find((plan) => plan.id === id)?.assigned_tenants) {
+        return json(
+          {
+            type: "urn:secondbrain:problem:plan-in-use",
+            title: "Plan in use",
+            status: 409,
+            detail: "Move workspaces to another plan before deleting this plan",
+          },
+          409,
+        );
+      }
+      plans = plans.filter((plan) => plan.id !== id);
+      return new Response(null, { status: 204 });
     }
     if (url.includes("/v1/admin/audit") && method === "GET") {
       return json({
@@ -118,9 +210,12 @@ describe("AdminConsole", () => {
   it("lists tenants, users and audit events", async () => {
     setup();
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
-    expect(screen.getByText("personal-abcd1234 · active · 1/1 members · 12/500 notes")).toBeInTheDocument();
+    expect(screen.getByText("personal-abcd1234 · Free · active · 1/1 members · 12/500 notes")).toBeInTheDocument();
     expect(screen.getByLabelText("Plan for Personal")).toHaveValue("free");
     expect(screen.getByText("operator.tenant_updated")).toBeInTheDocument();
+    expect(await screen.findByText("Plans, limits and pricing")).toBeInTheDocument();
+    expect(screen.getByText("Monthly $8.00 · Yearly $80.00")).toBeInTheDocument();
+    expect(screen.getAllByText("16.7% cheaper yearly").length).toBeGreaterThan(0);
   });
 
   it("changes a tenant plan and toggles user flags", async () => {
@@ -146,5 +241,96 @@ describe("AdminConsole", () => {
       ).toBe(2),
     );
     expect(await screen.findByText("User updated.")).toBeInTheDocument();
+  });
+
+  it("edits plan limits and monthly/yearly prices and saves", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    const editor = await screen.findByTestId("admin-plan-pro");
+    const monthly = within(editor).getByLabelText("Monthly price (USD)");
+    const yearly = within(editor).getByLabelText("Yearly price (USD)");
+    expect(monthly).toHaveValue(8);
+    expect(yearly).toHaveValue(80);
+    await user.clear(monthly);
+    await user.type(monthly, "9.5");
+    await user.clear(yearly);
+    await user.type(yearly, "90");
+    await user.clear(within(editor).getByLabelText("Max notes"));
+    await user.type(within(editor).getByLabelText("Max notes"), "2000");
+    await user.clear(within(editor).getByLabelText("Storage (MB)"));
+    await user.type(within(editor).getByLabelText("Storage (MB)"), "256");
+    await user.click(within(editor).getByRole("button", { name: "Save plan Pro" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/plans/pro"),
+        ),
+      ).toBe(true),
+    );
+    const patch = calls.find((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/plans/pro"));
+    expect(JSON.parse(patch?.body as string)).toMatchObject({
+      monthly_price_usd: 9.5,
+      yearly_price_usd: 90,
+      max_documents: 2000,
+      storage_bytes: 256 * 1024 * 1024,
+      label: "Pro",
+    });
+    expect(await screen.findByText("Plan “Pro” saved.")).toBeInTheDocument();
+  });
+
+  it("creates a new plan and deletes an unused plan", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    await screen.findByText("Monthly $8.00 · Yearly $80.00");
+    await user.type(screen.getByLabelText("Plan id"), "starter");
+    await user.type(screen.getByLabelText("New plan Name"), "Starter");
+    const form = screen.getByRole("button", { name: "Create plan" }).closest("form") as HTMLElement;
+    await user.clear(within(form).getByLabelText("Max members"));
+    await user.type(within(form).getByLabelText("Max members"), "3");
+    await user.clear(within(form).getByLabelText("Monthly price (USD)"));
+    await user.type(within(form).getByLabelText("Monthly price (USD)"), "5");
+    await user.clear(within(form).getByLabelText("Yearly price (USD)"));
+    await user.type(within(form).getByLabelText("Yearly price (USD)"), "48");
+    await user.click(screen.getByRole("button", { name: "Create plan" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/v1/admin/plans"))).toBe(true),
+    );
+    const post = calls.find((c) => c.method === "POST" && c.url.endsWith("/v1/admin/plans"));
+    expect(JSON.parse(post?.body as string)).toMatchObject({
+      id: "starter",
+      label: "Starter",
+      max_members: 3,
+      monthly_price_usd: 5,
+      yearly_price_usd: 48,
+    });
+    expect(await screen.findByText("Plan “Starter” created.")).toBeInTheDocument();
+    expect(await screen.findByTestId("admin-plan-starter")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete plan Team" }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === "DELETE" && c.url.endsWith("/v1/admin/plans/team")),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Plan “Team” deleted.")).toBeInTheDocument();
+    // The plan that has workspaces assigned cannot be deleted.
+    expect(screen.getByRole("button", { name: "Delete plan Free" })).toBeDisabled();
+  });
+
+  it("uses catalog plans for the tenant plan selector", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    await screen.findByText("Monthly $8.00 · Yearly $80.00");
+    const select = screen.getByLabelText("Plan for Personal");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
+      "Free",
+      "Pro",
+      "Team",
+    ]);
+    await user.selectOptions(select, "pro");
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/tenants/t-1"))).toBe(true),
+    );
+    expect(JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string)).toEqual({ plan: "pro" });
   });
 });

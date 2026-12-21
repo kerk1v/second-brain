@@ -6,10 +6,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { AdminPlans } from "@/components/admin-plans";
 import { useI18n } from "@/lib/i18n";
-import type { AdminAuditEvent, AdminTenant, AdminUser } from "@/lib/types";
-
-const PLANS = ["free", "pro", "team"] as const;
+import type { AdminAuditEvent, AdminPlan, AdminTenant, AdminUser } from "@/lib/types";
 
 function errorDetail(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.problem.detail || fallback : fallback;
@@ -32,6 +31,10 @@ export function AdminConsole() {
   const auditQuery = useQuery({
     queryKey: ["admin-audit"],
     queryFn: () => apiFetch<{ items: AdminAuditEvent[] }>("/v1/admin/audit?limit=50"),
+  });
+  const plansQuery = useQuery({
+    queryKey: ["admin-plans"],
+    queryFn: () => apiFetch<{ items: AdminPlan[] }>("/v1/admin/plans"),
   });
 
   async function refresh() {
@@ -83,6 +86,9 @@ export function AdminConsole() {
   const tenants = tenantsQuery.data?.items ?? [];
   const users = usersQuery.data?.items ?? [];
   const audit = auditQuery.data?.items ?? [];
+  const plans = plansQuery.data?.items ?? [];
+  const planOptions = plans.filter((plan) => plan.is_active || plan.id === "free");
+  const planLabel = new Map(plans.map((plan) => [plan.id, plan.label]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,6 +113,18 @@ export function AdminConsole() {
         </p>
       ) : null}
 
+      <AdminPlans
+        onMessage={(value) => {
+          setError(null);
+          setMessage(value);
+          void refresh();
+        }}
+        onError={(value) => {
+          setMessage(null);
+          setError(value);
+        }}
+      />
+
       <Card>
         <CardHeader>
           <CardTitle>{t("admin.tenants")}</CardTitle>
@@ -128,7 +146,8 @@ export function AdminConsole() {
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium">{tenant.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {tenant.slug} · {tenant.subscription_status} ·{" "}
+                    {tenant.slug} · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
+                    {tenant.subscription_status} ·{" "}
                     {t("admin.usageLine", {
                       members: tenant.usage.members,
                       maxMembers: tenant.entitlements.max_members,
@@ -148,9 +167,12 @@ export function AdminConsole() {
                     }
                     className="h-8 rounded-md border border-border bg-card px-2 text-sm"
                   >
-                    {PLANS.map((plan) => (
-                      <option key={plan} value={plan}>
-                        {plan}
+                    {!planOptions.some((plan) => plan.id === tenant.plan) ? (
+                      <option value={tenant.plan}>{tenant.plan}</option>
+                    ) : null}
+                    {planOptions.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.label}
                       </option>
                     ))}
                   </select>
