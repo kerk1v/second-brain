@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import TiptapSurface from "@/components/tiptap-surface";
@@ -145,6 +145,105 @@ describe("TiptapSurface", () => {
     expect(link?.getAttribute("href")).toBe("/app/ws-1/doc/doc-2");
     expect(link?.textContent).toBe("Target Note");
     expect(screen.queryByRole("dialog", { name: "Link to a note" })).not.toBeInTheDocument();
+  });
+
+  it("shows notes from all spaces with labels and filters the picker by space", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/spaces")) {
+        return new Response(
+          JSON.stringify([
+            { id: "space-work", name: "Work", position: 0, created_at: "2026-12-21T10:00:00Z" },
+            { id: "space-home", name: "Home", position: 1, created_at: "2026-12-21T10:00:00Z" },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("/documents?")) {
+        const requested = new URL(url, "http://test");
+        const spaceFilter = requested.searchParams.get("space_id");
+        const items = [
+          {
+            id: "doc-2",
+            title: "Shared Title",
+            version: 1,
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+            space_id: "space-work",
+            inbox: false,
+          },
+          {
+            id: "doc-3",
+            title: "Shared Title",
+            version: 1,
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+            space_id: "space-home",
+            inbox: false,
+          },
+          {
+            id: "doc-4",
+            title: "Inbox Note",
+            version: 1,
+            created_at: "2026-12-21T10:00:00Z",
+            updated_at: "2026-12-21T10:00:00Z",
+            space_id: null,
+            inbox: true,
+          },
+        ].filter((item) => !spaceFilter || item.space_id === spaceFilter);
+        return new Response(
+          JSON.stringify({ items, next_cursor: null }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Link to note" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link to a note" });
+    const listbox = within(dialog).getByRole("listbox", { name: "Link to a note" });
+
+    expect(await within(listbox).findAllByRole("button", { name: "Shared Title" })).toHaveLength(2);
+    expect(within(listbox).getByText("Work")).toBeInTheDocument();
+    expect(within(listbox).getByText("Home")).toBeInTheDocument();
+    expect(within(listbox).getByText("Inbox")).toBeInTheDocument();
+
+    const initialDocumentCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).includes("/documents?"),
+    );
+    expect(new URL(String(initialDocumentCall?.[0]), "http://test").searchParams.has("space_id")).toBe(false);
+
+    const spaceSelect = screen.getByLabelText("Filter by space");
+    expect(spaceSelect).toHaveValue("");
+    expect(within(spaceSelect).getByRole("option", { name: "All spaces" })).toBeInTheDocument();
+    await user.selectOptions(spaceSelect, "space-home");
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some((call) => {
+          const url = String(call[0]);
+          return url.includes("/documents?") && url.includes("space_id=space-home");
+        }),
+      ).toBe(true);
+    });
+    await waitFor(() => {
+      expect(within(listbox).getAllByRole("button", { name: "Shared Title" })).toHaveLength(1);
+    });
+    expect(within(listbox).queryByText("Inbox")).not.toBeInTheDocument();
+
+    await user.click(within(listbox).getByRole("button", { name: "Shared Title" }));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"documentId":"doc-3"') &&
+            JSON.stringify(doc).includes('"title":"Shared Title"'),
+        ),
+      ).toBe(true);
+    });
   });
 
   it("searches notes through the title filter in the picker", async () => {

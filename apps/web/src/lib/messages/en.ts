@@ -762,6 +762,9 @@ export const en = {
   "invite.emailMismatch": "This invitation is for {email}. Sign in with that address to accept it.",
   "invite.goToSignIn": "Go to sign in",
   "trash.movedToTrash": "{title} is in Trash. Restore it below if you changed your mind.",
+  "noteLink.spaceFilter": "Filter by space",
+  "noteLink.allSpaces": "All spaces",
+  "noteLink.inbox": "Inbox",
 } as const;
 
 export type MessageKey = keyof typeof en;

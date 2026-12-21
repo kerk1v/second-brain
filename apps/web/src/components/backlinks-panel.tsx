@@ -4,9 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch } from "@/lib/api-client";
-import { documentEndpoint, queryKeys } from "@/lib/documents";
+import { documentEndpoint, queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
-import type { DocumentSummary, Workspace } from "@/lib/types";
+import type { DocumentSummary, Space, Workspace } from "@/lib/types";
 
 interface BacklinksPanelProps {
   userId: string;
@@ -27,6 +27,17 @@ export function BacklinksPanel({
         `${documentEndpoint(workspace.id, documentId)}/backlinks`,
       ),
   });
+  const spacesQuery = useQuery({
+    queryKey: queryKeys.spaces(userId, workspace.id),
+    queryFn: () => apiFetch<Space[]>(`${workspaceEndpoint(workspace.id)}/spaces`),
+  });
+  const spaces = Array.isArray(spacesQuery.data) ? spacesQuery.data : [];
+  const spaceNames = new Map(spaces.map((space) => [space.id, space.name]));
+
+  function spaceLabel(item: DocumentSummary): string | null {
+    if (!item.space_id) return t("noteLink.inbox");
+    return spaceNames.get(item.space_id) ?? null;
+  }
 
   return (
     <Card>
@@ -51,16 +62,22 @@ export function BacklinksPanel({
           <p className="text-sm text-muted-foreground">{t("editor.noBacklinks")}</p>
         ) : null}
         <ul className="flex flex-col divide-y divide-border">
-          {(backlinksQuery.data?.items ?? []).map((item) => (
-            <li key={item.id}>
-              <Link
-                href={`/app/${workspace.id}/doc/${item.id}`}
-                className="block rounded-sm px-2 py-2 text-sm hover:bg-muted"
-              >
-                {item.title.trim() || t("docs.untitled")}
-              </Link>
-            </li>
-          ))}
+          {(backlinksQuery.data?.items ?? []).map((item) => {
+            const label = spaceLabel(item);
+            return (
+              <li key={item.id} className="flex items-center justify-between gap-2">
+                <Link
+                  href={`/app/${workspace.id}/doc/${item.id}`}
+                  className="min-w-0 flex-1 rounded-sm px-2 py-2 text-sm hover:bg-muted"
+                >
+                  {item.title.trim() || t("docs.untitled")}
+                </Link>
+                {label ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </CardContent>
     </Card>

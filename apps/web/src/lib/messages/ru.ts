@@ -764,4 +764,7 @@ export const ru: Record<MessageKey, string> = {
   "invite.emailMismatch": "Это приглашение для {email}. Войдите с этим адресом, чтобы принять его.",
   "invite.goToSignIn": "Перейти ко входу",
   "trash.movedToTrash": "{title} в корзине. Восстановите её ниже, если передумали.",
+  "noteLink.spaceFilter": "Фильтр по пространству",
+  "noteLink.allSpaces": "Все пространства",
+  "noteLink.inbox": "Входящие",
 };

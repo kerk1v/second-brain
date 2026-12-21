@@ -764,4 +764,7 @@ export const pl: Record<MessageKey, string> = {
   "invite.emailMismatch": "To zaproszenie jest dla {email}. Zaloguj się tym adresem, aby je przyjąć.",
   "invite.goToSignIn": "Przejdź do logowania",
   "trash.movedToTrash": "{title} jest w koszu. Przywróć ją poniżej, jeśli zmieniłeś zdanie.",
+  "noteLink.spaceFilter": "Filtruj według przestrzeni",
+  "noteLink.allSpaces": "Wszystkie przestrzenie",
+  "noteLink.inbox": "Skrzynka",
 };

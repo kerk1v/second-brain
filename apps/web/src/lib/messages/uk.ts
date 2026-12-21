@@ -764,4 +764,7 @@ export const uk: Record<MessageKey, string> = {
   "invite.emailMismatch": "Це запрошення для {email}. Увійдіть із цією адресою, щоб прийняти його.",
   "invite.goToSignIn": "Перейти до входу",
   "trash.movedToTrash": "{title} у кошику. Відновіть її нижче, якщо передумали.",
+  "noteLink.spaceFilter": "Фільтр за простором",
+  "noteLink.allSpaces": "Усі простори",
+  "noteLink.inbox": "Вхідні",
 };

@@ -764,4 +764,7 @@ export const nl: Record<MessageKey, string> = {
   "invite.emailMismatch": "Deze uitnodiging is voor {email}. Log in met dat adres om hem te accepteren.",
   "invite.goToSignIn": "Naar inloggen",
   "trash.movedToTrash": "{title} staat in de prullenbak. Herstel hem hieronder als je van gedachten bent veranderd.",
+  "noteLink.spaceFilter": "Filteren op ruimte",
+  "noteLink.allSpaces": "Alle ruimtes",
+  "noteLink.inbox": "Postvak in",
 };

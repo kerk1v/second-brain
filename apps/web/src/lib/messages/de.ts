@@ -764,4 +764,7 @@ export const de: Record<MessageKey, string> = {
   "invite.emailMismatch": "Diese Einladung ist für {email}. Melde dich mit dieser Adresse an, um sie anzunehmen.",
   "invite.goToSignIn": "Zur Anmeldung",
   "trash.movedToTrash": "{title} ist im Papierkorb. Stelle sie unten wieder her, falls du es dir anders überlegt hast.",
+  "noteLink.spaceFilter": "Nach Bereich filtern",
+  "noteLink.allSpaces": "Alle Bereiche",
+  "noteLink.inbox": "Eingang",
 };
