@@ -13,6 +13,7 @@ import {
   Network,
   Search,
   Settings,
+  Shield,
   Sparkles,
   Trash2,
   type LucideIcon,
@@ -32,6 +33,7 @@ export interface ShellFrameProps {
   devMode: boolean;
   focusMode: boolean;
   onToggleFocus: () => void;
+  isOperator?: boolean;
   children: ReactNode;
 }
 
@@ -42,7 +44,10 @@ export interface ShellNavItem {
   active: boolean;
 }
 
-export function buildNavItems(workspace: Workspace): Array<Omit<ShellNavItem, "active">> {
+export function buildNavItems(
+  workspace: Workspace,
+  isOperator = false,
+): Array<Omit<ShellNavItem, "active">> {
   const items: Array<Omit<ShellNavItem, "active">> = [
     { href: `/app/${workspace.id}`, key: "nav.now", icon: Home },
     { href: `/app/${workspace.id}/inbox`, key: "nav.inbox", icon: Inbox },
@@ -53,6 +58,9 @@ export function buildNavItems(workspace: Workspace): Array<Omit<ShellNavItem, "a
     { href: `/app/${workspace.id}/trash`, key: "nav.trash", icon: Trash2 },
     { href: `/app/${workspace.id}/settings`, key: "nav.settings", icon: Settings },
   ];
+  if (isOperator) {
+    items.push({ href: "/admin", key: "nav.admin", icon: Shield });
+  }
   return items.filter(
     (item) =>
       !(
@@ -62,10 +70,10 @@ export function buildNavItems(workspace: Workspace): Array<Omit<ShellNavItem, "a
   );
 }
 
-export function useShellNav(workspace: Workspace): ShellNavItem[] {
+export function useShellNav(workspace: Workspace, isOperator = false): ShellNavItem[] {
   const pathname = usePathname() ?? "";
   return useMemo(() => {
-    return buildNavItems(workspace).map((item) => {
+    return buildNavItems(workspace, isOperator).map((item) => {
       const root = `/app/${workspace.id}`;
       const active =
         item.href === root
@@ -73,7 +81,7 @@ export function useShellNav(workspace: Workspace): ShellNavItem[] {
           : pathname === item.href || pathname.startsWith(`${item.href}/`);
       return { ...item, active };
     });
-  }, [pathname, workspace]);
+  }, [isOperator, pathname, workspace]);
 }
 
 export function useShellStatus(workspaceId: string, userId: string) {

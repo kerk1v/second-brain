@@ -27,11 +27,12 @@ export function SpotlightShell({
   devMode,
   focusMode,
   onToggleFocus,
+  isOperator = false,
   children,
 }: ShellFrameProps) {
   const { t } = useI18n();
   const { theme } = useTheme();
-  const nav = useShellNav(workspace);
+  const nav = useShellNav(workspace, isOperator);
   const router = useRouter();
 
   return (

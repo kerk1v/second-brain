@@ -145,6 +145,7 @@ export function WorkspaceShell({
             devMode={devMode}
             focusMode={focusMode}
             onToggleFocus={toggleFocus}
+            isOperator={Boolean(me.user.is_operator)}
           >
             {children}
           </ThemeFrame>

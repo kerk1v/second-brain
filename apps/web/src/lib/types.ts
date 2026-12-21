@@ -6,6 +6,7 @@ export interface User {
   id: string;
   email: string;
   display_name: string;
+  is_operator?: boolean;
 }
 
 export interface Workspace {
@@ -367,4 +368,64 @@ export interface AIThreadDetail {
   updated_at: string;
   messages: AIMessage[];
   pending_actions: AIPendingAction[];
+}
+
+export interface WorkspaceMember {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: "owner" | "admin" | "member" | "viewer";
+  status: string;
+  created_at: string;
+}
+
+export interface WorkspaceInvitation {
+  id: string;
+  email: string;
+  role: "admin" | "member" | "viewer";
+  status: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface AdminTenant {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  plan_label: string;
+  subscription_status: string;
+  trial_ends_at: string | null;
+  entitlements: {
+    plan: string;
+    label: string;
+    max_members: number;
+    max_documents: number;
+    storage_bytes: number;
+  };
+  usage: { members: number; documents: number; storage_bytes: number };
+  created_at: string;
+  deleted_at: string | null;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  display_name: string;
+  is_operator: boolean;
+  email_verified: boolean;
+  workspaces: number;
+  created_at: string;
+  deleted_at: string | null;
+}
+
+export interface AdminAuditEvent {
+  id: string;
+  tenant_id: string | null;
+  actor_user_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
 }

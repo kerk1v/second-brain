@@ -26,11 +26,12 @@ export function QuietRailShell({
   devMode,
   focusMode,
   onToggleFocus,
+  isOperator = false,
   children,
 }: ShellFrameProps) {
   const { t } = useI18n();
   const { theme } = useTheme();
-  const nav = useShellNav(workspace);
+  const nav = useShellNav(workspace, isOperator);
 
   return (
     <div data-theme={theme} className="min-h-screen bg-background text-foreground">

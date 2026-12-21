@@ -1,10 +1,9 @@
-export type AuthMode = "dev" | "clerk";
+export type AuthMode = "dev" | "clerk" | "local";
 
 export function getAuthMode(): AuthMode {
-  return process.env.AUTH_MODE === "clerk" ||
-    process.env.NEXT_PUBLIC_AUTH_MODE === "clerk"
-    ? "clerk"
-    : "dev";
+  const mode = process.env.AUTH_MODE ?? process.env.NEXT_PUBLIC_AUTH_MODE;
+  if (mode === "clerk" || mode === "local") return mode;
+  return "dev";
 }
 
 export function isClerkEnabled(): boolean {
