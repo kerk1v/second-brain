@@ -1,7 +1,8 @@
 # Roadmap
 
-**Status:** Phases 1–5 are implemented and deployed to the test cluster
-(2026-12-20). Phase 6 remains design-only until explicitly approved.
+**Status:** Phases 1–5 and the account, billing and launch-polish portion of
+Phase 6 are implemented and deployed to the test cluster (2026-12-21). The
+remaining Phase 6 hardening and operations items below are still open.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
@@ -338,9 +339,13 @@ and ADR [0038](decisions/0038-saas-account-layer.md).
   secret sealed); live mode awaits live keys and a live webhook endpoint.
 - [ ] Optional Clerk production setup as an alternative identity backend
   (Clerk mode remains supported in code; not configured in this deployment).
-- [ ] Legal and support: terms, privacy policy, subprocessor list (mail
-  server, Stripe, hosting), billing disclosures, support and break-glass
-  procedure.
+- [x] Legal and support (ADR [0042](decisions/0042-launch-polish-i18n-legal-support.md)):
+  imprint, terms with disclaimer, privacy policy, cookie policy with consent
+  banner, subprocessor list (mail server, Stripe, hosting, user-chosen AI
+  providers) in ten languages; plan descriptions and UI info texts translated;
+  user support inbox with operator reply page at `/admin/support`; audited,
+  reason-bound, time-limited break-glass read access to workspace notes;
+  first-run onboarding checklist; localised hover/focus help.
 
 **Hardening and operations:**
 

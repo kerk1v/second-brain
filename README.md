@@ -4,7 +4,7 @@ A multi-user, ADHD-friendly personal knowledge management system: fast capture,
 Notion-style editing, full-text and semantic search, a knowledge graph, and
 optional bring-your-own AI assistance over your own notes.
 
-**Status: Phases 1–5 implemented; Phase 6 account layer in progress.** Phases 1–3 (foundations; editor with version
+**Status: Phases 1–5 implemented; Phase 6 account, billing and launch-polish work implemented.** Phases 1–3 (foundations; editor with version
 history, capture/Inbox, Now/Focus Mode, spaces/tags/links/backlinks, Silo
 attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
 hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
@@ -29,8 +29,14 @@ configured SMTP server, workspace member management with e-mail invitations,
 a global operator console (`/admin`) with an audit log, and a Free/Pro/Team
 plan and quota engine. Stripe subscription billing is integrated (Checkout, Customer Portal, signed
 webhooks, Settings → Plan and billing; ADR 0041) and active in Stripe test
-mode on the test deployment; optional Clerk production setup and legal/support
-pages remain Phase 6 work. Notes are
+mode on the test deployment. Launch polish (ADR 0042) adds ten UI languages
+(English, Spanish, German, French, Italian, Portuguese, Dutch, Ukrainian,
+Polish, Russian), legal pages (imprint, terms with disclaimer, privacy policy,
+cookie policy, subprocessor list) with GDPR cookie consent, a user support
+inbox with an operator reply page, audited time-limited break-glass read
+access for support/abuse, first-run onboarding, and localised hover help.
+Optional Clerk production setup and remaining Phase 6 hardening items are
+still open. Notes are
 soft-deleted from lists and the editor into a visible Trash with restore,
 Undo and confirmed permanent delete (ADR 0033). The four layout directions —
 Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
@@ -38,8 +44,8 @@ implemented as selectable workspace themes with palettes, shell chrome and Now
 dashboards; the choice is saved per user in workspace preferences (ADR 0034).
 The knowledge graph is decluttered with label-by-exception, degree-scaled
 nodes, calm layouts, hover highlighting and zoom/fit controls (ADR 0035).
-Chat-style AI features (Phase 5) and later phases remain design-only until
-approved.
+Chat-style AI features (Phase 5) are implemented; remaining Phase 6 hardening
+items are listed in [docs/roadmap.md](docs/roadmap.md).
 
 ## Design goals
 
