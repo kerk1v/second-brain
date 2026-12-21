@@ -75,7 +75,10 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
 - Attachments that are documents — **PDF** (via the pure-Python `pypdf`
   library), plain text, Markdown, DOCX, PPTX and ODT — can be summarized.
   Text is extracted locally on demand with page/character caps; extracted text
-  is not stored.
+  is not stored. Extracted text, prompt excerpts, filenames and provider
+  output are sanitized to remove NUL/C0 control characters and invalid
+  Unicode before being stored or sent, because PDF extraction can yield
+  `\u0000` and PostgreSQL text/JSONB rejects it.
 - Summaries are **explicit user actions** ("Summarize document" in the
   Attachments panel). They reuse the workspace AI assistant configuration:
   the assistant must be enabled, the user must not have opted out, a tenant or

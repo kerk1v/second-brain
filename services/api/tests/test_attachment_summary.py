@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,7 @@ from app.attachments.extract import (
     build_summary_excerpt,
     build_summary_messages,
     extract_document_text,
+    sanitize_text,
 )
 from app.models import ai_usage, attachment_summary_sessions
 from tests.helpers import (
@@ -74,6 +76,41 @@ def make_docx(text: str) -> bytes:
     return output.getvalue()
 
 
+def make_pdf_stream(stream: bytes) -> bytes:
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+        ),
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(f"{index} 0 obj\n".encode())
+        out.write(obj)
+        out.write(b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n".encode())
+    out.write(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        out.write(f"{offset:010d} 00000 n \n".encode())
+    out.write(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    )
+    return out.getvalue()
+
+
+def make_pdf_with_controls() -> bytes:
+    stream = b"BT /F1 12 Tf 72 720 Td <48656c6c6f00576f726c6401> Tj ET"
+    return make_pdf_stream(stream)
+
+
 def make_provider_transport() -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
@@ -105,6 +142,30 @@ def test_extract_document_text_local_formats() -> None:
         extract_document_text("image/png", b"not a document")
     with pytest.raises(DocumentExtractionError):
         extract_document_text("application/pdf", b"not a pdf")
+
+
+def test_extract_document_text_strips_nul_and_control_characters() -> None:
+    extracted = extract_document_text("application/pdf", make_pdf_with_controls())
+    assert "\x00" not in extracted.text
+    assert "\x01" not in extracted.text
+    assert "HelloWorld" in extracted.text
+
+    plain = extract_document_text("text/plain", b"Line one\x00\x07\nLine two")
+    assert plain.text == "Line one\nLine two"
+
+    assert sanitize_text("a\x00b\x01c\r\nd") == "abc\nd"
+    assert sanitize_text("bad\ud800surrogate") == "bad?surrogate"
+
+
+def test_summary_prompt_is_sanitized_and_bounded() -> None:
+    excerpt, truncated = build_summary_excerpt("Hello\x00 World\x01", max_chars=100)
+    assert excerpt == "Hello World"
+    assert truncated is False
+    messages = build_summary_messages("re\x00port.pdf", "Body\x00 text", truncated=False)
+    assert "\x00" not in messages[0]["content"]
+    assert "\x00" not in messages[1]["content"]
+    assert "report.pdf" in messages[1]["content"]
+    assert "Body text" in messages[1]["content"]
 
 
 def test_summary_excerpt_and_messages_bound_the_input() -> None:
@@ -475,6 +536,50 @@ async def test_summary_denials_for_roles_types_tenants_and_settings(
     assert opted_out.status_code == 403
     assert opted_out.json()["type"] == "urn:secondbrain:problem:ai-assistant-opted-out"
     assert other_base  # keep reference for clarity
+
+
+async def test_pdf_with_nul_control_characters_summarizes_without_encode_error(
+    app, client, admin_engine
+) -> None:
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    ids = await setup_workspace(client, admin_engine, app)
+    tenant_id = ids["tenant_id"]
+    headers = ids["headers"]["owner"]
+    attachment = await upload_attachment(
+        client,
+        storage,
+        tenant_id,
+        headers,
+        filename="control-chars.pdf",
+        content_type="application/pdf",
+        data=make_pdf_with_controls(),
+    )
+    base = f"/v1/workspaces/{tenant_id}/attachments/{attachment['id']}"
+    prepared = await client.post(f"{base}/summary", json={}, headers=headers)
+    assert prepared.status_code == 201, prepared.text
+    request_id = prepared.json()["request_id"]
+    broker_response = await broker(client, tenant_id, request_id)
+    assert broker_response.status_code == 200, broker_response.text
+    prompt_text = json.dumps(broker_response.json()["messages"])
+    assert "\\u0000" not in prompt_text
+    assert "HelloWorld" in prompt_text
+
+    completed = await client.post(
+        f"{base}/summary/complete",
+        json={
+            "request_id": request_id,
+            "text": "Summary\x00 with control\x01 chars",
+            "status": "ok",
+            "usage_reported": False,
+        },
+        headers=headers,
+    )
+    assert completed.status_code == 200, completed.text
+    summary = completed.json()["attachment"]["summary"]
+    assert "\x00" not in summary
+    assert "\x01" not in summary
+    assert "Summary with control chars" in summary
 
 
 async def test_failed_summary_completion_records_error_usage_without_summary(

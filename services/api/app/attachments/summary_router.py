@@ -38,6 +38,7 @@ from app.attachments.extract import (
     build_summary_messages,
     extract_document_text,
     is_summarizable_content_type,
+    sanitize_text,
 )
 from app.attachments.router import AttachmentOut, _attachment_out, _storage
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
@@ -428,7 +429,8 @@ async def complete_attachment_summary(
             latency_ms=payload.latency_ms,
             request_id=str(session["id"]),
         )
-        if status == "ok" and payload.text.strip():
+        sanitized_summary = sanitize_text(payload.text).strip()[:MAX_SUMMARY_CHARS]
+        if status == "ok" and sanitized_summary:
             await conn.execute(
                 update(attachments)
                 .where(
@@ -436,7 +438,7 @@ async def complete_attachment_summary(
                     attachments.c.tenant_id == tenant_id,
                 )
                 .values(
-                    summary=payload.text.strip()[:MAX_SUMMARY_CHARS],
+                    summary=sanitized_summary,
                     summary_status="ready",
                     summary_provider=session["provider"],
                     summary_model=session["model"],
