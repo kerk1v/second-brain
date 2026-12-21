@@ -185,10 +185,16 @@ Postgres, and operational burden. Record the decision in an ADR.
   `x-realtime-token`) for server-side loading; document version reads through
   the normal API.
 - **Client:** `apps/web/src/components/collaborative-surface.tsx` uses
-  `HocuspocusProvider` + `y-indexeddb` + BlockNote `withCollaboration`,
+  `HocuspocusProvider` + `y-indexeddb` + TipTap `Collaboration`,
   broadcasts awareness `user` (id, name, color), shows presence and maps
-  socket status to synced/connecting/offline labels in English and Spanish.
+  socket status to synced/connecting/offline labels in the active language.
   Focus Mode hides presence and cursors; viewers do not render cursors.
+  `src/lib/collab-provider.ts` creates the provider with an explicit
+  `HocuspocusProviderWebsocket` (`autoConnect: false`), attaches the provider
+  and connects once; the status callback reads the provider through a mutable
+  ref. This avoids an initial Connecting-status TDZ throw and the provider
+  v4 double-connect, either of which closed the first socket while the server
+  was still seeding the document and caused duplicated note content.
 - **Offline:** `src/lib/offline-cache.ts` tracks the most recent 20 opened
   notes per user/workspace (LRU, evicts IndexedDB stores beyond the cap);
   `src/lib/offline-drafts.ts` and `/app/[workspace]/draft/[draftId]` hold
