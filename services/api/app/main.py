@@ -17,6 +17,8 @@ from app.ai.local_models import default_local_runtime
 from app.ai.router import router as ai_router
 from app.attachments.router import router as attachments_router
 from app.attachments.storage import S3Storage
+from app.attachments.summary_router import internal_router as attachment_summary_internal_router
+from app.attachments.summary_router import router as attachment_summary_router
 from app.auth.clerk import ClerkVerifier
 from app.auth.router import router as dev_auth_router
 from app.auth.seed import seed_dev_data
@@ -136,9 +138,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ai_router)
     app.include_router(ai_assistant_router)
     app.include_router(ai_internal_router)
+    app.include_router(attachment_summary_internal_router)
     app.include_router(graph_router)
     app.include_router(search_router)
     app.include_router(attachments_router)
+    app.include_router(attachment_summary_router)
     app.include_router(preferences_router)
     app.include_router(reminders_router)
     app.include_router(notifications_router)

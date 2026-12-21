@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, insert, select, update
 
+from app.attachments.extract import is_summarizable_content_type
 from app.attachments.policy import (
     ALLOWED_MIME_TYPES,
     INLINE_DISPLAY_MIME_TYPES,
@@ -55,6 +56,12 @@ class AttachmentOut(BaseModel):
     size_bytes: int
     status: str
     sha256: str | None = None
+    summary: str | None = None
+    summary_status: str = "none"
+    summary_provider: str | None = None
+    summary_model: str | None = None
+    summary_generated_at: datetime | None = None
+    summarizable: bool = False
     created_at: datetime
     download_url: str | None = None
     preview_url: str | None = None
@@ -96,6 +103,11 @@ def _attachment_out(row: dict[str, Any], request: Request) -> AttachmentOut:
     data = dict(row)
     data["download_url"] = download_url
     data["preview_url"] = preview_url
+    data["summary_status"] = data.get("summary_status") or "none"
+    data["summarizable"] = bool(
+        data.get("status") == "ready"
+        and is_summarizable_content_type(str(data.get("content_type") or ""))
+    )
     return AttachmentOut.model_validate(data)
 
 

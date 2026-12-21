@@ -312,11 +312,38 @@ attachments = Table(
     Column("size_bytes", Integer, nullable=False),
     Column("sha256", Text, nullable=True),
     Column("status", Text, nullable=False, server_default="pending"),
+    Column("summary", Text, nullable=True),
+    Column("summary_status", Text, nullable=False, server_default="none"),
+    Column("summary_provider", Text, nullable=True),
+    Column("summary_model", Text, nullable=True),
+    Column("summary_generated_at", DateTime(timezone=True), nullable=True),
     Column("created_by", UUID(as_uuid=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
     UniqueConstraint("tenant_id", "id", name="attachments_tenant_id_id_key"),
+)
+
+attachment_summary_sessions = Table(
+    "attachment_summary_sessions",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
+    Column("attachment_id", UUID(as_uuid=True), nullable=False),
+    Column("provider", Text, nullable=False),
+    Column("model", Text, nullable=False),
+    Column("reasoning_effort", Text, nullable=True),
+    Column("provider_config_id", UUID(as_uuid=True), nullable=True),
+    Column("credential_scope", Text, nullable=False),
+    Column("prompt", JSONB, nullable=False, server_default="[]"),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("consumed_at", DateTime(timezone=True), nullable=True),
+    Column("completed_at", DateTime(timezone=True), nullable=True),
+    Column("usage_id", UUID(as_uuid=True), nullable=True),
+    UniqueConstraint("tenant_id", "id", name="attachment_summary_sessions_tenant_id_id_key"),
 )
 
 user_workspace_preferences = Table(

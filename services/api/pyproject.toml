@@ -16,6 +16,7 @@ dependencies = [
   "opentelemetry-instrumentation-sqlalchemy>=0.49b0,<1",
   "opentelemetry-sdk>=1.28,<2",
   "pillow>=13.0.0",
+  "pypdf>=5,<7",
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.5,<3",
   "pyjwt[crypto]>=2.9,<3",
