@@ -409,6 +409,11 @@ async def test_operator_bootstrap_and_admin_console(client, admin_engine) -> Non
         assert mine["usage"]["members"] == 1
         assert mine["entitlements"]["max_members"] == 1
         assert mine["entitlements"]["max_documents"] == 500
+        assert mine["owner_email"] == "volker@kerkhoff.es"
+        assert mine["owner_name"] == "volker"
+        other = next(item for item in items if item["id"] != workspace_id)
+        assert other["owner_email"] == "regular@example.test"
+        assert other["owner_name"] == "User"
 
         upgraded = await local.patch(
             f"/v1/admin/tenants/{workspace_id}",
@@ -426,6 +431,8 @@ async def test_operator_bootstrap_and_admin_console(client, admin_engine) -> Non
         assert upgraded_body["subscription_status"] == "trialing"
         assert upgraded_body["entitlements"]["max_members"] == 10
         assert upgraded_body["entitlements"]["max_documents"] == 1234
+        assert upgraded_body["owner_email"] == "volker@kerkhoff.es"
+        assert upgraded_body["owner_name"] == "volker"
         bad_plan = await local.patch(
             f"/v1/admin/tenants/{workspace_id}",
             json={"plan": "platinum"},

@@ -915,4 +915,5 @@ export const es: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "Esta nota aún no tiene adjuntos.",
   "editor.attachmentPickerInsertNamed": "Insertar {name}",
   "editor.attachmentPickerClose": "Cerrar",
+  "admin.ownerName": "Propietario: {name}",
 };

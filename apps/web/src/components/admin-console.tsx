@@ -163,7 +163,11 @@ export function AdminConsole() {
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">{tenant.name}</span>
                     <span className="text-xs text-muted-foreground">
-                      {tenant.slug} · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
+                      {tenant.slug}
+                      {tenant.owner_name
+                        ? ` · ${t("admin.ownerName", { name: tenant.owner_name })}`
+                        : ""}{" "}
+                      · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
                       {tenant.subscription_status} ·{" "}
                       {t("admin.usageLine", {
                         members: tenant.usage.members,

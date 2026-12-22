@@ -913,6 +913,7 @@ export const en = {
   "editor.attachmentPickerEmpty": "No attachments in this note yet.",
   "editor.attachmentPickerInsertNamed": "Insert {name}",
   "editor.attachmentPickerClose": "Close",
+  "admin.ownerName": "Owner: {name}",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -915,4 +915,5 @@ export const ru: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "У этой заметки пока нет вложений.",
   "editor.attachmentPickerInsertNamed": "Вставить {name}",
   "editor.attachmentPickerClose": "Закрыть",
+  "admin.ownerName": "Владелец: {name}",
 };

@@ -70,6 +70,9 @@ class TenantSummary(BaseModel):
     id: uuid.UUID
     name: str
     slug: str
+    owner_id: uuid.UUID | None = None
+    owner_name: str | None = None
+    owner_email: str | None = None
     plan: str
     plan_label: str
     subscription_status: str
@@ -255,14 +258,25 @@ def _tenant_summary(
     documents_count: int,
     storage_bytes: int,
     catalog: dict[str, dict[str, Any]],
+    owner: dict[str, Any] | None = None,
 ) -> TenantSummary:
     settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
     plan = resolve_plan(settings, catalog)
     entitlements = entitlements_for(settings, catalog)
+    owner_name = None
+    owner_email = None
+    owner_id = None
+    if owner is not None:
+        owner_id = owner.get("user_id")
+        owner_email = owner.get("email")
+        owner_name = (owner.get("display_name") or "").strip() or owner_email
     return TenantSummary(
         id=row["id"],
         name=row["name"],
         slug=row["slug"],
+        owner_id=owner_id,
+        owner_name=owner_name,
+        owner_email=owner_email,
         plan=plan,
         plan_label=str(entitlements.get("label") or plan),
         subscription_status=str(settings.get("subscription_status") or "active"),
@@ -307,6 +321,39 @@ async def _usage_maps(conn) -> tuple[dict, dict, dict]:  # noqa: ANN001
     )
 
 
+async def _owner_map(conn) -> dict:  # noqa: ANN001
+    """Primary (earliest) active owner per workspace for the operator console."""
+    rows = (
+        await conn.execute(
+            select(
+                memberships.c.tenant_id,
+                memberships.c.created_at,
+                users.c.id,
+                users.c.email,
+                users.c.display_name,
+            )
+            .select_from(memberships.join(users, users.c.id == memberships.c.user_id))
+            .where(
+                memberships.c.role == "owner",
+                memberships.c.status == "active",
+                users.c.deleted_at.is_(None),
+            )
+            .order_by(memberships.c.created_at, users.c.id)
+        )
+    ).all()
+    owners: dict = {}
+    for row in rows:
+        owners.setdefault(
+            row.tenant_id,
+            {
+                "user_id": row.id,
+                "email": row.email,
+                "display_name": row.display_name,
+            },
+        )
+    return owners
+
+
 @router.get("/tenants", response_model=TenantListResponse)
 async def list_tenants(
     request: Request,
@@ -320,6 +367,7 @@ async def list_tenants(
             .all()
         )
         member_map, doc_map, storage_map = await _usage_maps(conn)
+        owner_map = await _owner_map(conn)
         catalog = await load_plan_catalog(conn)
     return TenantListResponse(
         items=[
@@ -329,6 +377,7 @@ async def list_tenants(
                 documents_count=doc_map.get(row["id"], 0),
                 storage_bytes=storage_map.get(row["id"], 0),
                 catalog=catalog,
+                owner=owner_map.get(row["id"]),
             )
             for row in rows
         ]
@@ -410,6 +459,7 @@ async def update_tenant(
                     metadata={"plan": assigned_plan, "reason": payload.reason},
                 )
         member_map, doc_map, storage_map = await _usage_maps(conn)
+        owner_map = await _owner_map(conn)
         catalog = await load_plan_catalog(conn)
         refreshed = dict(row)
         refreshed["settings"] = settings
@@ -419,6 +469,7 @@ async def update_tenant(
         documents_count=doc_map.get(tenant_id, 0),
         storage_bytes=storage_map.get(tenant_id, 0),
         catalog=catalog,
+        owner=owner_map.get(tenant_id),
     )
 
 

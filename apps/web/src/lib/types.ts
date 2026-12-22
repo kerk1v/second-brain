@@ -444,6 +444,9 @@ export interface AdminTenant {
   id: string;
   name: string;
   slug: string;
+  owner_id: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
   plan: string;
   plan_label: string;
   subscription_status: string;

@@ -915,4 +915,5 @@ export const uk: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "У цієї нотатки ще немає вкладень.",
   "editor.attachmentPickerInsertNamed": "Вставити {name}",
   "editor.attachmentPickerClose": "Закрити",
+  "admin.ownerName": "Власник: {name}",
 };

@@ -915,4 +915,5 @@ export const pl: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "Ta notatka nie ma jeszcze załączników.",
   "editor.attachmentPickerInsertNamed": "Wstaw {name}",
   "editor.attachmentPickerClose": "Zamknij",
+  "admin.ownerName": "Właściciel: {name}",
 };

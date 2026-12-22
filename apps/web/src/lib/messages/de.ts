@@ -915,4 +915,5 @@ export const de: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "Diese Notiz hat noch keine Anhänge.",
   "editor.attachmentPickerInsertNamed": "{name} einfügen",
   "editor.attachmentPickerClose": "Schließen",
+  "admin.ownerName": "Eigentümer: {name}",
 };

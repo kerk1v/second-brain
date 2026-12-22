@@ -17,6 +17,9 @@ const tenant = {
   id: "t-1",
   name: "Personal",
   slug: "personal-abcd1234",
+  owner_id: "u-1",
+  owner_name: "volker",
+  owner_email: "volker@kerkhoff.es",
   plan: "free",
   plan_label: "Free",
   subscription_status: "active",
@@ -275,7 +278,11 @@ describe("AdminConsole", () => {
   it("lists tenants, users and audit events", async () => {
     setup();
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
-    expect(screen.getByText("personal-abcd1234 · Free · active · 1/1 members · 12/500 notes")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "personal-abcd1234 · Owner: volker · Free · active · 1/1 members · 12/500 notes",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Plan for Personal")).toHaveValue("free");
     expect(screen.getByText("operator.tenant_updated")).toBeInTheDocument();
     expect(await screen.findByText("Plans, limits and pricing")).toBeInTheDocument();

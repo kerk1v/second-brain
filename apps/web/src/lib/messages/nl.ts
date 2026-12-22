@@ -915,4 +915,5 @@ export const nl: Record<MessageKey, string> = {
   "editor.attachmentPickerEmpty": "Deze notitie heeft nog geen bijlagen.",
   "editor.attachmentPickerInsertNamed": "{name} invoegen",
   "editor.attachmentPickerClose": "Sluiten",
+  "admin.ownerName": "Eigenaar: {name}",
 };
