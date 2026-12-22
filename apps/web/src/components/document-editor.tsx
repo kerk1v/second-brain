@@ -210,8 +210,8 @@ export function DocumentEditor({
     [canWrite, detailKey, endpoint, queryClient, t, userId, workspace.id],
   );
 
-  const performMetadataSave = useCallback(async () => {
-    if (!canWrite || savingRef.current) return;
+  const performMetadataSave = useCallback(async (): Promise<boolean> => {
+    if (!canWrite || savingRef.current) return false;
     const snapshot = latest.current;
     savingRef.current = true;
     setSaveState("saving");
@@ -262,11 +262,13 @@ export function DocumentEditor({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.now(userId, workspace.id),
       });
+      return true;
     } catch (err) {
       setSaveState("failed");
       setErrorMessage(
         err instanceof ApiError ? err.problem.detail : t("docs.retrySave"),
       );
+      return false;
     } finally {
       savingRef.current = false;
     }
@@ -327,6 +329,8 @@ export function DocumentEditor({
     if (isCollaborative) {
       setSaveState("saving");
       setErrorMessage(null);
+      const metadataSaved = await performMetadataSaveRef.current();
+      if (!metadataSaved) return;
       try {
         const ack = await collabHandleRef.current?.snapshot();
         if (ack && typeof ack.version === "number") {

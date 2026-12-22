@@ -431,6 +431,60 @@ describe("DocumentEditor", () => {
     });
   });
 
+  it("saves tag suggestions when Save is clicked in collaborative mode", async () => {
+    const fetchMock = makeFetch((method, url, init) => {
+      if (url.endsWith("/realtime-token") && method === "POST") {
+        return jsonResponse({
+          token: "rt-token",
+          room: "tenant:ws-1:doc:doc-1",
+          url: "wss://realtime.test/realtime",
+          expires_in: 900,
+          readonly: false,
+          user: { id: "user-1", name: "Rita", color: "#1d4ed8" },
+        });
+      }
+      if (url.endsWith("/documents/doc-1/tag-suggestions") && method === "GET") {
+        return jsonResponse({
+          items: [{ id: "tag-1", name: "project", score: 0.9, source: "centroid" }],
+          degraded: false,
+          degraded_reason: null,
+          model: "intfloat/multilingual-e5-small",
+        });
+      }
+      if (url.endsWith("/documents/doc-1") && method === "PATCH") {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        return jsonResponse({
+          ...baseDocument,
+          title: body.title,
+          version: (body.expected_version ?? 1) + 1,
+          tags: (body.tag_names as string[]).map((name: string, index: number) => ({
+            id: `t-${index}`,
+            name,
+          })),
+        });
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderEditor();
+
+    expect(await screen.findByLabelText("collab-Content")).toHaveValue("Hello");
+    await user.click(screen.getByRole("button", { name: "Suggest tags" }));
+    await user.click(await screen.findByRole("button", { name: "Add tag project" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/Saved/);
+    const patch = fetchMock.mock.calls.find(
+      (call) =>
+        String(call[0]).endsWith("/documents/doc-1") &&
+        (call[1] as RequestInit | undefined)?.method === "PATCH",
+    );
+    expect(patch).toBeTruthy();
+    const body = JSON.parse((patch?.[1] as RequestInit).body as string);
+    expect(body.tag_names).toEqual(["project"]);
+    expect(body).not.toHaveProperty("content");
+  });
+
   it("renders read-only for viewers", async () => {
     const fetchMock = makeFetch(() => undefined);
     vi.stubGlobal("fetch", fetchMock);
@@ -484,11 +538,12 @@ describe("DocumentEditor", () => {
     await user.type(title, "Live title");
     fireEvent.blur(title, { relatedTarget: null });
     await waitFor(() => {
-      const patch = fetchMock.mock.calls.find(
+      const patches = fetchMock.mock.calls.filter(
         (call) =>
           String(call[0]).endsWith("/documents/doc-1") &&
           (call[1] as RequestInit | undefined)?.method === "PATCH",
       );
+      const patch = patches[patches.length - 1];
       expect(patch).toBeTruthy();
       const body = JSON.parse((patch?.[1] as RequestInit).body as string);
       expect(body.title).toBe("Live title");
