@@ -50,6 +50,7 @@ export function SpacesPanel({
   const [status, setStatus] = useState<SpaceStatus>("active");
   const [outcome, setOutcome] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [paraMessage, setParaMessage] = useState<"added" | "existing" | null>(null);
   const endpoint = `${workspaceEndpoint(workspace.id)}/spaces`;
 
   const spacesQuery = useQuery({
@@ -97,7 +98,11 @@ export function SpacesPanel({
       apiFetch<Space[]>(`${endpoint}/para?locale=${encodeURIComponent(locale)}`, {
         method: "POST",
       }),
-    onSuccess: refresh,
+    onSuccess: async (affected) => {
+      setParaMessage(affected.length > 0 ? "added" : "existing");
+      await refresh();
+    },
+    onError: () => setParaMessage(null),
   });
 
   const archiveMutation = useMutation({
@@ -251,6 +256,11 @@ export function SpacesPanel({
               >
                 {t("spaces.createPara")}
               </Button>
+            ) : null}
+            {paraMessage ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t(paraMessage === "added" ? "spaces.paraAdded" : "spaces.paraExisting")}
+              </p>
             ) : null}
             <form onSubmit={onSubmit} className="flex flex-col gap-2">
               <div className="flex flex-wrap gap-2">

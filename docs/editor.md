@@ -249,8 +249,10 @@ never shown as a blocking modal.
   archives/unarchives spaces and offers **Add PARA spaces** (idempotent
   Projects/Areas/Resources/Archive starter spaces created with names
   localized to the caller's language via `?locale=<code>`, falling back to
-  the saved preference then English). `GET /spaces` hides archived spaces
-  unless `include_archived=true`.
+  the saved preference then English; archived spaces of a PARA kind are
+  restored instead of duplicated so the action keeps working, and the panel
+  reports when spaces are ready or already exist). `GET /spaces` hides
+  archived spaces unless `include_archived=true`.
 - Notes have a non-destructive `archived_at` (editor **Archive note** /
   **Unarchive note**), excluded from default document lists, search and the
   workspace graph; list filters accept `archived=include|only`,

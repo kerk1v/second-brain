@@ -26,11 +26,15 @@ export only. The owner asked to document and implement the recommended gaps.
   supports `include_archived`, `kind` and `status` filters. Members may
   change space metadata; viewers read only.
 - `POST /spaces/para?locale=<code>` creates the four starter spaces **Projects**,
-  **Areas**, **Resources** and **Archive** idempotently (skips any existing
+  **Areas**, **Resources** and **Archive** idempotently (skips any active
   kind), using localized names for all ten supported locales (for example
   Projekte/Bereiche/Ressourcen/Archiv in German); the locale comes from the
-  request or the user's saved preference, falling back to English. Existing
-  spaces are never renamed.
+  request or the user's saved preference, falling back to English. When a
+  PARA kind exists only as an archived space, the endpoint restores that
+  space (clearing `archived_at`) rather than creating a duplicate, so notes
+  already filed there reappear; existing active spaces are never renamed. The
+  Spaces panel shows a status message when PARA spaces were added/restored or
+  already exist (all ten locales).
   The Spaces panel offers **Add PARA spaces** and shows kind/status badges,
   project outcome and due date, plus project fields when creating a space.
 - Notes gain `archived_at` (non-destructive Archive). `PATCH /documents/{id}`

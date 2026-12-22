@@ -867,4 +867,6 @@ export const fr: Record<MessageKey, string> = {
   "help.archive": "Les notes archivées sont masquées des listes, de la recherche et du graphe. Désarchivez-les ou retrouvez-les via le filtre Archive.",
   "help.paraSpaces": "Les espaces PARA regroupent les notes en Projets, Domaines, Ressources ou Archive. Les projets peuvent avoir un résultat, un statut et une échéance.",
   "help.shareLinks": "Un lien de partage affiche un instantané en lecture seule sans connexion. Quiconque possède le lien peut le lire jusqu’à sa révocation ou son expiration.",
+  "spaces.paraAdded": "Les espaces PARA sont prêts.",
+  "spaces.paraExisting": "Tous les espaces PARA existent déjà.",
 };

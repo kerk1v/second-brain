@@ -867,4 +867,6 @@ export const pl: Record<MessageKey, string> = {
   "help.archive": "Zarchiwizowane notatki są ukryte na listach, w wyszukiwaniu i grafie. Przywróć je lub znajdź w filtrze Archiwum.",
   "help.paraSpaces": "Przestrzenie PARA grupują notatki jako Projekty, Obszary, Zasoby lub Archiwum. Projekty mogą mieć rezultat, status i termin.",
   "help.shareLinks": "Link do udostępnienia pokazuje migawkę tylko do odczytu bez logowania. Każdy z linkiem może ją czytać do odwołania lub wygaśnięcia.",
+  "spaces.paraAdded": "Przestrzenie PARA są gotowe.",
+  "spaces.paraExisting": "Wszystkie przestrzenie PARA już istnieją.",
 };

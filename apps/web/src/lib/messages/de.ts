@@ -867,4 +867,6 @@ export const de: Record<MessageKey, string> = {
   "help.archive": "Archivierte Notizen sind aus Listen, Suche und Arbeitsbereichsgraph ausgeblendet. Hole sie zurück oder finde sie über den Archiv-Filter.",
   "help.paraSpaces": "PARA-Bereiche gruppieren Notizen als Projekte, Bereiche, Ressourcen oder Archiv. Projekte können Ergebnis, Status und Fälligkeitsdatum haben.",
   "help.shareLinks": "Ein Freigabelink zeigt einen Nur-Lese-Snapshot ohne Anmeldung. Jeder mit dem Link kann ihn lesen, bis du ihn widerrufst oder er abläuft.",
+  "spaces.paraAdded": "PARA-Bereiche sind bereit.",
+  "spaces.paraExisting": "Alle PARA-Bereiche existieren bereits.",
 };

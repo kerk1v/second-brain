@@ -867,4 +867,6 @@ export const nl: Record<MessageKey, string> = {
   "help.archive": "Gearchiveerde notities zijn verborgen in lijsten, zoeken en de werkruimtegraaf. Haal ze terug of vind ze via het Archief-filter.",
   "help.paraSpaces": "PARA-ruimtes groeperen notities als Projecten, Gebieden, Bronnen of Archief. Projecten kunnen een resultaat, status en deadline hebben.",
   "help.shareLinks": "Een deellink toont een alleen-lezen snapshot zonder inloggen. Iedereen met de link kan hem lezen tot je hem intrekt of hij verloopt.",
+  "spaces.paraAdded": "PARA-ruimtes zijn klaar.",
+  "spaces.paraExisting": "Alle PARA-ruimtes bestaan al.",
 };

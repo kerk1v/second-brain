@@ -865,6 +865,8 @@ export const en = {
   "help.archive": "Archived notes are hidden from lists, search and the workspace graph. Unarchive them or find them from the Archive filter.",
   "help.paraSpaces": "PARA spaces group notes as Projects, Areas, Resources or Archive. Projects can have an outcome, status and due date.",
   "help.shareLinks": "A share link shows a read-only snapshot without sign-in. Anyone with the link can read it until you revoke it or it expires.",
+  "spaces.paraAdded": "PARA spaces are ready.",
+  "spaces.paraExisting": "All PARA spaces already exist.",
 } as const;
 
 export type MessageKey = keyof typeof en;

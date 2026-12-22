@@ -174,10 +174,12 @@ async def create_para_spaces(
     principal: Annotated[Principal, Depends(get_principal)],
     locale: str | None = None,
 ) -> list[SpaceOut]:
-    """Create the PARA starter spaces that do not exist yet (idempotent).
+    """Create or restore the PARA starter spaces (idempotent).
 
     Names are localized to the requested locale (or the user's saved language
-    preference, falling back to English). Existing spaces are never renamed.
+    preference, falling back to English). Active spaces of a PARA kind are
+    left alone and never renamed; archived spaces of a kind are restored so
+    the action keeps working after an accidental archive.
     """
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
@@ -192,19 +194,53 @@ async def create_para_spaces(
         existing = (
             (
                 await conn.execute(
-                    select(spaces.c.name, spaces.c.kind).where(
+                    select(
+                        spaces.c.id,
+                        spaces.c.name,
+                        spaces.c.kind,
+                        spaces.c.archived_at,
+                    )
+                    .where(
                         spaces.c.tenant_id == tenant_id,
                         spaces.c.deleted_at.is_(None),
                     )
+                    .order_by(spaces.c.created_at, spaces.c.id)
                 )
             )
             .mappings()
             .all()
         )
-        existing_names = {str(row["name"]).lower() for row in existing}
-        existing_kinds = {row["kind"] for row in existing}
+        active_names = {
+            str(row["name"]).lower() for row in existing if row["archived_at"] is None
+        }
+        active_kinds = {row["kind"] for row in existing if row["archived_at"] is None}
+        archived_by_kind: dict[str, dict] = {}
+        for row in existing:
+            if row["archived_at"] is not None and row["kind"] not in archived_by_kind:
+                archived_by_kind[row["kind"]] = dict(row)
         for name, kind, position in template:
-            if name.lower() in existing_names or kind in existing_kinds:
+            if name.lower() in active_names or kind in active_kinds:
+                continue
+            archived = archived_by_kind.get(kind)
+            if archived is not None:
+                # Restore an archived space of this PARA kind instead of
+                # creating a duplicate, so notes already filed there reappear.
+                row = (
+                    (
+                        await conn.execute(
+                            update(spaces)
+                            .where(
+                                spaces.c.id == archived["id"],
+                                spaces.c.tenant_id == tenant_id,
+                            )
+                            .values(archived_at=None)
+                            .returning(spaces)
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                created.append(dict(row))
                 continue
             row = (
                 (

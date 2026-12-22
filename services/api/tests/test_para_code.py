@@ -143,6 +143,43 @@ async def test_para_starter_spaces_are_idempotent(client, admin_engine) -> None:
     assert len(listed.json()) == 4
 
 
+async def test_para_starter_spaces_restore_archived_spaces(client, admin_engine) -> None:
+    env = await _setup(client, admin_engine)
+    first = await client.post(f"{env['base']}/spaces/para", headers=env["headers"])
+    assert first.status_code == 201
+    for space in first.json():
+        archived = await client.patch(
+            f"{env['base']}/spaces/{space['id']}",
+            json={"archived": True},
+            headers=env["headers"],
+        )
+        assert archived.status_code == 200
+    listed = await client.get(f"{env['base']}/spaces", headers=env["headers"])
+    assert listed.json() == []
+
+    restored = await client.post(f"{env['base']}/spaces/para", headers=env["headers"])
+    assert restored.status_code == 201, restored.text
+    rows = restored.json()
+    assert [(s["name"], s["kind"]) for s in rows] == [
+        ("Projects", "project"),
+        ("Areas", "area"),
+        ("Resources", "resource"),
+        ("Archive", "archive"),
+    ]
+    assert all(s["archived_at"] is None for s in rows)
+    listed_again = await client.get(f"{env['base']}/spaces", headers=env["headers"])
+    assert {s["kind"] for s in listed_again.json()} == {
+        "project",
+        "area",
+        "resource",
+        "archive",
+    }
+    # Pressing again does nothing while the spaces are active.
+    third = await client.post(f"{env['base']}/spaces/para", headers=env["headers"])
+    assert third.status_code == 201
+    assert third.json() == []
+
+
 async def test_para_starter_spaces_use_localized_names(client, admin_engine) -> None:
     env = await _setup(client, admin_engine)
     response = await client.post(

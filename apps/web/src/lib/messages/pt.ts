@@ -867,4 +867,6 @@ export const pt: Record<MessageKey, string> = {
   "help.archive": "As notas arquivadas ficam ocultas das listas, pesquisa e grafo. Desarquive-as ou encontre-as no filtro Arquivo.",
   "help.paraSpaces": "Os espaços PARA agrupam notas como Projetos, Áreas, Recursos ou Arquivo. Os projetos podem ter resultado, estado e prazo.",
   "help.shareLinks": "Uma ligação de partilha mostra um instantâneo só de leitura sem iniciar sessão. Qualquer pessoa com a ligação pode lê-la até a revogar ou expirar.",
+  "spaces.paraAdded": "Os espaços PARA estão prontos.",
+  "spaces.paraExisting": "Todos os espaços PARA já existem.",
 };

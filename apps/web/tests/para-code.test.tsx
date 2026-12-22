@@ -105,6 +105,7 @@ describe("SpacesPanel PARA controls", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Add PARA spaces" }));
+    expect(await screen.findByText("PARA spaces are ready.")).toBeInTheDocument();
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some((call) =>
@@ -121,6 +122,26 @@ describe("SpacesPanel PARA controls", () => {
       const body = JSON.parse((patch?.[1] as RequestInit).body as string);
       expect(body).toEqual({ archived: true });
     });
+  });
+  it("tells the user when all PARA spaces already exist", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/spaces/para?locale=en") && method === "POST") {
+        return json([], 201);
+      }
+      if (url.includes("/spaces")) {
+        return json([]);
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderWithQuery(<SpacesPanel userId="user-1" workspace={workspace} onSelectSpace={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Add PARA spaces" }));
+    expect(
+      await screen.findByText("All PARA spaces already exist."),
+    ).toBeInTheDocument();
   });
 });
 
