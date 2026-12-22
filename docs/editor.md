@@ -240,6 +240,33 @@ never shown as a blocking modal.
   note is unaffected. On-demand local embeddings are recorded in `ai_usage`
   with feature `tag_suggestion`, estimated tokens and zero cost.
 
+## PARA structure, Archive and distillation
+
+- Spaces carry PARA metadata (ADR [0048](decisions/0048-para-code-workflow.md)):
+  `kind` (`project`, `area`, `resource`, `archive`), `outcome`, `status`
+  (`active`, `paused`, `completed`), `due_date` and `archived_at`. The Spaces
+  panel can create projects with outcome/due date, shows kind/status badges,
+  archives/unarchives spaces and offers **Add PARA spaces** (idempotent
+  Projects/Areas/Resources/Archive starter spaces). `GET /spaces` hides
+  archived spaces unless `include_archived=true`.
+- Notes have a non-destructive `archived_at` (editor **Archive note** /
+  **Unarchive note**), excluded from default document lists, search and the
+  workspace graph; list filters accept `archived=include|only`,
+  `has_summary`, `space_kind` and `space_status`.
+- **Distill:** the editor has a highlight mark (toolbar and `==text==`
+  input), a **Summary / key points** textarea saved with the note (also
+  settable via `POST /documents/{id}/summary` and from the AI assistant's
+  summarize result with **Save as note summary**), and a **Source URL** field.
+  Summaries are shown in lists/shared notes and included in Markdown export.
+- **Express:** **Export Markdown** downloads the note as `.md` (title,
+  summary/source, headings, marks, links, wiki links, image captions, lists,
+  tasks, quotes, code). A **Share link** panel creates read-only links
+  (`/share/{token}`) with optional expiry, copy and revoke; the public page
+  renders the snapshot without sign-in until revoked/expired.
+- **Smart lists:** the Notes view offers Active, Projects, Areas, Resources,
+  Distilled notes and Archive filters with counts from
+  `GET /v1/workspaces/{tenant}/smart-lists`.
+
 ## AI assistance in the editor
 
 - AI is bring-your-own and disabled unless the workspace allows it and the

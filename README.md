@@ -31,7 +31,11 @@ left, center or right, and document attachments (PDF, text, Markdown,
 Office/ODT) can be summarized on request through the configured AI provider
 (ADRs 0044 and 0045). Existing workspace tags can be suggested for a note
 using local CPU embeddings only, with accept/reject chips and no external AI
-(ADR 0046). The
+(ADR 0046). PARA structure and CODE workflow support (ADR 0048) adds space
+kinds/outcome/status/due date and PARA starter spaces, non-destructive note
+archive and space archive, highlight marks, persistent note summaries,
+source URLs in quick capture and notes, Markdown export, read-only share
+links, smart-list filters and assistant summaries saved onto notes. The
 account layer is implemented for local accounts (ADR 0039): email/password
 registration, sign-in, verification and password recovery through the
 configured SMTP server, workspace member management with e-mail invitations,

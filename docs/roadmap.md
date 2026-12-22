@@ -398,6 +398,16 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
 Exit criteria: readiness checklist signed off; launch requires explicit user
 approval.
 
+
+### PARA structure and CODE workflow (ADR [0048](decisions/0048-para-code-workflow.md))
+
+Implemented: PARA space kinds/outcome/status/due date and idempotent starter
+spaces; non-destructive note and space archive with default exclusion from
+lists, search and graph; highlight mark; persistent note summary (editor,
+endpoint, assistant save) and source URL; quick-capture source URL and target
+space; Markdown export; read-only share links with expiry/revocation and
+public `/share/[token]` page; smart-list counts and Notes view filters.
+
 ## Planned: plan access policies (ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
 
 Not implemented. Planned additions to the operator plan catalog: plan
