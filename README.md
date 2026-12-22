@@ -1,186 +1,226 @@
 # Second Brain
 
-A multi-user, ADHD-friendly personal knowledge management system: fast capture,
-Notion-style editing, full-text and semantic search, a knowledge graph, and
-optional bring-your-own AI assistance over your own notes.
+A multi-user, ADHD-friendly personal knowledge management system (PKM):
+low-friction capture, a WYSIWYG editor, full-text and local semantic search, a
+knowledge graph, real-time collaboration, PARA organisation, and optional
+bring-your-own AI over your own notes.
 
-**Status: Phases 1–5 implemented; Phase 6 account, billing and launch-polish work implemented.** Phases 1–3 (foundations; editor with version
-history, capture/Inbox, Now/Focus Mode, spaces/tags/links/backlinks, Silo
-attachments, FTS search, PWA/Capacitor, English/Spanish UI, reminders/quiet
-hours, Temporal worker; self-hosted Hocuspocus/Yjs realtime editing with
-presence, snapshots and offline editing/drafts) and Phase 4
-(capability-driven BYO provider registry for OpenAI, Anthropic and DeepSeek
-chat/reasoning providers; AES-256-GCM encrypted tenant/personal credentials;
-opt-in semantic indexing with local CPU embeddings `intfloat/multilingual-e5-small`
-(384 dims, ADR 0029), pgvector chunks and atomic re-embed generations;
-hybrid search with RRF, optional local CPU reranking with `ms-marco-MiniLM-L-6-v2`
-(ADR 0030) and usage/budget metering; self-hosted Meilisearch derived
-projection with Postgres FTS fallback; Cytoscape.js knowledge graph with
-accessible list alternative) are implemented and deployed to
-https://sb-test.kerkhoff.es with test-mode sign-in (no Clerk credentials exist
-in this environment). External AI providers are optional and used only for
-chat/reasoning (Phase 5); embeddings and reranking never call external
-providers. The editor is TipTap (ProseMirror) with inline attachment images
-and inline note links (`wikiLink` nodes created from a note picker or
-`[[Title]]` input rule, synced to the graph) — ADRs 0031 and 0032. Note links
-are workspace-scoped and may connect notes across spaces, with the picker
-labelling and filtering by space (ADR 0043). Images in the editor are
-resizable (drag handle and Small/Medium/Large/Original presets) with a
-Confluence-style caption below, paragraphs/headings/blockquotes can be aligned
-left, center or right, and document attachments (PDF, text, Markdown,
-Office/ODT) can be summarized on request through the configured AI provider
-(ADRs 0044 and 0045). Existing workspace tags can be suggested for a note
-using local CPU embeddings only, with accept/reject chips and no external AI
-(ADR 0046). PARA structure and CODE workflow support (ADR 0048) adds space
-kinds/outcome/status/due date and PARA starter spaces, non-destructive note
-archive and space archive, highlight marks, persistent note summaries,
-source URLs in quick capture and notes, Markdown export, read-only share
-links, smart-list filters and assistant summaries saved onto notes. Archived
-spaces can be shown in the Spaces panel and permanently deleted after
-confirmation (ADR 0049). The
-account layer is implemented for local accounts (ADR 0039): email/password
-registration, sign-in, verification and password recovery through the
-configured SMTP server, workspace member management with e-mail invitations,
-a global operator console (`/admin`) with an audit log, and a Free/Pro/Team
-plan and quota engine. Stripe subscription billing is integrated (Checkout, Customer Portal, signed
-webhooks, Settings → Plan and billing; ADR 0041) and active in Stripe test
-mode on the test deployment. Launch polish (ADR 0042) adds ten UI languages
-(English, Spanish, German, French, Italian, Portuguese, Dutch, Ukrainian,
-Polish, Russian), legal pages (imprint, terms with disclaimer, privacy policy,
-cookie policy, subprocessor list) with GDPR cookie consent, a user support
-inbox with an operator reply page, audited time-limited break-glass read
-access for support/abuse, first-run onboarding, and localised hover help.
-Optional Clerk production setup and remaining Phase 6 hardening items are
-still open. Notes are
-soft-deleted from lists and the editor into a visible Trash with restore,
-Undo and confirmed permanent delete (ADR 0033). The four layout directions —
-Quiet Rail (default), Spotlight, Command Deck and Triage Desk — are
-implemented as selectable workspace themes with palettes, shell chrome and Now
-dashboards; the choice is saved per user in workspace preferences (ADR 0034).
-The knowledge graph is decluttered with label-by-exception, degree-scaled
-nodes, calm layouts, hover highlighting and zoom/fit controls (ADR 0035).
-Chat-style AI features (Phase 5) are implemented; remaining Phase 6 hardening
-items are listed in [docs/roadmap.md](docs/roadmap.md).
+Test deployment: **https://sb-test.kerkhoff.es** (Kubernetes namespace
+`secondbrain-test`, Fleet workspace `kerk1v`).
+
+## Status at a glance
+
+| Area | State |
+| --- | --- |
+| Phase 1 — Foundations (API, web shell, Postgres/RLS, CI, test hosting) | Implemented, deployed to test |
+| Phase 2 — Editor, capture, Inbox, attachments, versions, reminders, PWA | Implemented, deployed to test |
+| Phase 3 — Realtime collaboration (Yjs/Hocuspocus), presence, snapshots, offline drafts | Implemented, deployed to test |
+| Phase 4 — Hybrid search (Meilisearch + FTS + local embeddings), local reranking, graph | Implemented, deployed to test |
+| Phase 5 — BYO AI assistant, usage ledger, budgets, rate limits | Implemented, deployed to test |
+| Phase 6 — Account layer, members, operator console, plans/quotas, Stripe Billing (test mode), legal pages/cookie consent, support inbox, break-glass, ten languages, onboarding, inline help | Implemented, deployed to test |
+| Post-launch features — TipTap editor, wiki links, Trash, four themes, graph polish, cross-space links, resizable images + captions, document summaries, text alignment, local tag suggestions, PARA/CODE workflow (ADRs 0031–0046, 0048–0049) | Implemented, deployed to test |
+| ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Documented, **not implemented** |
+| Phase 6 hardening and operations | **Partially done** — see [Pending work](#pending-work) |
+| Post-launch daily social dashboard | **Not implemented** (design only) |
+
+Detailed phase checklists and exit criteria are in
+[docs/roadmap.md](docs/roadmap.md); every accepted decision is listed in
+[docs/decisions/README.md](docs/decisions/README.md).
+
+## Features
+
+- **Capture:** global quick capture (Alt+C, PWA share target), Inbox landing,
+  optional source URL and target space, offline capture queue, image
+  paste/drop, attachments (Silo S3, presigned uploads, 100 MB limit).
+- **Editor:** TipTap 3 (ProseMirror) with headings, marks (including
+  highlight), lists/tasks, quotes, code, dividers, text alignment
+  (`Mod-Shift-L/E/R`), inline images (resizable, Confluence-style captions),
+  inline wiki links with picker and `[[Title]]` input, version history with
+  restore, conflict handling, focus mode.
+- **Organize:** Spaces with PARA metadata (project/area/resource/archive,
+  outcome, status, due date), idempotent localized PARA starter spaces,
+  archive/unarchive for notes and spaces (archived spaces can be shown and
+  permanently deleted after confirmation), Inbox, tags, local embedding-based
+  **Suggest tags** chips, cross-space links/backlinks, knowledge graph, smart
+  lists and document filters.
+- **Distill:** persistent note summary/key-points field, AI assistant
+  summarize/suggest with **Save as note summary**, attachment summaries for
+  PDF/text/Markdown/DOCX/PPTX/ODT, local hybrid semantic search with optional
+  CPU reranking.
+- **Express:** Markdown export per note, workspace export, read-only share
+  links with expiry/revocation and a public `/share/[token]` page.
+- **Collaboration:** self-hosted Hocuspocus/Yjs server, presence, snapshots
+  into versions, offline drafts, single-websocket collaborative client.
+- **AI (bring-your-own, optional):** OpenAI, Anthropic, DeepSeek, Google
+  Gemini, Mistral and OpenRouter presets; encrypted tenant/personal
+  credentials; selectable model and reasoning effort; explicit actions with
+  confirmation; token/estimated-cost usage ledger; optional soft/hard budgets
+  and per-minute rate limits. Embeddings (`intfloat/multilingual-e5-small`)
+  and reranking (`ms-marco-MiniLM-L-6-v2`) are **local CPU only** — no
+  external embedding or rerank provider.
+- **Accounts and billing:** local email/password accounts (`AUTH_MODE=local`),
+  email verification and password recovery via SMTP, workspace members and
+  invitations, global operator console (`/admin`) with audit log, plan catalog
+  with quotas, Stripe Checkout/Customer Portal/webhooks (active in Stripe test
+  mode; live keys pending), break-glass read access with reason and expiry,
+  support inbox with operator replies.
+- **Ten languages:** English, Spanish, German, French, Italian, Portuguese,
+  Dutch, Ukrainian, Polish, Russian — UI, help texts and legal pages.
+- **Legal and privacy:** imprint, terms with disclaimer, privacy policy, cookie
+  policy with consent banner, subprocessor list, localised hover/focus help.
+- **ADHD-friendly UX:** capture-first, Inbox, Now (max 3 pins), Focus Mode,
+  four selectable themes with **Quiet Rail** as default, quiet hours, gentle
+  onboarding, no streaks or shame mechanics.
 
 ## Design goals
 
-1. **Capture before organizing.** Getting a thought into the system takes
-   seconds and never requires choosing a folder, tag or format first.
-2. **Multi-tenant by construction.** Every record, file, search index entry,
-   realtime room, job and AI call is scoped to a workspace. Isolation is
-   enforced in the database and verified by tests, not left to UI filtering.
-3. **ADHD-friendly by default.** Low friction, one-thing-at-a-time focus,
-   visible state, gentle reminders, no guilt mechanics, and full keyboard and
-   accessibility support. Details in [docs/adhd-friendly.md](docs/adhd-friendly.md).
-4. **Own your data.** Notes are stored as portable JSON/Markdown with
-   attachments in ordinary object storage. Every workspace can export and
-   delete its data completely.
-5. **AI is optional, local-first for search, bring-your-own for generation.**
-   Semantic search and embeddings run locally on CPU with
-   multilingual-e5-small, with no provider account, no per-token cost and no
-   note content leaving the deployment (ADR 0029). Generative AI is off until
-   a user or tenant configures a common external provider (OpenAI, Anthropic,
-   DeepSeek, ...); then model and reasoning effort can be selected. AI is used
-   sparingly, only reads the requesting workspace's permitted data, never
-   writes without the user's confirmation, and every call is tallied with
-   tokens and estimated cost.
+1. **Capture before organizing** — getting a thought in takes seconds and never
+   requires choosing a folder, tag or format first.
+2. **Multi-tenant by construction** — every record, file, search entry,
+   realtime room, job and AI call is scoped to a workspace and isolated with
+   forced row-level security, verified by tests.
+3. **ADHD-friendly by default** — low friction, one-thing-at-a-time focus,
+   visible state, gentle reminders, no guilt mechanics, keyboard and
+   accessibility support ([docs/adhd-friendly.md](docs/adhd-friendly.md)).
+4. **Own your data** — notes are portable JSON/Markdown, attachments in
+   ordinary object storage, with workspace export and deletion.
+5. **AI is optional, local-first for search, bring-your-own for generation** —
+   embeddings and reranking run locally on CPU; generative AI is off until a
+   provider is configured, is used sparingly, reads only permitted workspace
+   data, never writes without confirmation, and logs tokens/cost.
 
-## Proposed tech stack
+## Technology stack
 
-| Area | Choice |
+| Area | Implementation |
 | --- | --- |
-| Frontend | Next.js + TypeScript |
-| UI kit | shadcn/ui + Tailwind CSS + Radix UI |
-| Editor | TipTap 3 (ProseMirror) WYSIWYG editor with inline attachment images (ADR 0031) |
-| Primary database | PostgreSQL (JSONB + `tsvector`) |
-| Vectors | pgvector |
-| Full-text search | Postgres FTS, projected to Meilisearch (Phase 4 decision) |
-| Attachments | S3 (new bucket in the existing Silo deployment) |
-| Realtime / sync | Yjs + self-hosted Hocuspocus server |
-| Graph view | Cytoscape.js (Phase 4 decision) |
-| AI layer | Local CPU embeddings (`intfloat/multilingual-e5-small`) and reranker (`ms-marco-MiniLM-L-6-v2`), ADR 0029/0030; Vercel AI SDK + BYO external providers (OpenAI, Anthropic, DeepSeek, ...) for chat/reasoning; usage ledger |
-| Auth | Clerk |
-| Jobs | Temporal |
-| Mobile | PWA, then Capacitor; Expo only if justified |
-| Observability | OpenTelemetry |
-| Backend | Python (FastAPI) |
-| Client state | TanStack Query |
+| Frontend | Next.js (App Router) + TypeScript, Tailwind CSS, shadcn/ui + Radix UI, TanStack Query |
+| Editor | TipTap 3 / ProseMirror, content schema v2 (ADR 0031) |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2 async, Alembic migrations |
+| Database | PostgreSQL 16 + `pgvector` (JSONB documents, `tsvector` FTS, forced row-level security) |
+| Search | Postgres FTS with Meilisearch derived projection; local CPU embeddings `intfloat/multilingual-e5-small`; optional local reranker `ms-marco-MiniLM-L-6-v2` |
+| Attachments | S3-compatible Silo bucket (`secondbrain-test` on the test cluster) |
+| Realtime | Yjs + self-hosted Hocuspocus server (`services/realtime`) |
+| Graph | Cytoscape.js with accessible list fallback |
+| AI | Vercel AI SDK (Next.js BFF) with BYO providers: OpenAI, Anthropic, DeepSeek, Google Gemini, Mistral, OpenRouter; local CPU embeddings/reranking; `ai_usage` ledger |
+| Auth | Local password accounts (`AUTH_MODE=local`); Clerk mode exists in code but is not configured |
+| Jobs | Temporal (self-hosted server + Python worker) |
+| Mobile | PWA + Capacitor wrapper |
+| Observability | OpenTelemetry bootstrap in API/worker (collector/backend not yet deployed) |
 
-Several pairs above are deliberate alternatives. They are tracked in
-[docs/open-questions.md](docs/open-questions.md) and must be decided before
-the phase that needs them.
-
-## Documentation
-
-Start with [AGENTS.md](AGENTS.md) if you are an AI agent or contributor.
-
-- [docs/architecture.md](docs/architecture.md) — system overview, components, data flows, request paths
-- [docs/backend.md](docs/backend.md) — Python service structure, API style, persistence rules
-- [docs/data-model.md](docs/data-model.md) — PostgreSQL schema, JSONB document model, embeddings, audit
-- [docs/multi-tenancy.md](docs/multi-tenancy.md) — tenant model, roles, row-level security, isolation across every subsystem
-- [docs/account-and-billing.md](docs/account-and-billing.md) — designed account layer: Clerk registration/login/password recovery, member management, operator console, Stripe plans and quota enforcement (not implemented)
-- [docs/adhd-friendly.md](docs/adhd-friendly.md) — product and UX principles, accessibility, anti-patterns
-- [docs/frontend.md](docs/frontend.md) — Next.js app structure, UI kit, mobile strategy
-- [docs/editor.md](docs/editor.md) — TipTap/ProseMirror v2 document model, inline images, autosave, versioning, collaboration
-- [docs/graph.md](docs/graph.md) — links, backlinks and the knowledge graph
-- [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid vector search, reranking, BYO AI providers, model/reasoning selection, usage ledger and boundaries
-- [docs/realtime.md](docs/realtime.md) — Yjs sync, presence, provider trade-offs, offline behavior
-- [docs/attachments.md](docs/attachments.md) — S3 layout, presigned uploads, quotas, lifecycle
-- [docs/silo-setup.md](docs/silo-setup.md) — Silo bucket, user/access key, policy and secret placement for the test deployment
-- [docs/jobs.md](docs/jobs.md) — background work, durable workflows, reminders, outbox pattern
-- [docs/observability.md](docs/observability.md) — OpenTelemetry traces, metrics, logs, SLOs
-- [docs/deployment.md](docs/deployment.md) — proposed runtime topology, environments, configuration
-- [docs/security-privacy.md](docs/security-privacy.md) — authn/authz, data protection, export/deletion, AI privacy
-- [docs/testing.md](docs/testing.md) — TDD workflow, test layers, tenant-isolation and accessibility tests
-- [docs/roadmap.md](docs/roadmap.md) — phased delivery with exit criteria
-- [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — post-launch requirements (daily social dashboard with interest learning)
-- [docs/open-questions.md](docs/open-questions.md) — decisions that must be resolved before implementation
-- [docs/decisions/README.md](docs/decisions/README.md) — architecture decision record (ADR) process
-- [docs/glossary.md](docs/glossary.md) — terms used across the docs
-
-## Quick start
-
-```sh
-# Backend (needs PostgreSQL 16 + pgvector on 127.0.0.1:5432, see docs/testing.md)
-cd services/api && uv sync --frozen && uv run pytest -q
-
-# Web
-pnpm install --frozen-lockfile
-pnpm --filter web test && pnpm --filter web typecheck && pnpm --filter web lint
-
-# Local stack (Docker Compose)
-cd infra/compose && docker compose up --build
-```
-
-Test deployment: https://sb-test.kerkhoff.es (namespace `secondbrain-test`,
-Fleet workspace `kerk1v`, see [fleet/secondbrain-test/README.md](fleet/secondbrain-test/README.md)).
-
-## Current repository layout
+## Repository layout
 
 ```text
 README.md                      this file
-AGENTS.md                      rules for agents and contributors
+AGENTS.md                      rules for agents and contributors (TDD, commits, tenancy)
 LICENSE                        MIT
-package.json, pnpm-lock.yaml   pnpm workspace
-apps/web/                      Next.js app shell, BFF routes, UI components, tests
-services/api/                  Python API (FastAPI), Alembic migrations, tests
-docs/                          design documentation and ADRs
-  decisions/                   accepted architecture decision records
+package.json / pnpm-workspace.yaml / pnpm-lock.yaml
+apps/web/                      Next.js app: routes, BFF API routes, components, Vitest tests
+services/api/                  FastAPI service: app/, alembic migrations/, pytest tests/
+services/realtime/             Hocuspocus/Yjs realtime server (TypeScript, Vitest tests)
+docs/                          design docs, ADRs (docs/decisions/), QA references
 infra/compose/                 local PostgreSQL + API + web Compose stack
-fleet/secondbrain-test/        Fleet Kustomize bundle for the k3s test namespace
-.github/workflows/             CI (backend, web, fleet validation) and image builds
+fleet/secondbrain-test/        Fleet/Kustomize bundle for the k3s test namespace
+.github/workflows/             CI (api, web, realtime, fleet checks) and image builds
 ```
 
-Workers (`services/worker`) are created in the phase that introduces
-background jobs; S3, search engine and realtime integrations arrive in
-later phases as described in [docs/roadmap.md](docs/roadmap.md).
+## Getting started
+
+Prerequisites: Node 24 + pnpm 10.30, Python 3.12 + `uv`, Docker (for the
+Compose stack).
+
+```sh
+# Local stack: PostgreSQL 16 + pgvector, API (auto-migrates), web
+cd infra/compose && docker compose up --build
+# Web http://localhost:3000 · API http://localhost:8000 (OpenAPI at /docs)
+
+# Backend only (needs PostgreSQL + pgvector on 127.0.0.1:5432, see docs/testing.md)
+cd services/api && uv sync --frozen && uv run pytest -q
+
+# Web and realtime
+pnpm install --frozen-lockfile
+pnpm --filter web typecheck && pnpm --filter web lint && pnpm --filter web test && pnpm --filter web build
+pnpm --filter realtime typecheck && pnpm --filter realtime test
+```
+
+## Testing and CI
+
+- **Backend:** `ruff check app migrations tests` and `pytest -q` in
+  `services/api` (currently 175 tests, including RLS/tenant isolation,
+  migrations and schema guards).
+- **Web:** `tsc --noEmit`, `eslint`, `vitest run` (currently 44 files / 189
+  tests) and `next build`.
+- **Realtime:** `tsc --noEmit` and Vitest (9 tests, including Yjs round-trips).
+- **CI:** `.github/workflows/ci.yml` runs all suites plus Fleet bundle checks;
+  `images.yml` builds API, web and realtime images to GHCR on `main`.
+- TDD, tenant-isolation and accessibility rules are binding in
+  [AGENTS.md](AGENTS.md) and [docs/testing.md](docs/testing.md).
+
+## Deployment
+
+The test deployment runs on k3s via Fleet (`fleet/secondbrain-test/`) including
+PostgreSQL/pgvector, Meilisearch, Temporal, the API/worker, web and realtime
+services. Images are pinned by digest. Production infrastructure (separate
+namespace, secret-manager automation, backups/PITR, OTel backend, Stripe live
+mode) is still proposed design — see [docs/deployment.md](docs/deployment.md).
+
+## Documentation
+
+Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
+
+- [docs/architecture.md](docs/architecture.md) — system overview, components, data flows
+- [docs/backend.md](docs/backend.md) — Python service structure, API style, persistence
+- [docs/data-model.md](docs/data-model.md) — PostgreSQL schema (migrations 0001–0015), JSONB model, embeddings, audit
+- [docs/multi-tenancy.md](docs/multi-tenancy.md) — tenants, roles, forced RLS, isolation tests
+- [docs/account-and-billing.md](docs/account-and-billing.md) — accounts, members, operator console, plan catalog, Stripe, break-glass, support
+- [docs/adhd-friendly.md](docs/adhd-friendly.md) — UX principles, accessibility, anti-patterns
+- [docs/frontend.md](docs/frontend.md) — Next.js structure, UI kit, mobile strategy
+- [docs/editor.md](docs/editor.md) — editor model, images/captions, links, alignment, PARA/CODE fields, Trash
+- [docs/graph.md](docs/graph.md) — links, backlinks and knowledge graph
+- [docs/search-and-ai.md](docs/search-and-ai.md) — FTS, hybrid search, local embeddings/reranker, BYO AI, usage ledger
+- [docs/realtime.md](docs/realtime.md) — Yjs sync, presence, snapshots, offline behaviour
+- [docs/attachments.md](docs/attachments.md) — Silo layout, uploads, limits, document summaries
+- [docs/silo-setup.md](docs/silo-setup.md) — Silo bucket, access key and secret placement
+- [docs/jobs.md](docs/jobs.md) — background work, Temporal workflows, reminders
+- [docs/observability.md](docs/observability.md) — OpenTelemetry design and current bootstrap state
+- [docs/deployment.md](docs/deployment.md) — runtime topology, environments, configuration
+- [docs/security-privacy.md](docs/security-privacy.md) — authn/authz, data protection, AI privacy
+- [docs/testing.md](docs/testing.md) — TDD workflow, test layers, isolation and accessibility tests
+- [docs/roadmap.md](docs/roadmap.md) — phased delivery with checklists and exit criteria
+- [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — daily social dashboard (not implemented)
+- [docs/open-questions.md](docs/open-questions.md) — decision log and remaining questions
+- [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0049
+- [docs/glossary.md](docs/glossary.md) — shared terminology
+
+## Pending work
+
+**Phase 6 hardening and operations** (see
+[docs/roadmap.md](docs/roadmap.md#phase-6--hardening-mobile-and-operations)):
+
+- Optional Clerk production setup (alternative identity backend; code exists, not configured).
+- Stripe live mode: live keys, live webhook endpoint and one real payment test.
+- Backup + restore drill for PostgreSQL and Silo; PITR verification.
+- Production infrastructure: separate staging/production namespace,
+  secret-manager automation, SPF/DKIM/DMARC.
+- OpenTelemetry collector/backend, dashboards and alerts (only the bootstrap exists).
+- Attachment virus scanning (deferred) and presigned-URL hardening (ADR 0022).
+- Full accessibility audit and automated end-to-end smoke suite.
+- Load, security and dependency review; AI budget/over-quota defaults before paid launch.
+- Verify a live external AI provider end-to-end (chat and attachment summary) with a real key.
+
+**Documented, not implemented:**
+
+- [ADR 0047](docs/decisions/0047-admin-plans-and-socios-aspathi.md) — plan
+  access policies: operator-only non-paid plans, per-user plan grants, and the
+  granted "Socios ASPATHI" plan.
+- [Post-launch](docs/post-launch-improvements.md) — daily dashboard with
+  Reddit/Facebook/Threads/Instagram and interest learning.
 
 ## How decisions are recorded
 
-A statement marked **Proposed** may change. A statement marked **Decided**
-has an accepted ADR in `docs/decisions/`. Open choices are listed in
+A statement marked **Proposed** may change. A statement marked **Decided** has
+an accepted ADR in `docs/decisions/`. Open choices live in
 [docs/open-questions.md](docs/open-questions.md); do not resolve one silently
-in code during implementation.
+in code.
 
 ## Business model and retention
 
