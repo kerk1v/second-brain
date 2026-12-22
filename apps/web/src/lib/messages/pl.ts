@@ -874,4 +874,10 @@ export const pl: Record<MessageKey, string> = {
   "spaces.deletePermanent": "Usuń na zawsze",
   "spaces.deletePermanentNamed": "Usuń na zawsze {name}",
   "spaces.confirmPermanentDelete": "Usunąć tę przestrzeń na zawsze? Jej notatki trafią do Skrzynki. Tej operacji nie można cofnąć.",
+  "editor.insertAttachment": "Wstaw obraz lub plik",
+  "editor.chooseFile": "Wybierz obraz lub plik",
+  "editor.fileUploadFailed": "Nie udało się wstawić załącznika. Spróbuj ponownie.",
+  "editor.downloadAttachment": "Pobierz {name}",
+  "editor.dropFiles": "Przeciągnij i upuść pliki tutaj",
+  "editor.dropFilesHint": "lub kliknij, aby wybrać plik",
 };

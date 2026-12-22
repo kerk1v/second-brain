@@ -11,11 +11,12 @@ from sqlalchemy import func, insert, select, update
 
 from app.attachments.extract import is_summarizable_content_type
 from app.attachments.policy import (
+    ACTIVE_CONTENT_MIME_TYPES,
     ALLOWED_MIME_TYPES,
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
-    is_allowed_content_type,
     normalize_content_type,
+    resolve_content_type,
     sanitize_filename,
 )
 from app.attachments.storage import StorageLike
@@ -32,7 +33,7 @@ router = APIRouter(prefix="/v1/workspaces/{tenant_id}/attachments", tags=["attac
 
 class PresignRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=300)
-    content_type: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(default="", max_length=200)
     size_bytes: int = Field(ge=1)
     document_id: uuid.UUID | None = None
 
@@ -145,8 +146,8 @@ async def presign_upload(
     storage = _storage(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
 
-    content_type = normalize_content_type(payload.content_type)
-    if not is_allowed_content_type(content_type):
+    content_type = resolve_content_type(payload.content_type, payload.filename)
+    if content_type is None:
         raise ProblemException(
             415,
             "unsupported-media-type",
@@ -389,6 +390,55 @@ async def get_attachment_content(
             "Cache-Control": "private, max-age=300",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+@router.get("/{attachment_id}/download")
+async def download_attachment(
+    tenant_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    """Authenticated download proxy for file cards; always attachment disposition.
+
+    Active types (SVG, HTML) are forced to application/octet-stream with a
+    sandbox CSP so a browser never renders them in the app origin (ADR 0050).
+    """
+    engine = get_engine(request)
+    storage = _storage(request)
+    await authorize_workspace(engine, principal, tenant_id, "viewer")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(attachments).where(
+                        attachments.c.id == attachment_id,
+                        attachments.c.tenant_id == tenant_id,
+                        attachments.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None or row["status"] != "ready":
+        raise ProblemException(404, "attachment-not-found", "Attachment not found")
+    data, _stored_type = await asyncio.to_thread(storage.get_object, row["s3_key"])
+    safe_name = str(row["filename"]).replace('"', "")
+    content_type = str(row["content_type"])
+    active = content_type in ACTIVE_CONTENT_MIME_TYPES
+    headers = {
+        "Content-Disposition": f'attachment; filename="{safe_name}"',
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if active:
+        headers["Content-Security-Policy"] = "sandbox"
+    return Response(
+        content=data,
+        media_type="application/octet-stream" if active else content_type,
+        headers=headers,
     )
 
 

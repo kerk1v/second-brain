@@ -99,6 +99,52 @@ describe("editor extensions", () => {
     expect(clampedImage?.attrs?.widthPercent).toBe(100);
   });
 
+  it("renders and parses inline file attachment cards", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "See " },
+              {
+                type: "fileAttachment",
+                attrs: {
+                  attachmentId: "att-3",
+                  filename: "report.pdf",
+                  contentType: "application/pdf",
+                  sizeBytes: 2048,
+                },
+              },
+              { type: "text", text: " for details" },
+            ],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain("data-file-attachment");
+    expect(html).toContain('data-attachment-id="att-3"');
+    expect(html).toContain('data-filename="report.pdf"');
+    expect(html).toContain('data-content-type="application/pdf"');
+    expect(html).toContain('data-size-bytes="2048"');
+    expect(html).toContain("report.pdf");
+
+    const json = generateJSON(
+      '<p>See <span data-file-attachment data-attachment-id="att-3" data-filename="report.pdf" data-content-type="application/pdf" data-size-bytes="2048">report.pdf</span> for details</p>',
+      extensions,
+    );
+    const paragraph = json.content?.[0];
+    const node = paragraph?.content?.find(
+      (child: { type?: string }) => child.type === "fileAttachment",
+    );
+    expect(node?.attrs?.attachmentId).toBe("att-3");
+    expect(node?.attrs?.filename).toBe("report.pdf");
+    expect(node?.attrs?.contentType).toBe("application/pdf");
+    expect(node?.attrs?.sizeBytes).toBe(2048);
+  });
+
   it("renders and parses text alignment on paragraphs, headings and blockquotes", () => {
     const html = generateHTML(
       {

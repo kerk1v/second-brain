@@ -5,13 +5,14 @@ import { useEditorState } from "@tiptap/react";
 import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 import { useRef, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { ATTACHMENT_ACCEPT } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 
 interface EditorToolbarProps {
   editor: Editor;
   editable: boolean;
   uploading: boolean;
-  onImageFiles: (files: File[]) => void;
+  onFiles: (files: File[]) => void;
   onPickNote: () => void;
 }
 
@@ -49,7 +50,7 @@ export function EditorToolbar({
   editor,
   editable,
   uploading,
-  onImageFiles,
+  onFiles,
   onPickNote,
 }: EditorToolbarProps) {
   const { t } = useI18n();
@@ -95,7 +96,7 @@ export function EditorToolbar({
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (files.length > 0) onImageFiles(files);
+    if (files.length > 0) onFiles(files);
   }
 
   if (!editable) return null;
@@ -254,19 +255,19 @@ export function EditorToolbar({
         {t("editor.linkToNote")}
       </ToolbarButton>
       <ToolbarButton
-        label={t("editor.insertImage")}
+        label={t("editor.insertAttachment")}
         disabled={uploading}
         onClick={() => fileInputRef.current?.click()}
       >
-        {uploading ? t("editor.uploading") : t("editor.insertImage")}
+        {uploading ? t("editor.uploading") : t("editor.insertAttachment")}
       </ToolbarButton>
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
+        accept={ATTACHMENT_ACCEPT}
         multiple
         className="hidden"
-        aria-label={t("editor.chooseImage")}
+        aria-label={t("editor.chooseFile")}
         onChange={onFileChange}
       />
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />

@@ -133,6 +133,15 @@ const SAMPLE_DOC = {
         { type: "text", text: "See " },
         { type: "wikiLink", attrs: { documentId: "doc-target", title: "Target" } },
         { type: "wikiLink", attrs: { documentId: null, title: "Future" } },
+        {
+          type: "fileAttachment",
+          attrs: {
+            attachmentId: "att-9",
+            filename: "report.pdf",
+            contentType: "application/pdf",
+            sizeBytes: 2048,
+          },
+        },
       ],
     },
   ],
@@ -162,6 +171,11 @@ describe("ProseMirror Yjs conversion", () => {
     expect(text).toContain('"documentId":"doc-target"');
     expect(text).toContain('"title":"Target"');
     expect(text).toContain('"title":"Future"');
+    expect(text).toContain('"type":"fileAttachment"');
+    expect(text).toContain('"attachmentId":"att-9"');
+    expect(text).toContain('"filename":"report.pdf"');
+    expect(text).toContain('"contentType":"application/pdf"');
+    expect(text).toContain('"sizeBytes":2048');
   });
 
   it("does not overwrite an existing Y.Doc and returns an empty doc for an empty fragment", () => {

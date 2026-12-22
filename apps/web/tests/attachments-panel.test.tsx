@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentsPanel } from "@/components/attachments-panel";
@@ -170,5 +170,94 @@ describe("AttachmentsPanel document summaries", () => {
 
     expect(await screen.findByText("Existing summary text")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /summary/i })).not.toBeInTheDocument();
+  });
+
+  it("uploads a dropped file through presign, PUT and confirm with the resolved type", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      calls.push([url, init]);
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+        return json([]);
+      }
+      if (url.endsWith("/attachments/presign") && method === "POST") {
+        return json(
+          {
+            attachment_id: "att-up",
+            upload_url: "https://silo.test/put/att-up",
+            headers: { "Content-Type": "text/plain" },
+            expires_in: 600,
+          },
+          201,
+        );
+      }
+      if (url === "https://silo.test/put/att-up" && method === "PUT") {
+        return new Response(null, { status: 200 });
+      }
+      if (url.endsWith("/attachments/att-up/confirm") && method === "POST") {
+        return json({ ...pdfAttachment, id: "att-up", filename: "notes.py" });
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+
+    const dropzone = await screen.findByRole("group", {
+      name: "Drag and drop files here",
+    });
+    expect(screen.getByText("or click to choose a file")).toBeInTheDocument();
+    const file = new File(["print(1)"], "notes.py", { type: "" });
+    fireEvent.dragOver(dropzone, {
+      dataTransfer: { files: [], items: [], types: ["Files"] },
+    });
+    expect(dropzone).toHaveAttribute("data-dragging", "true");
+    fireEvent.drop(dropzone, {
+      dataTransfer: { files: [file], items: [], types: ["Files"] },
+    });
+    await waitFor(() => {
+      const presign = calls.find(
+        ([url, init]) =>
+          url.endsWith("/attachments/presign") && (init?.method ?? "GET") === "POST",
+      );
+      expect(presign).toBeTruthy();
+      expect(JSON.parse(presign?.[1]?.body as string)).toEqual({
+        filename: "notes.py",
+        content_type: "text/plain",
+        size_bytes: 8,
+        document_id: "doc-1",
+      });
+    });
+    await waitFor(() =>
+      expect(calls.some(([url]) => url.endsWith("/attachments/att-up/confirm"))).toBe(true),
+    );
+  });
+
+  it("rejects unsupported dropped files without calling the API", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+        return json([]);
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+    const dropzone = await screen.findByRole("group", {
+      name: "Drag and drop files here",
+    });
+    fireEvent.drop(dropzone, {
+      dataTransfer: {
+        files: [new File(["x"], "bundle.zip", { type: "application/zip" })],
+        items: [],
+        types: ["Files"],
+      },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file type is not allowed.",
+    );
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/attachments/presign")),
+    ).toBe(false);
   });
 });

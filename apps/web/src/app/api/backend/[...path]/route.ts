@@ -65,6 +65,14 @@ async function proxy(request: NextRequest, context: RouteContext): Promise<Respo
   if (contentType) responseHeaders.set("content-type", contentType);
   const requestId = upstream.headers.get("x-request-id");
   if (requestId) responseHeaders.set("x-request-id", requestId);
+  for (const name of [
+    "content-disposition",
+    "x-content-type-options",
+    "content-security-policy",
+  ]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
   return new NextResponse(upstream.status === 204 ? null : body, {
     status: upstream.status,
     headers: responseHeaders,

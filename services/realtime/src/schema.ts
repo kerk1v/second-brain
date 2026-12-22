@@ -34,12 +34,30 @@ export const ServerWikiLink = Node.create({
   },
 });
 
+/** Inline non-image attachment card; mirrors apps/web file-attachment extension. */
+export const ServerFileAttachment = Node.create({
+  name: "fileAttachment",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      attachmentId: { default: null },
+      filename: { default: "" },
+      contentType: { default: "" },
+      sizeBytes: { default: 0 },
+    };
+  },
+});
+
 export const editorExtensions: Extensions = [
   StarterKit,
   TaskList,
   TaskItem.configure({ nested: true }),
   ServerAttachmentImage.configure({ inline: true, allowBase64: false }),
   ServerWikiLink,
+  ServerFileAttachment,
   Highlight,
   TextAlign.configure({
     types: ["heading", "paragraph", "blockquote"],

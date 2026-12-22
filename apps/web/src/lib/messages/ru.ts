@@ -874,4 +874,10 @@ export const ru: Record<MessageKey, string> = {
   "spaces.deletePermanent": "Удалить навсегда",
   "spaces.deletePermanentNamed": "Удалить навсегда {name}",
   "spaces.confirmPermanentDelete": "Удалить это пространство навсегда? Его заметки перейдут во Входящие. Это действие нельзя отменить.",
+  "editor.insertAttachment": "Вставить изображение или файл",
+  "editor.chooseFile": "Выберите изображение или файл",
+  "editor.fileUploadFailed": "Не удалось вставить вложение. Попробуйте ещё раз.",
+  "editor.downloadAttachment": "Скачать {name}",
+  "editor.dropFiles": "Перетащите файлы сюда",
+  "editor.dropFilesHint": "или нажмите, чтобы выбрать файл",
 };

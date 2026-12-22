@@ -6,10 +6,10 @@ import { EditorToolbar } from "@/components/editor-toolbar";
 import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
-  useEditorImageInsert,
-  type InsertedImage,
-} from "@/components/use-editor-image-insert";
-import { imageFilesFrom } from "@/lib/attachments";
+  useEditorAttachmentInsert,
+  type InsertedAttachment,
+} from "@/components/use-editor-attachment-insert";
+import { attachmentFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 import type { EditorDoc } from "@/lib/types";
 
@@ -46,7 +46,7 @@ export interface TiptapSurfaceProps {
   ariaLabel: string;
   placeholder?: string;
   onChange: (doc: EditorDoc) => void;
-  uploadImage: (file: File) => Promise<InsertedImage>;
+  uploadAttachment: (file: File) => Promise<InsertedAttachment>;
 }
 
 export default function TiptapSurface({
@@ -57,19 +57,19 @@ export default function TiptapSurface({
   ariaLabel,
   placeholder,
   onChange,
-  uploadImage,
+  uploadAttachment,
 }: TiptapSurfaceProps) {
   const { t } = useI18n();
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
-  const uploadRef = useRef(uploadImage);
+  const uploadRef = useRef(uploadAttachment);
   const initializingRef = useRef(true);
   const initialJsonRef = useRef(JSON.stringify(stripNullAttrs(initialDoc)));
 
   useEffect(() => {
     onChangeRef.current = onChange;
-    uploadRef.current = uploadImage;
-  }, [onChange, uploadImage]);
+    uploadRef.current = uploadAttachment;
+  }, [onChange, uploadAttachment]);
 
   const editor = useEditor({
     extensions: buildEditorExtensions({
@@ -102,7 +102,7 @@ export default function TiptapSurface({
     editor?.setEditable(editable);
   }, [editor, editable]);
 
-  const { uploading, error, insertFiles } = useEditorImageInsert(editor, (file) =>
+  const { uploading, error, insertFiles } = useEditorAttachmentInsert(editor, (file) =>
     uploadRef.current(file),
   );
 
@@ -110,14 +110,14 @@ export default function TiptapSurface({
     <div
       className="tiptap-surface flex flex-col gap-2"
       onPaste={(event) => {
-        const files = imageFilesFrom(event.clipboardData);
+        const files = attachmentFilesFrom(event.clipboardData);
         if (files.length > 0) {
           event.preventDefault();
           void insertFiles(files);
         }
       }}
       onDrop={(event) => {
-        const files = imageFilesFrom(event.dataTransfer);
+        const files = attachmentFilesFrom(event.dataTransfer);
         if (files.length > 0) {
           event.preventDefault();
           void insertFiles(files);
@@ -134,7 +134,7 @@ export default function TiptapSurface({
           editor={editor}
           editable={editable}
           uploading={uploading}
-          onImageFiles={(files) => {
+          onFiles={(files) => {
             void insertFiles(files);
           }}
           onPickNote={() => setLinkPickerOpen(true)}
@@ -157,7 +157,7 @@ export default function TiptapSurface({
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {t("editor.imageUploadFailed")}
+          {t("editor.fileUploadFailed")}
         </p>
       ) : null}
       <EditorContent editor={editor} />

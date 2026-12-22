@@ -147,13 +147,13 @@ async def test_presign_validation_and_quota(client, admin_engine, app) -> None:
     _, tenant_id, headers, _ = await _setup(client, admin_engine)
     base = f"/v1/workspaces/{tenant_id}/attachments"
 
-    svg = await client.post(
+    archive = await client.post(
         base + "/presign",
-        json={"filename": "x.svg", "content_type": "image/svg+xml", "size_bytes": 10},
+        json={"filename": "x.zip", "content_type": "application/zip", "size_bytes": 10},
         headers=headers,
     )
-    assert svg.status_code == 415
-    assert svg.json()["type"] == "urn:secondbrain:problem:unsupported-media-type"
+    assert archive.status_code == 415
+    assert archive.json()["type"] == "urn:secondbrain:problem:unsupported-media-type"
 
     too_big = await client.post(
         base + "/presign",

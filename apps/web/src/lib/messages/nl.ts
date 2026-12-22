@@ -874,4 +874,10 @@ export const nl: Record<MessageKey, string> = {
   "spaces.deletePermanent": "Definitief verwijderen",
   "spaces.deletePermanentNamed": "{name} definitief verwijderen",
   "spaces.confirmPermanentDelete": "Deze ruimte definitief verwijderen? De notities gaan naar het Postvak in. Dit kan niet ongedaan worden gemaakt.",
+  "editor.insertAttachment": "Afbeelding of bestand invoegen",
+  "editor.chooseFile": "Kies afbeelding of bestand",
+  "editor.fileUploadFailed": "Kon de bijlage niet invoegen. Probeer het opnieuw.",
+  "editor.downloadAttachment": "Downloaden {name}",
+  "editor.dropFiles": "Sleep bestanden hierheen",
+  "editor.dropFilesHint": "of klik om een bestand te kiezen",
 };

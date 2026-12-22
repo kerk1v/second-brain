@@ -872,6 +872,12 @@ export const en = {
   "spaces.deletePermanent": "Delete permanently",
   "spaces.deletePermanentNamed": "Delete permanently {name}",
   "spaces.confirmPermanentDelete": "Permanently delete this space? Its notes move to the Inbox. This cannot be undone.",
+  "editor.insertAttachment": "Insert image or file",
+  "editor.chooseFile": "Choose image or file",
+  "editor.fileUploadFailed": "Could not insert the attachment. Try again.",
+  "editor.downloadAttachment": "Download {name}",
+  "editor.dropFiles": "Drag and drop files here",
+  "editor.dropFilesHint": "or click to choose a file",
 } as const;
 
 export type MessageKey = keyof typeof en;

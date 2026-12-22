@@ -25,6 +25,10 @@ def _inline_text(content: Any) -> str:
             if isinstance(title, str) and title.strip():
                 return f"[[{title.strip()}]]"
             return ""
+        if node_type == "fileAttachment":
+            attrs = content.get("attrs") if isinstance(content.get("attrs"), dict) else {}
+            filename = attrs.get("filename")
+            return filename.strip() if isinstance(filename, str) else ""
         text = content.get("text")
         if isinstance(text, str):
             return text
@@ -51,6 +55,9 @@ def _node_lines(node: Any) -> list[str]:
         caption = attrs.get("caption")
         return [caption.strip()] if isinstance(caption, str) and caption.strip() else []
     if node_type == "wikiLink":
+        text = _inline_text(node)
+        return [text] if text else []
+    if node_type == "fileAttachment":
         text = _inline_text(node)
         return [text] if text else []
     if node_type in TEXT_BLOCK_TYPES:

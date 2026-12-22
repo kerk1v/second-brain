@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ImageUploadError,
   attachmentContentUrl,
-  imageFilesFrom,
+  attachmentDownloadUrl,
+  attachmentFilesFrom,
+  isAllowedAttachmentFile,
+  isInlineImageFile,
   isSupportedImageFile,
+  resolveAttachmentContentType,
+  uploadAttachment,
   uploadImageAttachment,
 } from "@/lib/attachments";
 
@@ -101,17 +106,96 @@ describe("attachment image upload", () => {
     ).toBe(false);
   });
 
-  it("builds encoded content URLs and extracts image files", () => {
+  it("builds encoded content and download URLs", () => {
     expect(attachmentContentUrl("ws/1", "att 2")).toBe(
       "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/content",
     );
+    expect(attachmentDownloadUrl("ws/1", "att 2")).toBe(
+      "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/download",
+    );
+  });
+});
+
+describe("attachment upload for all allowed types", () => {
+  it("resolves canonical content types from browser types or extensions", () => {
+    expect(resolveAttachmentContentType(new File([], "main.py", { type: "" }))).toBe(
+      "text/plain",
+    );
+    expect(
+      resolveAttachmentContentType(new File([], "data.csv", { type: "application/vnd.ms-excel" })),
+    ).toBe("text/csv");
+    expect(
+      resolveAttachmentContentType(new File([], "photo.heic", { type: "application/octet-stream" })),
+    ).toBe("image/heic");
+    expect(resolveAttachmentContentType(new File([], "bundle.zip", { type: "application/zip" }))).toBeNull();
+    expect(resolveAttachmentContentType(new File([], "notes.rtf", { type: "" }))).toBe(
+      "application/rtf",
+    );
+    expect(isAllowedAttachmentFile(new File([], "clip.mov", { type: "" }))).toBe(true);
+    expect(isAllowedAttachmentFile(new File([], "tool.exe", { type: "" }))).toBe(false);
+    expect(isInlineImageFile(new File([], "pic.webp", { type: "image/webp" }))).toBe(true);
+    expect(isInlineImageFile(new File([], "logo.svg", { type: "image/svg+xml" }))).toBe(false);
+    expect(isInlineImageFile(new File([], "page.html", { type: "text/html" }))).toBe(false);
+  });
+
+  it("extracts every allowed file from a drop and ignores unsupported ones", () => {
     const png = new File([], "a.png", { type: "image/png" });
-    const txt = new File([], "a.txt", { type: "text/plain" });
+    const pdf = new File([], "report.pdf", { type: "application/pdf" });
+    const zip = new File([], "bundle.zip", { type: "application/zip" });
     const transfer = {
-      files: [png, txt],
+      files: [png, pdf, zip],
       items: [],
     } as unknown as DataTransfer;
-    expect(imageFilesFrom(transfer)).toEqual([png]);
-    expect(imageFilesFrom(null)).toEqual([]);
+    expect(attachmentFilesFrom(transfer)).toEqual([png, pdf]);
+    expect(attachmentFilesFrom(null)).toEqual([]);
+  });
+
+  it("uploads a non-image file with the resolved content type", async () => {
+    const presign = {
+      attachment_id: "att-file",
+      upload_url: "https://silo.test/put/att-file",
+      headers: { "Content-Type": "text/plain" },
+      expires_in: 600,
+    };
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      calls.push([url, init]);
+      if (url.endsWith("/attachments/presign") && method === "POST") {
+        return jsonResponse(presign, 201);
+      }
+      if (url === presign.upload_url && method === "PUT") {
+        return new Response(null, { status: 200 });
+      }
+      if (url.endsWith("/attachments/att-file/confirm") && method === "POST") {
+        return jsonResponse({ id: "att-file" }, 200);
+      }
+      return jsonResponse({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["print(1)"], "main.py", { type: "" });
+    const result = await uploadAttachment("ws-1", "doc-1", file);
+    expect(result).toEqual({
+      attachmentId: "att-file",
+      filename: "main.py",
+      contentType: "text/plain",
+      sizeBytes: 8,
+    });
+    expect(JSON.parse(calls[0][1]?.body as string)).toEqual({
+      filename: "main.py",
+      content_type: "text/plain",
+      size_bytes: 8,
+      document_id: "doc-1",
+    });
+  });
+
+  it("rejects unsupported files before any request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      uploadAttachment("ws-1", "doc-1", new File(["x"], "bundle.zip", { type: "application/zip" })),
+    ).rejects.toBeInstanceOf(ImageUploadError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

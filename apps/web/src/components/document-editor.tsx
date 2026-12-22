@@ -17,7 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { uploadImageAttachment } from "@/lib/attachments";
+import { uploadAttachment } from "@/lib/attachments";
 import {
   documentEndpoint,
   emptyEditorDoc,
@@ -667,8 +667,8 @@ export function DocumentEditor({
                   editable={canWrite && !realtime.readonly}
                   showPresence={!focusMode}
                   ariaLabel={t("docs.contentLabel")}
-                  uploadImage={(file) =>
-                    uploadImageAttachment(workspace.id, documentId, file)
+                  uploadAttachment={(file) =>
+                    uploadAttachment(workspace.id, documentId, file)
                   }
                   onChange={(nextDoc) => {
                     setDoc(nextDoc);
@@ -690,8 +690,8 @@ export function DocumentEditor({
                     setDoc(nextDoc);
                     markDirty();
                   }}
-                  uploadImage={(file) =>
-                    uploadImageAttachment(workspace.id, documentId, file)
+                  uploadAttachment={(file) =>
+                    uploadAttachment(workspace.id, documentId, file)
                   }
                 />
               ) : null}

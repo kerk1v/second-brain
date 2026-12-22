@@ -48,6 +48,10 @@ def _inline(nodes: list[Any]) -> str:
             out.append(f"![{alt}](attachment:{attrs.get('attachmentId') or ''})")
             if caption:
                 out.append(f"\n\n*{caption}*")
+        elif kind == "fileAttachment":
+            attrs = node.get("attrs") or {}
+            filename = str(attrs.get("filename") or "file").strip() or "file"
+            out.append(f"[{filename}](attachment:{attrs.get('attachmentId') or ''})")
         else:
             if isinstance(node.get("content"), list):
                 out.append(_inline(node["content"]))

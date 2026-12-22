@@ -874,4 +874,10 @@ export const uk: Record<MessageKey, string> = {
   "spaces.deletePermanent": "Видалити назавжди",
   "spaces.deletePermanentNamed": "Видалити назавжди {name}",
   "spaces.confirmPermanentDelete": "Видалити цей простір назавжди? Його нотатки перейдуть до Вхідних. Цю дію не можна скасувати.",
+  "editor.insertAttachment": "Вставити зображення або файл",
+  "editor.chooseFile": "Виберіть зображення або файл",
+  "editor.fileUploadFailed": "Не вдалося вставити вкладення. Спробуйте ще раз.",
+  "editor.downloadAttachment": "Завантажити {name}",
+  "editor.dropFiles": "Перетягніть файли сюди",
+  "editor.dropFilesHint": "або натисніть, щоб вибрати файл",
 };

@@ -248,6 +248,59 @@ body {
   outline: 2px solid var(--ring);
 }
 
+.tiptap-surface .ProseMirror .file-attachment-wrapper {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0.15rem;
+}
+
+.tiptap-surface .ProseMirror .file-attachment-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 20rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--card-foreground);
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+.tiptap-surface .ProseMirror .file-attachment-card:hover,
+.tiptap-surface .ProseMirror .file-attachment-card:focus-visible {
+  border-color: var(--primary);
+  text-decoration: none;
+}
+
+.tiptap-surface .ProseMirror .file-attachment-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.tiptap-surface .ProseMirror .file-attachment-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tiptap-surface .ProseMirror .file-attachment-name {
+  overflow: hidden;
+  max-width: 16rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tiptap-surface .ProseMirror .file-attachment-detail {
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+}
+
 .tiptap-surface .ProseMirror hr {
   border: 0;
   border-top: 1px solid var(--border);

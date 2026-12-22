@@ -6,7 +6,13 @@ import { Help } from "@/components/help";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { summarizeAttachment } from "@/lib/attachments";
+import {
+  ATTACHMENT_ACCEPT,
+  attachmentFilesFrom,
+  isAllowedAttachmentFile,
+  resolveAttachmentContentType,
+  summarizeAttachment,
+} from "@/lib/attachments";
 import { queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
 import type { Attachment, PresignResponse, Workspace } from "@/lib/types";
@@ -35,6 +41,7 @@ export function AttachmentsPanel({
   const canWrite = workspace.role !== "viewer";
   const base = `${workspaceEndpoint(workspace.id)}/attachments`;
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<{ id: string; message: string } | null>(null);
 
@@ -73,6 +80,11 @@ export function AttachmentsPanel({
 
   async function uploadFile(file: File) {
     setError(null);
+    const contentType = resolveAttachmentContentType(file);
+    if (!contentType) {
+      setError(t("editor.uploadType"));
+      return;
+    }
     if (file.size > MAX_BYTES) {
       setError(t("editor.uploadTooLarge"));
       return;
@@ -83,7 +95,7 @@ export function AttachmentsPanel({
         method: "POST",
         body: JSON.stringify({
           filename: file.name,
-          content_type: file.type || "application/octet-stream",
+          content_type: contentType,
           size_bytes: file.size,
           document_id: documentId,
         }),
@@ -117,9 +129,32 @@ export function AttachmentsPanel({
   }
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (file) void uploadFile(file);
+    for (const file of files) void uploadFile(file);
+  }
+
+  async function uploadDropped(files: File[]) {
+    const rejected = files.filter((file) => !isAllowedAttachmentFile(file));
+    if (rejected.length > 0) {
+      setError(t("editor.uploadType"));
+    }
+    for (const file of files) {
+      if (isAllowedAttachmentFile(file)) await uploadFile(file);
+    }
+  }
+
+  function onDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const allowed = attachmentFilesFrom(event.dataTransfer);
+    if (files.length > 0 && allowed.length === 0) {
+      setError(t("editor.uploadType"));
+      return;
+    }
+    if (allowed.length > 0) void uploadDropped(allowed);
+    else void uploadDropped(files);
   }
 
   return (
@@ -242,22 +277,45 @@ export function AttachmentsPanel({
           </p>
         ) : null}
         {canWrite ? (
-          <div className="flex items-center gap-3">
-            <label className="text-sm font-medium" htmlFor="attachment-upload">
-              {t("editor.upload")}
-            </label>
-            <input
-              id="attachment-upload"
-              type="file"
-              onChange={onFileChange}
-              disabled={uploading}
-              className="text-sm"
-            />
-            {uploading ? (
-              <span role="status" className="text-xs text-muted-foreground">
-                {t("editor.uploading")}
-              </span>
-            ) : null}
+          <div
+            role="group"
+            aria-label={t("editor.dropFiles")}
+            data-dragging={dragging ? "true" : "false"}
+            onDragOver={(event) => {
+              if (Array.from(event.dataTransfer?.types ?? []).includes("Files")) {
+                event.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+            className={
+              dragging
+                ? "flex flex-col gap-1 rounded-md border-2 border-dashed border-primary bg-primary/10 p-3"
+                : "flex flex-col gap-1 rounded-md border-2 border-dashed border-border p-3"
+            }
+          >
+            <p className="text-sm font-medium">{t("editor.dropFiles")}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-sm" htmlFor="attachment-upload">
+                {t("editor.dropFilesHint")}
+              </label>
+              <input
+                id="attachment-upload"
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                onChange={onFileChange}
+                disabled={uploading}
+                aria-label={t("editor.upload")}
+                className="text-sm"
+              />
+              {uploading ? (
+                <span role="status" className="text-xs text-muted-foreground">
+                  {t("editor.uploading")}
+                </span>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </CardContent>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import TiptapSurface from "@/components/tiptap-surface";
@@ -15,10 +15,14 @@ const initialDoc: EditorDoc = {
 
 function renderSurface(overrides: Partial<Parameters<typeof TiptapSurface>[0]> = {}) {
   const onChange = vi.fn();
-  const uploadImage = vi.fn().mockResolvedValue({
-    attachmentId: "att-1",
-    filename: "photo.png",
-  });
+  const uploadAttachment = vi.fn(
+    async (file: File): Promise<{ attachmentId: string; filename: string; contentType?: string; sizeBytes?: number }> => ({
+      attachmentId: "att-1",
+      filename: file.name || "photo.png",
+      contentType: file.type || undefined,
+      sizeBytes: file.size,
+    }),
+  );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -32,28 +36,28 @@ function renderSurface(overrides: Partial<Parameters<typeof TiptapSurface>[0]> =
         editable
         ariaLabel="Content"
         onChange={onChange}
-        uploadImage={uploadImage}
+        uploadAttachment={uploadAttachment}
           {...overrides}
         />
       </I18nProvider>
     </QueryClientProvider>,
   );
-  return { ...utils, onChange, uploadImage };
+  return { ...utils, onChange, uploadAttachment };
 }
 
 describe("TiptapSurface", () => {
   it("renders the WYSIWYG editor and toolbar and inserts uploaded images inline", async () => {
-    const { uploadImage, onChange } = renderSurface();
+    const { uploadAttachment, onChange } = renderSurface();
     const editor = await screen.findByRole("textbox", { name: "Content" });
     expect(editor).toHaveTextContent("Hello editor");
     expect(screen.getByRole("toolbar", { name: "Formatting toolbar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bold" })).toBeInTheDocument();
 
-    const input = screen.getByLabelText("Choose image file") as HTMLInputElement;
+    const input = screen.getByLabelText("Choose image or file") as HTMLInputElement;
     const file = new File([new Uint8Array([1, 2])], "photo.png", { type: "image/png" });
     const user = userEvent.setup();
     await user.upload(input, file);
-    await waitFor(() => expect(uploadImage).toHaveBeenCalledWith(file));
+    await waitFor(() => expect(uploadAttachment).toHaveBeenCalledWith(file));
     await waitFor(() => {
       const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
       expect(
@@ -86,14 +90,14 @@ describe("TiptapSurface", () => {
       return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const { uploadImage, onChange } = renderSurface();
+    const { uploadAttachment, onChange } = renderSurface();
     await screen.findByRole("textbox", { name: "Content" });
     const user = userEvent.setup();
 
-    const input = screen.getByLabelText("Choose image file") as HTMLInputElement;
+    const input = screen.getByLabelText("Choose image or file") as HTMLInputElement;
     const file = new File([new Uint8Array([1, 2])], "photo.png", { type: "image/png" });
     await user.upload(input, file);
-    await waitFor(() => expect(uploadImage).toHaveBeenCalled());
+    await waitFor(() => expect(uploadAttachment).toHaveBeenCalled());
     const image = await screen.findByRole("img", { name: "photo.png" });
     await user.click(image);
 
@@ -130,6 +134,86 @@ describe("TiptapSurface", () => {
       const last = docs[docs.length - 1];
       expect(JSON.stringify(last)).toContain('"caption":"Architecture overview"');
     });
+  });
+
+  it("drops a non-image file as a file attachment card with icon and filename", async () => {
+    const uploadAttachment = vi.fn(async (file: File) => ({
+      attachmentId: "att-7",
+      filename: file.name,
+      contentType: "application/pdf",
+      sizeBytes: file.size,
+    }));
+    const { onChange } = renderSurface({ uploadAttachment });
+    const editor = await screen.findByRole("textbox", { name: "Content" });
+    const file = new File([new Uint8Array([1, 2, 3])], "report.pdf", {
+      type: "application/pdf",
+    });
+    const surface = editor.closest(".tiptap-surface");
+    expect(surface).not.toBeNull();
+    fireEvent.drop(surface as Element, {
+      dataTransfer: { files: [file], items: [], types: ["Files"] },
+    });
+    await waitFor(() => expect(uploadAttachment).toHaveBeenCalledWith(file));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"type":"fileAttachment"') &&
+            JSON.stringify(doc).includes('"attachmentId":"att-7"') &&
+            JSON.stringify(doc).includes('"filename":"report.pdf"'),
+        ),
+      ).toBe(true);
+    });
+    const link = await screen.findByRole("link", { name: "Download report.pdf" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/api/backend/v1/workspaces/ws-1/attachments/att-7/download",
+    );
+    const card = link.closest("[data-file-attachment-card]");
+    expect(card).not.toBeNull();
+    expect(card?.querySelector("svg")).not.toBeNull();
+    expect(screen.getByText("report.pdf")).toBeInTheDocument();
+  });
+
+  it("inserts a non-image file picked from the toolbar as a file card", async () => {
+    const { uploadAttachment, onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+    const input = screen.getByLabelText("Choose image or file") as HTMLInputElement;
+    expect(input.accept).toContain(".py");
+    const file = new File(["print(1)"], "main.py", { type: "" });
+    await user.upload(input, file);
+    await waitFor(() =>
+      expect(uploadAttachment).toHaveBeenCalledWith(file),
+    );
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"type":"fileAttachment"') &&
+            JSON.stringify(doc).includes('"filename":"main.py"') &&
+            JSON.stringify(doc).includes('"contentType":"text/plain"'),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("ignores dropped files that are not allowed attachments", async () => {
+    const { uploadAttachment, onChange } = renderSurface();
+    const editor = await screen.findByRole("textbox", { name: "Content" });
+    const surface = editor.closest(".tiptap-surface") as Element;
+    fireEvent.drop(surface, {
+      dataTransfer: {
+        files: [new File(["x"], "bundle.zip", { type: "application/zip" })],
+        items: [],
+        types: ["Files"],
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(uploadAttachment).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("shows a read-only caption without resize or caption controls", async () => {

@@ -13,10 +13,10 @@ import { EditorToolbar } from "@/components/editor-toolbar";
 import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
-  useEditorImageInsert,
-  type InsertedImage,
-} from "@/components/use-editor-image-insert";
-import { imageFilesFrom } from "@/lib/attachments";
+  useEditorAttachmentInsert,
+  type InsertedAttachment,
+} from "@/components/use-editor-attachment-insert";
+import { attachmentFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 import type { EditorDoc } from "@/lib/types";
 import { recordRecentNote } from "@/lib/offline-cache";
@@ -48,7 +48,7 @@ export interface CollaborativeSurfaceProps {
   onChange: (doc: EditorDoc) => void;
   onStatus: (status: SyncStatus) => void;
   onReady?: (handle: CollaborativeHandle | null) => void;
-  uploadImage: (file: File) => Promise<InsertedImage>;
+  uploadAttachment: (file: File) => Promise<InsertedAttachment>;
 }
 
 interface Bundle {
@@ -80,7 +80,7 @@ export default function CollaborativeSurface({
   onChange,
   onStatus,
   onReady,
-  uploadImage,
+  uploadAttachment,
 }: CollaborativeSurfaceProps) {
   const { t } = useI18n();
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -281,7 +281,7 @@ export default function CollaborativeSurface({
           showPresence={showPresence}
           ariaLabel={ariaLabel}
           onChange={onChange}
-          uploadImage={uploadImage}
+          uploadAttachment={uploadAttachment}
         />
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
@@ -301,7 +301,7 @@ function CollaborativeEditor({
   showPresence,
   ariaLabel,
   onChange,
-  uploadImage,
+  uploadAttachment,
 }: {
   tenantId: string;
   documentId: string;
@@ -311,16 +311,16 @@ function CollaborativeEditor({
   showPresence: boolean;
   ariaLabel: string;
   onChange: (doc: EditorDoc) => void;
-  uploadImage: (file: File) => Promise<InsertedImage>;
+  uploadAttachment: (file: File) => Promise<InsertedAttachment>;
 }) {
   const { t } = useI18n();
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
-  const uploadRef = useRef(uploadImage);
+  const uploadRef = useRef(uploadAttachment);
   useEffect(() => {
     onChangeRef.current = onChange;
-    uploadRef.current = uploadImage;
-  }, [onChange, uploadImage]);
+    uploadRef.current = uploadAttachment;
+  }, [onChange, uploadAttachment]);
 
   const extensions = useMemo(
     () => [
@@ -393,7 +393,7 @@ function CollaborativeEditor({
     editor?.setEditable(editable);
   }, [editor, editable]);
 
-  const { uploading, error, insertFiles } = useEditorImageInsert(editor, (file) =>
+  const { uploading, error, insertFiles } = useEditorAttachmentInsert(editor, (file) =>
     uploadRef.current(file),
   );
 
@@ -401,14 +401,14 @@ function CollaborativeEditor({
     <div
       className="tiptap-surface flex flex-col gap-2"
       onPaste={(event) => {
-        const files = imageFilesFrom(event.clipboardData);
+        const files = attachmentFilesFrom(event.clipboardData);
         if (files.length > 0) {
           event.preventDefault();
           void insertFiles(files);
         }
       }}
       onDrop={(event) => {
-        const files = imageFilesFrom(event.dataTransfer);
+        const files = attachmentFilesFrom(event.dataTransfer);
         if (files.length > 0) {
           event.preventDefault();
           void insertFiles(files);
@@ -425,7 +425,7 @@ function CollaborativeEditor({
           editor={editor}
           editable={editable}
           uploading={uploading}
-          onImageFiles={(files) => {
+          onFiles={(files) => {
             void insertFiles(files);
           }}
           onPickNote={() => setLinkPickerOpen(true)}
@@ -448,7 +448,7 @@ function CollaborativeEditor({
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {t("editor.imageUploadFailed")}
+          {t("editor.fileUploadFailed")}
         </p>
       ) : null}
       <EditorContent editor={editor} />
