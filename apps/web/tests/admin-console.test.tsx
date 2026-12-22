@@ -119,9 +119,9 @@ const basePlans: AdminPlan[] = [
   },
 ];
 
-function setup() {
+function setup(extraUsers: AdminUser[] = []) {
   let tenants: AdminTenant[] = [{ ...tenant }];
-  let users: AdminUser[] = [{ ...adminUser }, { ...normalUser }];
+  let users: AdminUser[] = [{ ...adminUser }, { ...normalUser }, ...extraUsers];
   let plans: AdminPlan[] = basePlans.map((plan) => ({ ...plan }));
   let grants: PlanGrant[] = [
     {
@@ -149,7 +149,24 @@ function setup() {
       tenants = tenants.map((t) => (t.id === "t-1" ? { ...t, plan: body.plan } : t));
       return json(tenants[0]);
     }
-    if (url.endsWith("/v1/admin/users") && method === "GET") return json({ items: users });
+    if (url.includes("/v1/admin/users") && method === "GET") {
+      const parsed = new URL(url, "http://test");
+      const search = (parsed.searchParams.get("q") ?? "").toLowerCase();
+      const limit = Number(parsed.searchParams.get("limit") ?? "10");
+      const offset = Number(parsed.searchParams.get("offset") ?? "0");
+      const filtered = users.filter(
+        (user) =>
+          !search ||
+          user.email.toLowerCase().includes(search) ||
+          user.display_name.toLowerCase().includes(search),
+      );
+      return json({
+        items: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+        limit,
+        offset,
+      });
+    }
     if (url.includes("/v1/admin/users/") && method === "PATCH") {
       const body = JSON.parse(init?.body as string);
       const id = url.split("/").pop();
@@ -275,7 +292,7 @@ afterEach(() => {
 });
 
 describe("AdminConsole", () => {
-  it("lists tenants, users and audit events", async () => {
+  it("lists tenants and users and links to the separate audit page", async () => {
     setup();
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
     expect(
@@ -284,10 +301,64 @@ describe("AdminConsole", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Plan for Personal")).toHaveValue("free");
-    expect(screen.getByText("operator.tenant_updated")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute(
+      "href",
+      "/admin/audit",
+    );
+    expect(screen.queryByText("operator.tenant_updated")).not.toBeInTheDocument();
     expect(await screen.findByText("Plans, limits and pricing")).toBeInTheDocument();
     expect(screen.getByText("Monthly $8.00 · Yearly $80.00")).toBeInTheDocument();
     expect(screen.getAllByText("16.7% cheaper yearly").length).toBeGreaterThan(0);
+  });
+
+  it("shows ten users per page in a scrollable, searchable list", async () => {
+    const extras: AdminUser[] = Array.from({ length: 11 }, (_, index) => ({
+      ...normalUser,
+      id: `u-extra-${index + 1}`,
+      email: index === 4 ? "special@example.test" : `member${index + 1}@example.test`,
+      display_name: index === 4 ? "Special Person" : `Member ${index + 1}`,
+      is_operator: false,
+    }));
+    const { calls } = setup(extras);
+    const user = userEvent.setup();
+    await screen.findByText("volker@kerkhoff.es · operator");
+    const list = await screen.findByRole("list", { name: "Users" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    expect(list).toHaveClass("overflow-y-auto");
+    expect(list).toHaveClass("max-h-[26rem]");
+    expect(list).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText("1–10 of 13")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.method === "GET" && c.url.includes("/v1/admin/users?") && c.url.includes("offset=10"),
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("11–13 of 13")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(list).getAllByRole("listitem")).toHaveLength(3),
+    );
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    await user.type(screen.getByLabelText("Search users"), "special");
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.method === "GET" && c.url.includes("/v1/admin/users?") && c.url.includes("q=special"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(within(list).getAllByRole("listitem")).toHaveLength(1),
+    );
+    expect(within(list).getByText("special@example.test")).toBeInTheDocument();
+    expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
   it("changes a tenant plan and toggles user flags", async () => {

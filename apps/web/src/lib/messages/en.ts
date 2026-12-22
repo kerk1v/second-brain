@@ -914,6 +914,13 @@ export const en = {
   "editor.attachmentPickerInsertNamed": "Insert {name}",
   "editor.attachmentPickerClose": "Close",
   "admin.ownerName": "Owner: {name}",
+  "admin.auditSubtitle": "Operator and security-relevant actions. Metadata only — note content is never shown.",
+  "admin.userSearchLabel": "Search users",
+  "admin.userSearchPlaceholder": "Name or email",
+  "admin.usersEmpty": "No users match your search.",
+  "admin.usersPageInfo": "{from}–{to} of {total}",
+  "admin.prevPage": "Previous",
+  "admin.nextPage": "Next",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 
 from app.accounts.audit import record_audit
 from app.auth.dependencies import get_engine, get_principal
@@ -108,6 +108,9 @@ class AdminUserOut(BaseModel):
 
 class AdminUserListResponse(BaseModel):
     items: list[AdminUserOut]
+    total: int = 0
+    limit: int = 10
+    offset: int = 0
 
 
 class AdminUserUpdate(BaseModel):
@@ -477,9 +480,30 @@ async def update_tenant(
 async def list_users(
     request: Request,
     principal: Annotated[Principal, Depends(require_operator)],
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AdminUserListResponse:
     engine = get_engine(request)
+    search = (q or "").strip().lower()
+    filters = []
+    if search:
+        pattern = f"%{search}%"
+        filters.append(
+            or_(
+                func.lower(users.c.email).like(pattern),
+                func.lower(users.c.display_name).like(pattern),
+            )
+        )
     async with operator_transaction(engine, principal.user_id) as conn:
+        total = int(
+            (
+                await conn.execute(
+                    select(func.count()).select_from(users).where(*filters)
+                )
+            ).scalar_one()
+            or 0
+        )
         rows = (
             (
                 await conn.execute(
@@ -491,19 +515,29 @@ async def list_users(
                         users.c.email_verified_at,
                         users.c.created_at,
                         users.c.deleted_at,
-                    ).order_by(users.c.created_at)
+                    )
+                    .where(*filters)
+                    .order_by(users.c.created_at, users.c.id)
+                    .limit(limit)
+                    .offset(offset)
                 )
             )
             .mappings()
             .all()
         )
-        counts = (
-            await conn.execute(
-                select(memberships.c.user_id, func.count())
-                .where(memberships.c.status == "active")
-                .group_by(memberships.c.user_id)
-            )
-        ).all()
+        user_ids = [row["id"] for row in rows]
+        counts = []
+        if user_ids:
+            counts = (
+                await conn.execute(
+                    select(memberships.c.user_id, func.count())
+                    .where(
+                        memberships.c.status == "active",
+                        memberships.c.user_id.in_(user_ids),
+                    )
+                    .group_by(memberships.c.user_id)
+                )
+            ).all()
     count_map = {row[0]: int(row[1] or 0) for row in counts}
     return AdminUserListResponse(
         items=[
@@ -518,7 +552,10 @@ async def list_users(
                 deleted_at=row["deleted_at"],
             )
             for row in rows
-        ]
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 

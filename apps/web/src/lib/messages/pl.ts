@@ -916,4 +916,11 @@ export const pl: Record<MessageKey, string> = {
   "editor.attachmentPickerInsertNamed": "Wstaw {name}",
   "editor.attachmentPickerClose": "Zamknij",
   "admin.ownerName": "Właściciel: {name}",
+  "admin.auditSubtitle": "Działania operatorów i zdarzenia bezpieczeństwa. Tylko metadane — treść notatek nigdy nie jest wyświetlana.",
+  "admin.userSearchLabel": "Szukaj użytkowników",
+  "admin.userSearchPlaceholder": "Imię lub e-mail",
+  "admin.usersEmpty": "Żaden użytkownik nie pasuje do wyszukiwania.",
+  "admin.usersPageInfo": "{from}–{to} z {total}",
+  "admin.prevPage": "Poprzednia",
+  "admin.nextPage": "Następna",
 };

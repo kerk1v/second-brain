@@ -916,4 +916,11 @@ export const nl: Record<MessageKey, string> = {
   "editor.attachmentPickerInsertNamed": "{name} invoegen",
   "editor.attachmentPickerClose": "Sluiten",
   "admin.ownerName": "Eigenaar: {name}",
+  "admin.auditSubtitle": "Operator- en beveiligingsrelevante acties. Alleen metadata — notitie-inhoud wordt nooit getoond.",
+  "admin.userSearchLabel": "Gebruikers zoeken",
+  "admin.userSearchPlaceholder": "Naam of e-mail",
+  "admin.usersEmpty": "Geen gebruikers komen overeen met je zoekopdracht.",
+  "admin.usersPageInfo": "{from}–{to} van {total}",
+  "admin.prevPage": "Vorige",
+  "admin.nextPage": "Volgende",
 };

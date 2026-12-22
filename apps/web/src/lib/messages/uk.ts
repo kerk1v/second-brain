@@ -916,4 +916,11 @@ export const uk: Record<MessageKey, string> = {
   "editor.attachmentPickerInsertNamed": "Вставити {name}",
   "editor.attachmentPickerClose": "Закрити",
   "admin.ownerName": "Власник: {name}",
+  "admin.auditSubtitle": "Дії операторів і події безпеки. Лише метадані — вміст нотаток ніколи не показується.",
+  "admin.userSearchLabel": "Пошук користувачів",
+  "admin.userSearchPlaceholder": "Ім’я або електронна пошта",
+  "admin.usersEmpty": "Жоден користувач не відповідає запиту.",
+  "admin.usersPageInfo": "{from}–{to} з {total}",
+  "admin.prevPage": "Попередня",
+  "admin.nextPage": "Наступна",
 };

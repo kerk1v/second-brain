@@ -46,8 +46,9 @@ owner.
 **Implemented (ADR 0039):** `users.is_operator`; `/v1/admin/tenants`,
 `/v1/admin/users`, `/v1/admin/audit`; `/admin` console (tenants with plan,
 status, entitlements and usage, and the primary owner's name and email next to
-the slug; plan/status/trial/override updates; users with disable/enable and
-operator toggles; audit log). Operators cannot disable
+the slug; plan/status/trial/override updates; a scrollable, searchable users
+list showing 10 users per page with disable/enable and operator toggles; and a
+separate `/admin/audit` page for the audit log). Operators cannot disable
 or demote themselves; operator transactions use a transaction-local
 `app.operator` flag; the console shows metadata only. The operator account in
 the test deployment is `volker@kerkhoff.es`, bootstrapped from the sealed

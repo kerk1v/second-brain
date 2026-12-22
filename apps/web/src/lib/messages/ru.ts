@@ -916,4 +916,11 @@ export const ru: Record<MessageKey, string> = {
   "editor.attachmentPickerInsertNamed": "Вставить {name}",
   "editor.attachmentPickerClose": "Закрыть",
   "admin.ownerName": "Владелец: {name}",
+  "admin.auditSubtitle": "Действия операторов и события безопасности. Только метаданные — содержимое заметок никогда не показывается.",
+  "admin.userSearchLabel": "Поиск пользователей",
+  "admin.userSearchPlaceholder": "Имя или эл. почта",
+  "admin.usersEmpty": "Пользователи не найдены.",
+  "admin.usersPageInfo": "{from}–{to} из {total}",
+  "admin.prevPage": "Назад",
+  "admin.nextPage": "Вперёд",
 };
