@@ -180,6 +180,60 @@ async def test_para_starter_spaces_restore_archived_spaces(client, admin_engine)
     assert third.json() == []
 
 
+async def test_archived_space_can_be_permanently_deleted(client, admin_engine) -> None:
+    env = await _setup(client, admin_engine)
+    other = await _setup(client, admin_engine)
+    space = await _space(client, env, "Old project", kind="project")
+    note = await _doc(client, env, "Note in old project", "body", space_id=space["id"])
+    assert note["space_id"] == space["id"]
+
+    not_archived = await client.delete(
+        f"{env['base']}/spaces/{space['id']}/permanent", headers=env["headers"]
+    )
+    assert not_archived.status_code == 409
+    assert not_archived.json()["type"] == "urn:secondbrain:problem:space-not-archived"
+
+    archived = await client.patch(
+        f"{env['base']}/spaces/{space['id']}",
+        json={"archived": True},
+        headers=env["headers"],
+    )
+    assert archived.status_code == 200
+
+    viewer_email = f"para-viewer-{uuid.uuid4().hex[:8]}@example.test"
+    viewer_id = await seed_user(admin_engine, viewer_email)
+    await seed_membership(admin_engine, env["tenant_id"], viewer_id, "viewer")
+    viewer_headers = await auth_headers(client, viewer_email)
+    denied = await client.delete(
+        f"{env['base']}/spaces/{space['id']}/permanent", headers=viewer_headers
+    )
+    assert denied.status_code == 403
+
+    cross_tenant = await client.delete(
+        f"{other['base']}/spaces/{space['id']}/permanent", headers=other["headers"]
+    )
+    assert cross_tenant.status_code == 404
+
+    deleted = await client.delete(
+        f"{env['base']}/spaces/{space['id']}/permanent", headers=env["headers"]
+    )
+    assert deleted.status_code == 204
+    listed = await client.get(
+        f"{env['base']}/spaces", params={"include_archived": "true"}, headers=env["headers"]
+    )
+    assert listed.json() == []
+    moved = await client.get(
+        f"{env['base']}/documents/{note['id']}", headers=env["headers"]
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["space_id"] is None
+    assert moved.json()["inbox"] is True
+    again = await client.delete(
+        f"{env['base']}/spaces/{space['id']}/permanent", headers=env["headers"]
+    )
+    assert again.status_code == 404
+
+
 async def test_para_starter_spaces_use_localized_names(client, admin_engine) -> None:
     env = await _setup(client, admin_engine)
     response = await client.post(

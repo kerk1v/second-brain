@@ -869,4 +869,9 @@ export const es: Record<MessageKey, string> = {
   "help.shareLinks": "Un enlace para compartir muestra una instantánea de solo lectura sin iniciar sesión. Cualquiera con el enlace puede leerla hasta que lo revoques o caduque.",
   "spaces.paraAdded": "Los espacios PARA están listos.",
   "spaces.paraExisting": "Todos los espacios PARA ya existen.",
+  "spaces.showArchived": "Mostrar espacios archivados",
+  "spaces.hideArchived": "Ocultar espacios archivados",
+  "spaces.deletePermanent": "Eliminar definitivamente",
+  "spaces.deletePermanentNamed": "Eliminar definitivamente {name}",
+  "spaces.confirmPermanentDelete": "¿Eliminar definitivamente este espacio? Sus notas se moverán a la Bandeja. Esta acción no se puede deshacer.",
 };

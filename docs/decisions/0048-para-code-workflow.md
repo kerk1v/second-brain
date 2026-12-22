@@ -34,7 +34,9 @@ export only. The owner asked to document and implement the recommended gaps.
   space (clearing `archived_at`) rather than creating a duplicate, so notes
   already filed there reappear; existing active spaces are never renamed. The
   Spaces panel shows a status message when PARA spaces were added/restored or
-  already exist (all ten locales).
+  already exist (all ten locales). Archived spaces can additionally be shown
+  with a toggle and permanently deleted after confirmation (ADR
+  [0049](0049-permanent-delete-archived-spaces.md)).
   The Spaces panel offers **Add PARA spaces** and shows kind/status badges,
   project outcome and due date, plus project fields when creating a space.
 - Notes gain `archived_at` (non-destructive Archive). `PATCH /documents/{id}`

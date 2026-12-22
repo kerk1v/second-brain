@@ -867,6 +867,11 @@ export const en = {
   "help.shareLinks": "A share link shows a read-only snapshot without sign-in. Anyone with the link can read it until you revoke it or it expires.",
   "spaces.paraAdded": "PARA spaces are ready.",
   "spaces.paraExisting": "All PARA spaces already exist.",
+  "spaces.showArchived": "Show archived spaces",
+  "spaces.hideArchived": "Hide archived spaces",
+  "spaces.deletePermanent": "Delete permanently",
+  "spaces.deletePermanentNamed": "Delete permanently {name}",
+  "spaces.confirmPermanentDelete": "Permanently delete this space? Its notes move to the Inbox. This cannot be undone.",
 } as const;
 
 export type MessageKey = keyof typeof en;

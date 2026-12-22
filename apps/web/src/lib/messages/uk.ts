@@ -869,4 +869,9 @@ export const uk: Record<MessageKey, string> = {
   "help.shareLinks": "Посилання для спільного доступу показує знімок лише для читання без входу. Будь-хто з посиланням може читати його, доки ви його не відкличете або термін не мине.",
   "spaces.paraAdded": "Простори PARA готові.",
   "spaces.paraExisting": "Усі простори PARA вже існують.",
+  "spaces.showArchived": "Показати архівовані простори",
+  "spaces.hideArchived": "Сховати архівовані простори",
+  "spaces.deletePermanent": "Видалити назавжди",
+  "spaces.deletePermanentNamed": "Видалити назавжди {name}",
+  "spaces.confirmPermanentDelete": "Видалити цей простір назавжди? Його нотатки перейдуть до Вхідних. Цю дію не можна скасувати.",
 };

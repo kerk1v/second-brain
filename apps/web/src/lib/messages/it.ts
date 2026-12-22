@@ -869,4 +869,9 @@ export const it: Record<MessageKey, string> = {
   "help.shareLinks": "Un link di condivisione mostra un’istantanea di sola lettura senza accesso. Chiunque abbia il link può leggerla finché non lo revochi o scada.",
   "spaces.paraAdded": "Gli spazi PARA sono pronti.",
   "spaces.paraExisting": "Tutti gli spazi PARA esistono già.",
+  "spaces.showArchived": "Mostra spazi archiviati",
+  "spaces.hideArchived": "Nascondi spazi archiviati",
+  "spaces.deletePermanent": "Elimina definitivamente",
+  "spaces.deletePermanentNamed": "Elimina definitivamente {name}",
+  "spaces.confirmPermanentDelete": "Eliminare definitivamente questo spazio? Le sue note andranno nella Posta in arrivo. L’azione non può essere annullata.",
 };

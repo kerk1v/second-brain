@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShareLinksPanel } from "@/components/share-links-panel";
@@ -123,6 +123,66 @@ describe("SpacesPanel PARA controls", () => {
       expect(body).toEqual({ archived: true });
     });
   });
+  it("shows archived spaces and permanently deletes one after confirmation", async () => {
+    const archivedSpace: Space = {
+      ...projectSpace,
+      id: "sp-arch",
+      name: "Old project",
+      archived_at: "2026-12-22T12:00:00Z",
+    };
+    let deleted = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/spaces/sp-arch/permanent") && method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/spaces?include_archived=true")) {
+        return json(deleted ? [projectSpace] : [projectSpace, archivedSpace]);
+      }
+      if (url.endsWith("/spaces") && method === "GET") {
+        return json([projectSpace]);
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderWithQuery(
+      <SpacesPanel userId="user-1" workspace={workspace} onSelectSpace={() => {}} />,
+    );
+    expect((await screen.findAllByText("Website launch")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Old project")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show archived spaces" }));
+    expect(await screen.findByText("Old project")).toBeInTheDocument();
+    const permanentButton = screen.getByRole("button", {
+      name: "Delete permanently Old project",
+    });
+    expect(
+      screen.getByRole("button", { name: "Unarchive space Old project" }),
+    ).toBeInTheDocument();
+
+    await user.click(permanentButton);
+    const confirmGroup = screen.getByRole("group", {
+      name: "Delete permanently Old project",
+    });
+    expect(confirmGroup).toHaveTextContent(
+      "Permanently delete this space? Its notes move to the Inbox. This cannot be undone.",
+    );
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/permanent")),
+    ).toBe(false);
+
+    await user.click(
+      within(confirmGroup).getByRole("button", { name: "Delete permanently" }),
+    );
+    await waitFor(() => expect(deleted).toBe(true));
+    await waitFor(() =>
+      expect(screen.queryByText("Old project")).not.toBeInTheDocument(),
+    );
+  });
+
   it("tells the user when all PARA spaces already exist", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

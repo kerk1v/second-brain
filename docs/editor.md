@@ -246,7 +246,11 @@ never shown as a blocking modal.
   `kind` (`project`, `area`, `resource`, `archive`), `outcome`, `status`
   (`active`, `paused`, `completed`), `due_date` and `archived_at`. The Spaces
   panel can create projects with outcome/due date, shows kind/status badges,
-  archives/unarchives spaces and offers **Add PARA spaces** (idempotent
+  archives/unarchives spaces, offers a **Show archived spaces** toggle (with
+  **Unarchive** and confirmed **Delete permanently** for archived spaces, which
+  removes the space and moves its notes to the Inbox; ADR
+  [0049](decisions/0049-permanent-delete-archived-spaces.md)), and offers
+  **Add PARA spaces** (idempotent
   Projects/Areas/Resources/Archive starter spaces created with names
   localized to the caller's language via `?locale=<code>`, falling back to
   the saved preference then English; archived spaces of a PARA kind are

@@ -869,4 +869,9 @@ export const ru: Record<MessageKey, string> = {
   "help.shareLinks": "Ссылка для публикации показывает снимок только для чтения без входа. Любой с ссылкой может читать его, пока вы не отзовёте её или не истечёт срок.",
   "spaces.paraAdded": "Пространства PARA готовы.",
   "spaces.paraExisting": "Все пространства PARA уже существуют.",
+  "spaces.showArchived": "Показать архивированные пространства",
+  "spaces.hideArchived": "Скрыть архивированные пространства",
+  "spaces.deletePermanent": "Удалить навсегда",
+  "spaces.deletePermanentNamed": "Удалить навсегда {name}",
+  "spaces.confirmPermanentDelete": "Удалить это пространство навсегда? Его заметки перейдут во Входящие. Это действие нельзя отменить.",
 };

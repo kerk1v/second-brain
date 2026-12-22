@@ -869,4 +869,9 @@ export const de: Record<MessageKey, string> = {
   "help.shareLinks": "Ein Freigabelink zeigt einen Nur-Lese-Snapshot ohne Anmeldung. Jeder mit dem Link kann ihn lesen, bis du ihn widerrufst oder er abläuft.",
   "spaces.paraAdded": "PARA-Bereiche sind bereit.",
   "spaces.paraExisting": "Alle PARA-Bereiche existieren bereits.",
+  "spaces.showArchived": "Archivierte Bereiche anzeigen",
+  "spaces.hideArchived": "Archivierte Bereiche ausblenden",
+  "spaces.deletePermanent": "Endgültig löschen",
+  "spaces.deletePermanentNamed": "{name} endgültig löschen",
+  "spaces.confirmPermanentDelete": "Diesen Bereich endgültig löschen? Seine Notizen wandern in den Eingang. Dies kann nicht rückgängig gemacht werden.",
 };

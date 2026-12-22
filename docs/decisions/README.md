@@ -107,3 +107,4 @@ operational checks).
 - [0046 — Local tag suggestions using existing embeddings](0046-local-tag-suggestions.md) — Accepted; implemented
 - [0047 — Admin-assigned non-paid plans and restricted plan access ("Socios ASPATHI")](0047-admin-plans-and-socios-aspathi.md) — Accepted decisions; implementation not started
 - [0048 — PARA structure and CODE workflow support](0048-para-code-workflow.md) — Accepted; implemented
+- [0049 — Permanent deletion of archived spaces](0049-permanent-delete-archived-spaces.md) — Accepted; implemented

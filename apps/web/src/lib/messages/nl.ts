@@ -869,4 +869,9 @@ export const nl: Record<MessageKey, string> = {
   "help.shareLinks": "Een deellink toont een alleen-lezen snapshot zonder inloggen. Iedereen met de link kan hem lezen tot je hem intrekt of hij verloopt.",
   "spaces.paraAdded": "PARA-ruimtes zijn klaar.",
   "spaces.paraExisting": "Alle PARA-ruimtes bestaan al.",
+  "spaces.showArchived": "Gearchiveerde ruimtes tonen",
+  "spaces.hideArchived": "Gearchiveerde ruimtes verbergen",
+  "spaces.deletePermanent": "Definitief verwijderen",
+  "spaces.deletePermanentNamed": "{name} definitief verwijderen",
+  "spaces.confirmPermanentDelete": "Deze ruimte definitief verwijderen? De notities gaan naar het Postvak in. Dit kan niet ongedaan worden gemaakt.",
 };

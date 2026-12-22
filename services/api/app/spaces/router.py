@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
@@ -321,6 +321,61 @@ async def update_space(
     if row is None:
         raise ProblemException(404, "space-not-found", "Space not found")
     return SpaceOut.model_validate(dict(row))
+
+
+@router.delete("/{space_id}/permanent", status_code=204)
+async def permanently_delete_space(
+    tenant_id: uuid.UUID,
+    space_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    """Permanently delete an archived space.
+
+    Notes filed in the space are preserved and moved to the Inbox (their own
+    archive state is unchanged). Only archived spaces can be permanently
+    deleted; active spaces must be archived first to avoid accidental loss.
+    """
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(spaces.c.id, spaces.c.archived_at).where(
+                        spaces.c.id == space_id,
+                        spaces.c.tenant_id == tenant_id,
+                        spaces.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise ProblemException(404, "space-not-found", "Space not found")
+        if row["archived_at"] is None:
+            raise ProblemException(
+                409,
+                "space-not-archived",
+                "Archive the space before permanently deleting it",
+            )
+        await conn.execute(
+            update(documents)
+            .where(
+                documents.c.tenant_id == tenant_id,
+                documents.c.space_id == space_id,
+            )
+            .values(space_id=None, inbox=True)
+        )
+        await conn.execute(
+            delete(spaces).where(
+                spaces.c.id == space_id,
+                spaces.c.tenant_id == tenant_id,
+                spaces.c.archived_at.is_not(None),
+            )
+        )
+    return Response(status_code=204)
 
 
 @router.delete("/{space_id}", status_code=204)

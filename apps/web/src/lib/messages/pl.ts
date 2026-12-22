@@ -869,4 +869,9 @@ export const pl: Record<MessageKey, string> = {
   "help.shareLinks": "Link do udostępnienia pokazuje migawkę tylko do odczytu bez logowania. Każdy z linkiem może ją czytać do odwołania lub wygaśnięcia.",
   "spaces.paraAdded": "Przestrzenie PARA są gotowe.",
   "spaces.paraExisting": "Wszystkie przestrzenie PARA już istnieją.",
+  "spaces.showArchived": "Pokaż zarchiwizowane przestrzenie",
+  "spaces.hideArchived": "Ukryj zarchiwizowane przestrzenie",
+  "spaces.deletePermanent": "Usuń na zawsze",
+  "spaces.deletePermanentNamed": "Usuń na zawsze {name}",
+  "spaces.confirmPermanentDelete": "Usunąć tę przestrzeń na zawsze? Jej notatki trafią do Skrzynki. Tej operacji nie można cofnąć.",
 };

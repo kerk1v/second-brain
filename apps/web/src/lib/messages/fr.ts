@@ -869,4 +869,9 @@ export const fr: Record<MessageKey, string> = {
   "help.shareLinks": "Un lien de partage affiche un instantané en lecture seule sans connexion. Quiconque possède le lien peut le lire jusqu’à sa révocation ou son expiration.",
   "spaces.paraAdded": "Les espaces PARA sont prêts.",
   "spaces.paraExisting": "Tous les espaces PARA existent déjà.",
+  "spaces.showArchived": "Afficher les espaces archivés",
+  "spaces.hideArchived": "Masquer les espaces archivés",
+  "spaces.deletePermanent": "Supprimer définitivement",
+  "spaces.deletePermanentNamed": "Supprimer définitivement {name}",
+  "spaces.confirmPermanentDelete": "Supprimer définitivement cet espace ? Ses notes seront déplacées vers la Boîte de réception. Cette action est irréversible.",
 };

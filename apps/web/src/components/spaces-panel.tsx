@@ -51,13 +51,18 @@ export function SpacesPanel({
   const [outcome, setOutcome] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [paraMessage, setParaMessage] = useState<"added" | "existing" | null>(null);
+  const [showArchivedSpaces, setShowArchivedSpaces] = useState(showArchived);
+  const [confirmingPermanentId, setConfirmingPermanentId] = useState<string | null>(null);
   const endpoint = `${workspaceEndpoint(workspace.id)}/spaces`;
 
   const spacesQuery = useQuery({
-    queryKey: [...queryKeys.spaces(userId, workspace.id), showArchived ? "all" : "active"],
+    queryKey: [
+      ...queryKeys.spaces(userId, workspace.id),
+      showArchivedSpaces ? "all" : "active",
+    ],
     queryFn: () =>
       apiFetch<Space[]>(
-        showArchived ? `${endpoint}?include_archived=true` : endpoint,
+        showArchivedSpaces ? `${endpoint}?include_archived=true` : endpoint,
       ),
   });
 
@@ -120,12 +125,27 @@ export function SpacesPanel({
     onSuccess: refresh,
   });
 
+  const permanentDeleteMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`${endpoint}/${id}/permanent`, { method: "DELETE" }),
+    onSuccess: async (_data, id) => {
+      setConfirmingPermanentId(null);
+      if (selectedSpaceId === id) onSelectSpace?.(null);
+      await refresh();
+    },
+  });
+
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (name.trim()) createMutation.mutate();
   }
 
-  const error = createMutation.error ?? deleteMutation.error ?? archiveMutation.error ?? paraMutation.error;
+  const error =
+    createMutation.error ??
+    deleteMutation.error ??
+    permanentDeleteMutation.error ??
+    archiveMutation.error ??
+    paraMutation.error;
   const errorMessage = error
     ? error instanceof ApiError
       ? error.problem.detail
@@ -133,6 +153,7 @@ export function SpacesPanel({
     : null;
 
   const spaces = spacesQuery.data ?? [];
+  const activeSpaces = spaces.filter((space) => !space.archived_at);
 
   return (
     <Card>
@@ -143,6 +164,15 @@ export function SpacesPanel({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          aria-pressed={showArchivedSpaces}
+          onClick={() => setShowArchivedSpaces((value) => !value)}
+        >
+          {showArchivedSpaces ? t("spaces.hideArchived") : t("spaces.showArchived")}
+        </Button>
         {spacesQuery.isLoading ? (
           <p role="status" className="text-sm text-muted-foreground">
             {t("common.loading")}
@@ -160,7 +190,7 @@ export function SpacesPanel({
             >
               {t("search.all")}
             </Button>
-            {spaces.map((space) => (
+            {activeSpaces.map((space) => (
               <Button
                 key={space.id}
                 variant={selectedSpaceId === space.id ? "default" : "outline"}
@@ -198,7 +228,7 @@ export function SpacesPanel({
                           {t("spaces.archivedBadge")}
                         </span>
                       ) : null}
-                      {canWrite && onSelectSpace ? (
+                      {canWrite && (onSelectSpace || archived) ? (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -215,7 +245,7 @@ export function SpacesPanel({
                           {archived ? t("editor.unarchive") : t("editor.archive")}
                         </Button>
                       ) : null}
-                      {canWrite && !onSelectSpace ? (
+                      {canWrite && !onSelectSpace && !archived ? (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -226,8 +256,47 @@ export function SpacesPanel({
                           {t("common.delete")}
                         </Button>
                       ) : null}
+                      {canWrite && archived ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("spaces.deletePermanentNamed", {
+                            name: space.name,
+                          })}
+                          onClick={() => setConfirmingPermanentId(space.id)}
+                          disabled={permanentDeleteMutation.isPending}
+                        >
+                          {t("spaces.deletePermanent")}
+                        </Button>
+                      ) : null}
                     </span>
                   </div>
+                  {confirmingPermanentId === space.id ? (
+                    <div
+                      role="group"
+                      aria-label={t("spaces.deletePermanentNamed", { name: space.name })}
+                      className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-sm"
+                    >
+                      <span>{t("spaces.confirmPermanentDelete")}</span>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => permanentDeleteMutation.mutate(space.id)}
+                        disabled={permanentDeleteMutation.isPending}
+                      >
+                        {permanentDeleteMutation.isPending
+                          ? t("common.saving")
+                          : t("spaces.deletePermanent")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setConfirmingPermanentId(null)}
+                      >
+                        {t("common.cancel")}
+                      </Button>
+                    </div>
+                  ) : null}
                   {space.outcome ? (
                     <span className="text-xs text-muted-foreground">{space.outcome}</span>
                   ) : null}
