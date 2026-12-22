@@ -216,6 +216,30 @@ never shown as a blocking modal.
   action explains that AI must be configured and that usage is counted.
 - Failed image uploads show an inline error; the document is unchanged.
 
+## Tag suggestions
+
+- The note editor has a **Suggest tags** button below the tags input for
+  members (not viewers). It calls
+  `GET /v1/workspaces/{tenant}/documents/{id}/tag-suggestions?limit=3` and
+  shows existing workspace tags as accept/reject chips. Accepting a chip
+  appends the tag name to the tags input (normal save/autosave applies);
+  rejecting dismisses it locally. Existing tags are never removed or changed
+  automatically and no tagging happens in the background (ADR
+  [0046](decisions/0046-local-tag-suggestions.md)).
+- Suggestions use only the local CPU embedding model
+  `intfloat/multilingual-e5-small`; no external AI provider, credential,
+  budget or network call is involved. The note vector reuses current chunk
+  embeddings when semantic indexing is in sync, otherwise the title and a
+  plaintext excerpt are embedded on demand. Tag vectors prefer centroids of
+  notes already carrying the tag when semantic indexing is enabled, falling
+  back to cached `topic: <tag>` name embeddings (`tag_embeddings`). Only tags
+  not already on the note are returned, ranked by cosine similarity with
+  model-calibrated thresholds (top 3 by default).
+- If the local model is unavailable the response is `degraded: true` with an
+  `embedding-unavailable` reason and the UI shows an unavailable message; the
+  note is unaffected. On-demand local embeddings are recorded in `ai_usage`
+  with feature `tag_suggestion`, estimated tokens and zero cost.
+
 ## AI assistance in the editor
 
 - AI is bring-your-own and disabled unless the workspace allows it and the

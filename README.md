@@ -29,7 +29,9 @@ resizable (drag handle and Small/Medium/Large/Original presets) with a
 Confluence-style caption below, paragraphs/headings/blockquotes can be aligned
 left, center or right, and document attachments (PDF, text, Markdown,
 Office/ODT) can be summarized on request through the configured AI provider
-(ADRs 0044 and 0045). The
+(ADRs 0044 and 0045). Existing workspace tags can be suggested for a note
+using local CPU embeddings only, with accept/reject chips and no external AI
+(ADR 0046). The
 account layer is implemented for local accounts (ADR 0039): email/password
 registration, sign-in, verification and password recovery through the
 configured SMTP server, workspace member management with e-mail invitations,

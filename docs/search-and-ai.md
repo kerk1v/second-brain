@@ -58,6 +58,13 @@ AI provider credentials or external embedding accounts.
 - **Metering:** local calls are recorded in `ai_usage` with provider `local`,
   locally estimated tokens and estimated cost `0`; they do not consume
   provider budgets.
+- **Tag suggestions:** the editor's **Suggest tags** action ranks existing
+  workspace tags by cosine similarity to the note using the same local
+  `multilingual-e5-small` model — tag centroids from synced tagged notes
+  first, cached `topic: <tag>` name embeddings as fallback. On-demand
+  embeddings record `tag_suggestion` ledger rows (cost `0`); no external
+  provider or network call is used (ADR
+  [0046](decisions/0046-local-tag-suggestions.md)).
 - **Opt-in:** semantic indexing and reranking remain owner/admin opt-in per
   workspace; reranking is off by default. Backfill shows an indexing notice.
 - **External providers' remaining role:** chat/reasoning features (Phase 5)
