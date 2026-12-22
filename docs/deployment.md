@@ -1,6 +1,7 @@
 # Deployment
 
-**Status:** Phases 1–4 are implemented and run on the k3s test cluster.
+**Status:** Phases 1–6 and post-launch features are implemented and run on the
+k3s test cluster (`secondbrain-test`, https://sb-test.kerkhoff.es).
 Production infrastructure (staging/production namespaces, secret manager
 automation, backups/PITR) remains proposed design.
 

@@ -5,7 +5,9 @@ account layer is implemented with built-in password accounts and SMTP e-mail
 (registration, verification, password recovery, member management, operator
 console, audit log, plan limits) per ADR
 [0039](decisions/0039-account-layer-local-auth-implementation.md); Stripe
-billing and optional Clerk production setup are still pending. Design in
+billing is integrated and active in test mode (ADR 0041), and legal pages,
+cookie consent and break-glass access are implemented (ADR 0042). Optional
+Clerk production setup and Stripe live mode are still pending. Design in
 [account-and-billing.md](account-and-billing.md).
 
 ## Authentication

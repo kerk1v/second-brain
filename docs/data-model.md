@@ -1,8 +1,8 @@
 # Data model
 
-**Status:** Phase 1 schema is in `services/api/migrations/versions/0001_initial.py`
-(tenants, users, memberships, documents, webhook_events with forced RLS).
-Later tables and the illustrative DDL below remain proposed.
+**Status:** schema is implemented across migrations `0001`–`0014` (forced RLS
+on tenant tables, including `tag_embeddings` and
+`attachment_summary_sessions`); the illustrative DDL below is historical.
 
 PostgreSQL with pgvector and full-text search is the source of truth. Every
 tenant-owned table carries `tenant_id uuid not null`. External search

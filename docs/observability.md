@@ -1,6 +1,6 @@
 # Observability
 
-**Status:** proposed design. No telemetry is configured yet.
+**Status:** OpenTelemetry bootstrap exists in the API and worker (service name, optional OTLP exporter); a deployed collector/backend and dashboards are not yet configured.
 
 Observability uses **OpenTelemetry** across the Next.js browser and server
 code, the Python API and workers, exported through an OpenTelemetry collector

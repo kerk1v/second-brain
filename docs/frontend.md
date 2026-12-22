@@ -1,6 +1,6 @@
 # Frontend
 
-**Status:** Phase 1 shell lives in `apps/web/` (Next.js App Router, dev/Clerk sign-in, workspace switching, notes CRUD, TanStack Query). Later-phase sections remain proposed.
+**Status:** implemented in `apps/web/` (Next.js App Router, TypeScript, Tailwind/shadcn, TanStack Query, TipTap editor, graph, search, realtime, settings, legal and operator pages) and deployed to the test cluster. Sections labelled planned describe early design.
 
 ## Stack
 

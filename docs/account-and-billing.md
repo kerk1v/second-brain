@@ -5,10 +5,11 @@
 built-in email/password registration, login, e-mail verification and password
 recovery with SMTP e-mail; workspace member management and invitations; a
 global operator console with audit log; and a Free/Pro/Team plan and quota
-engine. The test deployment runs `AUTH_MODE=local`. **Still pending:** Clerk
-production setup (optional alternative identity backend), Stripe Checkout /
-Customer Portal / webhooks, legal pages and break-glass content access.
-This page keeps the full design; implemented parts are marked below.
+engine; Stripe Checkout / Customer Portal / webhooks (ADR 0041, active in
+Stripe test mode); legal pages; and audited break-glass content access (ADR
+0042). The test deployment runs `AUTH_MODE=local`. **Still pending:** optional
+Clerk production setup and Stripe live-mode keys/webhook. This page keeps the
+full design; implemented parts are marked below.
 
 ## Why it is missing
 

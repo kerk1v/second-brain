@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed design. Nothing in this document is implemented.
+**Status:** design document; Phases 1–6 and post-launch features are implemented and deployed to the test cluster. Some planned-layout labels below remain historical.
 
 ## Goals and boundaries
 

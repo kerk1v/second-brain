@@ -1,6 +1,6 @@
 # 0038 — SaaS account layer: registration, member management, operator console, billing and email
 
-- Status: Accepted (decisions recorded); implementation not started
+- Status: Accepted; implemented via ADR 0039 (local accounts), ADR 0040 (plan catalog) and ADR 0041 (Stripe Billing); optional Clerk production setup remains unconfigured
 - Date: 2026-12-21
 - Deciders: repository owner (kerk1v)
 
@@ -35,8 +35,9 @@ exist:
 - **Billing was explicitly deferred.** ADR [0003](0003-saas-subscription-tiers.md)
   decided SaaS with subscription tiers but deferred plans, prices, limits and
   the billing provider to "before public launch"; the roadmap placed this in
-  Phase 6 (Hardening). Phase 6 has not started, so no Stripe integration, plan
-  catalog, entitlement checks or quota enforcement exists.
+  Phase 6 (Hardening). At the time of writing Phase 6 had not started, so no
+  Stripe integration, plan catalog, entitlement checks or quota enforcement
+  existed (implemented later in ADRs 0039–0041).
 - **Phases 1–5 built the knowledge product.** They delivered documents,
   editor, capture, search, realtime, graph and the AI assistant for existing
   test workspaces, leaving the commercial/account layer for Phase 6.
@@ -93,7 +94,7 @@ These are now recorded as the **account layer** workstream in Phase 6 (see
   product e-mails such as invitations, receipts and notifications; no
   third-party e-mail provider is adopted now.
 
-## Implementation outline (not started)
+## Implementation outline (implemented via ADR 0039; optional Clerk production setup remains unconfigured)
 
 1. **Clerk production setup:** real Clerk instance, application keys and
    publishable key in web and API secrets, JWT template/audience, webhook

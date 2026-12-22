@@ -466,7 +466,7 @@ confirming user action. Suggestions are shown as previews.
 
 ## Phase 5 decisions (ADR [0036](decisions/0036-phase5-ai-scope-and-orchestration.md))
 
-Recorded 2026-12-20; implementation not started.
+Recorded 2026-12-20; implemented (ADR 0037, deployed to the test cluster).
 
 - **Orchestration (Q10):** the Next.js BFF streams tokens with the Vercel AI
   SDK; the Python API builds cited context from the existing hybrid search,

@@ -1,8 +1,9 @@
 # Roadmap
 
-**Status:** Phases 1–5 and the account, billing and launch-polish portion of
-Phase 6 are implemented and deployed to the test cluster (2026-12-21). The
-remaining Phase 6 hardening and operations items below are still open.
+**Status:** Phases 1–5, the Phase 6 account/billing/launch-polish work and
+the post-launch editor, attachment and tagging features (ADRs 0033–0046) are
+implemented and deployed to the test cluster (2026-12-22). The remaining
+Phase 6 hardening and operations items below are still open.
 
 Each phase ends with tests green, docs updated and a decision log entry for
 any open question it resolves. TDD, tenant isolation and ADHD/accessibility
@@ -272,8 +273,8 @@ and confirmed note-edit actions; context is the whole workspace via hybrid
 search with citations; budgets stay optional with no default cap (warn 80%,
 block 100% when set) plus a 20 requests/minute per-user rate limit; AI
 conversations are persisted per user server-side in tenant-scoped RLS tables
-included in export and purge. Q26 (provider disclosure/legal wording) remains
-open with a proposed default in the ADR.
+included in export and purge. Q26 (provider disclosure/legal wording) is
+covered by the assistant disclosure notice and the legal pages (ADR 0042).
 
 - Provider adapters for common providers (OpenAI, Anthropic, DeepSeek, ...)
   for chat/reasoning, with model/reasoning capability metadata and usage
@@ -312,15 +313,38 @@ provides Ask/Chat/Summarize/Suggest with citations, pending-action previews
 and explicit confirmation, and Settings → AI configures the assistant switch,
 workspace/user defaults, opt-out and budgets. Export includes threads and
 usage metadata. Live provider calls need a user-supplied key; tests use fake
-transports. Remaining: Q26 disclosure/legal wording, links/next-steps
-application, tier default budgets before launch.
+transports. Remaining: links/next-steps are preview-only (not applied), and
+optional tier default budgets before launch. Q26 disclosure/legal wording is
+covered by the assistant disclosure notice and the legal pages (ADR 0042).
+
+
+Post-Phase-5 editor, attachments, alignment and tagging:
+
+- Resizable inline images with Confluence-style captions: `widthPercent` and
+  `caption` image attributes, drag handle and Small/Medium/Large/Original
+  presets, caption input, plaintext caption inclusion and realtime schema
+  mirroring (ADR [0044](decisions/0044-resizable-images-captions-document-summaries.md)).
+- Document summaries for PDF/text/Markdown/DOCX/PPTX/ODT attachments: local
+  extraction, explicit BYO-AI summary action with stored result and
+  `attachment_summary` usage ledger rows (ADR 0044).
+- Left/center/right text alignment for paragraphs, headings and blockquotes in
+  the toolbar with Yjs schema mirroring (ADR [0045](decisions/0045-text-alignment.md)).
+- Local existing-tag suggestions using `multilingual-e5-small` tag centroids
+  and cached tag-name embeddings, with accept/reject chips in the editor and
+  no external AI (ADR [0046](decisions/0046-local-tag-suggestions.md)).
+- Launch-polish fixes: NUL/control-character sanitization for PDF summary
+  prompts, AI SDK v7 system prompts passed via `instructions`, single
+  Hocuspocus websocket lifecycle (prevents duplicated collaborative content),
+  and metadata persistence on manual Save.
 
 ## Phase 6 — Hardening, mobile and operations
 
-Account-layer implementation (ADR
-[0039](decisions/0039-account-layer-local-auth-implementation.md)) is in
-progress; design and decisions are in [account-and-billing.md](account-and-billing.md)
-and ADR [0038](decisions/0038-saas-account-layer.md).
+Account-layer implementation (ADRs
+[0039](decisions/0039-account-layer-local-auth-implementation.md),
+[0040](decisions/0040-operator-plan-catalog-pricing.md),
+[0041](decisions/0041-stripe-billing-integration.md)) is implemented; design
+and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
+[0038](decisions/0038-saas-account-layer.md).
 
 **Account layer:**
 
@@ -333,7 +357,8 @@ and ADR [0038](decisions/0038-saas-account-layer.md).
 - [x] Global operator: `is_operator` flag, `/v1/admin` API and `/admin`
   console (tenants, users, usage, plan/override changes, disable/enable,
   audit log); `audit_events`; operator bootstrap from sealed deployment
-  secret. Break-glass content access remains pending.
+  secret; audited, reason-bound, time-limited break-glass content access
+  (ADR 0042).
 - [x] Plans and entitlements engine: operator-managed plan catalog
   (`plan_catalog`) with limits, monthly and yearly prices, trial days and
   active flag; create/update/delete plans and the workspace plan selector in

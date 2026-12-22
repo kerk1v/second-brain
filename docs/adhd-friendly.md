@@ -1,6 +1,6 @@
 # ADHD-friendly design
 
-**Status:** proposed product and UX principles. No UI exists yet.
+**Status:** product and UX principles; the Phase 1–6 UI implements the capture, Now/Focus, themes, quiet hours, onboarding and help principles described here (ADRs 0033–0046).
 
 Second Brain is designed for people with ADHD and for anyone who benefits from
 lower friction and less cognitive load. ADHD is not one profile: every

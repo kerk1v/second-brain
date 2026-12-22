@@ -1,6 +1,6 @@
 # 0036 — Phase 5 AI assistant: scope, orchestration, providers, history and limits
 
-- Status: Accepted decisions; implementation not started
+- Status: Accepted; implemented (see ADR 0037)
 - Date: 2026-12-20
 - Deciders: repository owner (kerk1v)
 

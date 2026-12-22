@@ -1,9 +1,9 @@
 # Testing
 
-**Status:** test strategy and implemented suites for Phases 1–4 (backend
-pytest, web Vitest, realtime Vitest; live verification on the test
-deployment). The TDD and commit rules in [AGENTS.md](../AGENTS.md) are binding from
-the first implementation commit.
+**Status:** test strategy and implemented suites for Phases 1–6 and the
+post-launch features (backend pytest, web Vitest, realtime Vitest; live
+verification on the test deployment). The TDD and commit rules in
+[AGENTS.md](../AGENTS.md) are binding from the first implementation commit.
 
 ## TDD workflow
 

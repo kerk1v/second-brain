@@ -1,6 +1,6 @@
 # Background jobs
 
-**Status:** Temporal accepted (ADR [0008](decisions/0008-job-system.md)); self-hosted Temporal server + worker in `secondbrain-test` are planned for Phase 2 (ADR [0017](decisions/0017-temporal-self-hosted-phase2.md)). No worker code exists yet.
+**Status:** Temporal accepted (ADR [0008](decisions/0008-job-system.md)); the self-hosted Temporal server and Python worker are deployed in `secondbrain-test` (Phase 2, ADR [0017](decisions/0017-temporal-self-hosted-phase2.md)).
 
 Durable background work covers indexing, embeddings, attachment processing,
 imports/exports, reminders, tenant deletion and maintenance. The job system
