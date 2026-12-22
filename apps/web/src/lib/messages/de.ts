@@ -11,7 +11,6 @@ export const de: Record<MessageKey, string> = {
   "common.signOut": "Abmelden",
   "common.optional": "(optional)",
   "auth.signInTitle": "Anmelden",
-  "auth.clerkSubtitle": "Melde dich an, um fortzufahren.",
   "auth.noWorkspace": "Du bist als {email} angemeldet, gehörst aber noch zu keinem Arbeitsbereich. Bitte einen Inhaber, dich einzuladen.",
   "workspace.unavailableTitle": "Arbeitsbereich nicht verfügbar",
   "workspace.unavailableBody": "Du hast keinen Zugriff auf diesen Arbeitsbereich, oder er existiert nicht mehr.",

@@ -11,7 +11,6 @@ export const uk: Record<MessageKey, string> = {
   "common.signOut": "Вийти",
   "common.optional": "(необов’язково)",
   "auth.signInTitle": "Вхід",
-  "auth.clerkSubtitle": "Увійдіть, щоб продовжити.",
   "auth.noWorkspace": "Ви увійшли як {email}, але ще не належите до жодного робочого простору. Попросіть власника запросити вас.",
   "workspace.unavailableTitle": "Робочий простір недоступний",
   "workspace.unavailableBody": "У вас немає доступу до цього робочого простору, або він більше не існує.",

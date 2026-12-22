@@ -12,12 +12,11 @@ workspace plus a shared one) and switches between them in the UI.
 
 - Each workspace has a stable `tenant_id` (UUID) and a human-readable slug.
 - A personal workspace is created for each new user.
-- **Clerk Organizations** map one-to-one to tenants. Clerk is the identity
-  provider; Postgres owns authorization data used by the API.
-- Clerk webhooks mirror users, organizations and memberships into Postgres.
-  Webhook handlers are signature-verified, idempotent and audited. The API
-  still resolves membership from Postgres on every request; token claims alone
-  are never sufficient authorization.
+- Workspaces and users are app-owned in Postgres; the built-in local account
+  system is the only identity path. There is no external identity provider.
+- Users register with email and password; sessions are API-issued JWTs held
+  in an httpOnly cookie. The API resolves membership from Postgres on every
+  request; token claims alone are never sufficient authorization.
 - Users can be in multiple tenants. The active tenant is part of the session
   and is re-validated server-side on every request.
 
@@ -46,8 +45,8 @@ Rules:
 
 Tenant isolation is enforced at every layer; no single layer is trusted alone.
 
-1. **Session and token.** Clerk session identifies the user and active
-   organization. The API uses an audience-scoped short-lived JWT.
+1. **Session and token.** The local login route establishes an httpOnly
+   session cookie; the API accepts an audience-scoped short-lived JWT.
 2. **API authorization.** Membership and role are resolved from Postgres; the
    tenant comes from the authenticated context, not from client input.
 3. **Database RLS.** Forced row-level security on every tenant-owned table,
@@ -154,10 +153,9 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 
 ## Tenant lifecycle
 
-- **Provision:** creating a user or organization creates or links a tenant
-  and an owner membership idempotently from Clerk events. The in-app member
-  management UI and operator console are **not implemented yet** (ADR
-  [0038](decisions/0038-saas-account-layer.md), [account-and-billing.md](account-and-billing.md)).
+- **Provision:** registering a user creates a personal workspace and an owner
+  membership immediately. Members, invitations and roles are managed in the
+  app (ADR [0039](decisions/0039-account-layer-local-auth-implementation.md)).
 - **Rename/settings:** owner/admin only; audited.
 - **Suspend:** blocks API writes and realtime token issuance; reads may be
   restricted depending on the reason. Operator action, audited.

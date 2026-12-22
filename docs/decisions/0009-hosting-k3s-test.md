@@ -30,11 +30,10 @@ Open question: Q14.
   `helm.sh/resource-policy: keep`.
 - **Secrets:** generated randomly and committed only as SealedSecrets sealed to
   the in-cluster controller (namespace `secondbrain-test`).
-- **Auth on the test deployment:** Phase 1 ships Clerk verification and
-  webhook sync, but no Clerk account credentials exist for this deployment.
-  The test namespace therefore runs `AUTH_MODE=dev` (explicitly non-production
-  test sign-in with seeded workspaces). Real Clerk mode is enabled by supplying
-  the Clerk environment variables; production must never use dev auth.
+- **Auth on the test deployment:** Phase 1 initially ran `AUTH_MODE=dev`
+  (explicitly non-production test sign-in with seeded workspaces). The
+  deployment now runs built-in local accounts (`AUTH_MODE=local`, ADR 0039);
+  production must never use dev auth.
 
 ## Consequences
 
@@ -42,9 +41,8 @@ Open question: Q14.
   and GHCR conventions; no cluster-wide changes are required.
 - The test URL is public, so it contains only seeded demo data and a visible
   test-mode sign-in. Do not put real user data in `secondbrain-test`.
-- Switching to Clerk requires providing `CLERK_ISSUER`, `CLERK_JWKS_URL` (or
-  derive from issuer), `CLERK_AUDIENCE`, `CLERK_SECRET_KEY`,
-  `CLERK_WEBHOOK_SECRET` and the web publishable/secret keys.
+- Production requires `AUTH_MODE=local`, an SMTP mail server, operator
+  bootstrap credentials and a non-default `DEV_SESSION_SECRET`.
 
 ## Verification
 

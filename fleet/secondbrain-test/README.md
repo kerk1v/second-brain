@@ -51,8 +51,7 @@ sealed in `secondbrain-accounts`). The operator account
 `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD`; its credentials are kept
 only in the owner's local, gitignored `.local/admin-credentials.txt`.
 `AUTH_MODE=dev` (open e-mail sign-in) remains available for tests and is
-rejected in production; Clerk mode remains supported in code but is not
-configured here.
+rejected in production. User management is local to the application.
 
 This is a public URL. Store only test data in this namespace.
 

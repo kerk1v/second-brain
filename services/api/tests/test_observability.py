@@ -27,4 +27,3 @@ async def test_openapi_schema_exposes_document_routes(client) -> None:
     assert "/healthz" in schema["paths"]
     assert "/v1/me" in schema["paths"]
     assert "/v1/workspaces/{tenant_id}/documents" in schema["paths"]
-    assert "/v1/webhooks/clerk" in schema["paths"]

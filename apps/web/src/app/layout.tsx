@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
 import type { ReactNode } from "react";
-import { isClerkEnabled } from "@/lib/auth-mode";
 import { CookieConsent } from "@/components/cookie-consent";
 import { PwaRegister } from "@/components/pwa-register";
 import { I18nProvider } from "@/lib/i18n";
@@ -17,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const content = (
+  return (
     <html lang="en">
       <body>
         <Providers>
@@ -30,12 +28,4 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </body>
     </html>
   );
-  if (isClerkEnabled()) {
-    return (
-      <ClerkProvider publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}>
-        {content}
-      </ClerkProvider>
-    );
-  }
-  return content;
 }

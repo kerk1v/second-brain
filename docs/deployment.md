@@ -42,11 +42,10 @@ typecheck/tests/bundle, and Fleet bundle validation.
 Operational details, secret rotation and backup commands are in
 [fleet/secondbrain-test/README.md](../fleet/secondbrain-test/README.md).
 
-Clerk mode is implemented in code and covered by tests with generated keys,
-but the test deployment cannot use it until real Clerk credentials are
-provided (`AUTH_MODE=clerk` plus Clerk issuer/audience/JWKS/webhook and
-web publishable/secret keys). Production must not use dev auth
-(`APP_ENV=production` rejects it).
+Accounts are app-owned and local (`AUTH_MODE=local`): email/password
+registration, verification and password recovery are implemented in the API
+with sessions delivered as httpOnly cookies through the BFF. Production must
+not use dev auth (`APP_ENV=production` rejects it).
 
 ## Phase 2 deployment (implemented in `secondbrain-test`)
 
@@ -147,8 +146,8 @@ web publishable/secret keys). Production must not use dev auth
 - **Local models:** CPU `intfloat/multilingual-e5-small` (embeddings) and
   `ms-marco-MiniLM-L-6-v2` (reranking), run by the API/worker (no GPU, no
   external provider, model weights on a persistent cache volume).
-- **External:** Clerk for auth. External AI providers are not bundled or
-  provisioned by the platform; when enabled for chat/reasoning (Phase 5),
+- **External:** External AI providers are not bundled or provisioned by the
+  platform; when enabled for chat/reasoning (Phase 5),
   requests use user/tenant-configured providers (OpenAI, Anthropic, DeepSeek).
   Embeddings and reranking are local only. The deployment stores only the
   credential-encryption key and provider registry/price catalog config.
@@ -168,7 +167,7 @@ Indicative groups:
 | --- | --- |
 | Core | `APP_ENV`, `APP_BASE_URL`, `API_BASE_URL` |
 | Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
-| Auth | `AUTH_MODE` (`local` in the test deployment, `clerk` optional, `dev` test-only), `LOCAL_ALLOW_SIGNUP`, `PASSWORD_MIN_LENGTH`, `LOGIN_MAX_FAILED_ATTEMPTS`, `LOGIN_LOCKOUT_SECONDS`; Clerk mode: `CLERK_ISSUER`, `CLERK_JWKS_URL`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE` |
+| Auth | `AUTH_MODE` (`local` in the test deployment, `dev` test-only), `LOCAL_ALLOW_SIGNUP`, `PASSWORD_MIN_LENGTH`, `LOGIN_MAX_FAILED_ATTEMPTS`, `LOGIN_LOCKOUT_SECONDS`, `DEV_SESSION_SECRET` |
 | E-mail (SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` — test deployment uses mailcow `mail.spainip.es:587` with mailbox `secondbrain@conxtor.com` (sealed in `secondbrain-accounts`) |
 | Operator bootstrap | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` — creates/updates the verified operator account with a personal workspace at startup; sealed in `secondbrain-accounts` in the test deployment |
 | Billing (Stripe, ADR 0041) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (optional `secondbrain-stripe` Secret in `secondbrain-test`; omitted -> billing-not-configured), optional `STRIPE_API_BASE_URL`, `STRIPE_PORTAL_RETURN_URL`, `STRIPE_TIMEOUT_SECONDS`, `STRIPE_WEBHOOK_TOLERANCE_SECONDS`; webhook URL `https://sb-test.kerkhoff.es/api/webhooks/stripe` |
@@ -236,11 +235,11 @@ Rules:
 
 - TLS everywhere; database, search engine and internal services on private
   networks.
-- Outbound allowlist for Clerk, S3/Silo, realtime, job system and registered
+- Outbound allowlist for S3/Silo, realtime, job system, SMTP and registered
   AI provider endpoints (selected by users/tenants); no arbitrary outbound
   provider URLs unless custom endpoints are approved.
 - Inbound only web and BFF on HTTPS; webhook endpoints verify signatures
-  (Clerk, realtime, job system).
+  (Stripe, realtime, job system).
 - Security headers (CSP, HSTS, frame ancestors) set at the web edge; calibrate
   CSP for the TipTap editor and realtime websockets.
 - No directory listing or public bucket access.

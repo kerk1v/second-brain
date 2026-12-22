@@ -38,9 +38,8 @@ Build the smallest vertical slice with isolation and tests from commit one.
   deferred).
 - [x] Python API skeleton: config, health, OpenAPI, structured errors, OTel
   bootstrap (OTLP export optional, self-hosted collector target).
-- [x] Clerk integration, webhook sync of users/organizations/memberships into
-  Postgres (unit-tested with generated keys; no real Clerk credentials yet, so
-  the test deployment uses explicit dev auth).
+- [x] Initial session auth foundation (later replaced by built-in local
+  accounts in ADR 0039); the test deployment initially uses explicit dev auth.
 - [x] Tenant model, roles, tenant-scoped transaction helper, forced RLS policies,
   schema introspection guard and the tenant isolation test suite.
 - [x] Minimal Next.js app shell with sign-in and workspace switching.
@@ -52,9 +51,8 @@ the API/UI, and the isolation, authorization and migration suites pass in CI.
 
 Status: API and web tests pass locally and in CI (47 backend, 20 web);
 public CRUD and cross-tenant denial verified against https://sb-test.kerkhoff.es.
-Remaining before calling the phase fully done in production terms: real Clerk
-credentials and live webhook verification, Playwright smoke suite, and user
-acceptance of the test deployment.
+Remaining before calling the phase fully done in production terms: Playwright
+smoke suite and user acceptance of the test deployment.
 
 ## Phase 2 — Editor, capture and attachments MVP (implemented, deployed to test)
 
@@ -98,7 +96,7 @@ capture/Inbox, FTS search, Silo attachment presign/upload/confirm, preview
 generation through Temporal outbox relay + worker, reminder delivery through
 Temporal, and workspace export. Remaining caveats: virus scanning is deferred
 per ADR 0016; Capacitor native projects are configured but not built here (no
-mobile SDK); real Clerk credentials are still absent so test uses dev auth.
+mobile SDK); the test deployment uses local accounts (ADR 0039).
 
 ## Phase 3 — Realtime, collaboration and offline editing (implemented)
 
@@ -371,8 +369,6 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
   billing UI, optional `secondbrain-stripe` secret wiring. Activated in Stripe
   test mode on `secondbrain-test` (restricted test key + webhook signing
   secret sealed); live mode awaits live keys and a live webhook endpoint.
-- [ ] Optional Clerk production setup as an alternative identity backend
-  (Clerk mode remains supported in code; not configured in this deployment).
 - [x] Legal and support (ADR [0042](decisions/0042-launch-polish-i18n-legal-support.md)):
   imprint, terms with disclaimer, privacy policy, cookie policy with consent
   banner, subprocessor list (mail server, Stripe, hosting, user-chosen AI

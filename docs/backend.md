@@ -30,7 +30,7 @@ services/api/
   app/
     main.py              app factory, middleware, lifespan
     config.py            typed settings from environment
-    auth/                Clerk JWT verification, membership resolution, tenant context
+    auth/                local session JWT verification, membership resolution, tenant context
     tenancy/             tenant context manager, RLS transaction helper
     documents/           routes, service, repository
     versions/
@@ -54,9 +54,9 @@ headers to guess tenant identity.
 
 ## Request lifecycle
 
-1. **Authenticate.** Verify the bearer JWT (Clerk-issued, audience-scoped for
-   this API) against cached JWKS. Extract subject (user) and active
-   organization (tenant) claims, but do not trust them as authorization.
+1. **Authenticate.** Verify the API-issued, audience-scoped bearer JWT with
+   the configured signing secret. Extract the subject (user) claim, but do not
+   trust it as authorization.
 2. **Resolve membership.** Load the membership for `(user_id, tenant_id)` from
    Postgres. Missing, disabled or removed membership means `403`/`401`.
 3. **Bind tenant context.** Open a transaction and execute
@@ -114,8 +114,9 @@ headers to guess tenant identity.
 - Service-to-service calls (workers, internal callbacks) use a dedicated
   service identity with mTLS or signed service tokens, scoped to the minimum
   actions needed. They still run through tenant context.
-- Clerk webhooks are verified by signature, deduplicated by event ID and
-  applied idempotently to mirror users and memberships.
+- Accounts, workspace memberships and invitations are managed inside the API
+  (registration, verification, password recovery, member management and
+  operator console) with no external identity service.
 
 ## Persistence rules
 

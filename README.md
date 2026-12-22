@@ -103,7 +103,7 @@ Detailed phase checklists and exit criteria are in
 | Realtime | Yjs + self-hosted Hocuspocus server (`services/realtime`) |
 | Graph | Cytoscape.js with accessible list fallback |
 | AI | Vercel AI SDK (Next.js BFF) with BYO providers: OpenAI, Anthropic, DeepSeek, Google Gemini, Mistral, OpenRouter; local CPU embeddings/reranking; `ai_usage` ledger |
-| Auth | Local password accounts (`AUTH_MODE=local`); Clerk mode exists in code but is not configured |
+| Auth | Built-in local password accounts (`AUTH_MODE=local`); sessions issued by the API, no external identity provider |
 | Jobs | Temporal (self-hosted server + Python worker) |
 | Mobile | PWA + Capacitor wrapper |
 | Observability | OpenTelemetry bootstrap in API/worker (collector/backend not yet deployed) |
@@ -189,7 +189,7 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 - [docs/roadmap.md](docs/roadmap.md) — phased delivery with checklists and exit criteria
 - [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — daily social dashboard (not implemented)
 - [docs/open-questions.md](docs/open-questions.md) — decision log and remaining questions
-- [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0049
+- [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0051
 - [docs/glossary.md](docs/glossary.md) — shared terminology
 
 ## Pending work
@@ -197,7 +197,6 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 **Phase 6 hardening and operations** (see
 [docs/roadmap.md](docs/roadmap.md#phase-6--hardening-mobile-and-operations)):
 
-- Optional Clerk production setup (alternative identity backend; code exists, not configured).
 - Stripe live mode: live keys, live webhook endpoint and one real payment test.
 - Backup + restore drill for PostgreSQL and Silo; PITR verification.
 - Production infrastructure: separate staging/production namespace,

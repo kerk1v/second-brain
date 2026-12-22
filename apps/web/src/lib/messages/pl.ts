@@ -11,7 +11,6 @@ export const pl: Record<MessageKey, string> = {
   "common.signOut": "Wyloguj się",
   "common.optional": "(opcjonalnie)",
   "auth.signInTitle": "Zaloguj się",
-  "auth.clerkSubtitle": "Zaloguj się, aby kontynuować.",
   "auth.noWorkspace": "Jesteś zalogowany jako {email}, ale nie należysz jeszcze do żadnej przestrzeni roboczej. Poproś właściciela o zaproszenie.",
   "workspace.unavailableTitle": "Przestrzeń robocza niedostępna",
   "workspace.unavailableBody": "Nie masz dostępu do tej przestrzeni roboczej lub ona już nie istnieje.",

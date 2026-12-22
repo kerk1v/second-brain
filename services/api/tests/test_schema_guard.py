@@ -142,7 +142,48 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0015_para_code"
+    assert revision == "0016_remove_external_identity"
+
+
+async def test_identity_schema_is_local_only(admin_engine) -> None:
+    async with admin_engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "select table_name, column_name from information_schema.columns "
+                    "where table_schema = 'public' and table_name in ('users', 'tenants')"
+                )
+            )
+        ).all()
+    columns: dict[str, set[str]] = {}
+    for table_name, column_name in rows:
+        columns.setdefault(table_name, set()).add(column_name)
+    assert columns["users"] == {
+        "id",
+        "email",
+        "display_name",
+        "password_hash",
+        "email_verified_at",
+        "is_operator",
+        "failed_login_attempts",
+        "locked_until",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+    }
+    assert columns["tenants"] == {
+        "id",
+        "slug",
+        "name",
+        "settings",
+        "stripe_customer_id",
+        "stripe_subscription_id",
+        "billing_interval",
+        "current_period_end",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+    }
 
 
 async def test_document_chunks_embedding_is_local_384_dimensions(admin_engine) -> None:

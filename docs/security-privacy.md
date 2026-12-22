@@ -6,30 +6,27 @@ account layer is implemented with built-in password accounts and SMTP e-mail
 console, audit log, plan limits) per ADR
 [0039](decisions/0039-account-layer-local-auth-implementation.md); Stripe
 billing is integrated and active in test mode (ADR 0041), and legal pages,
-cookie consent and break-glass access are implemented (ADR 0042). Optional
-Clerk production setup and Stripe live mode are still pending. Design in
-[account-and-billing.md](account-and-billing.md).
+cookie consent and break-glass access are implemented (ADR 0042). Stripe live
+mode is still pending. Identity is local to the application (ADR 0051). Design
+in [account-and-billing.md](account-and-billing.md).
 
 ## Authentication
 
-- **Clerk** handles sign-in, sessions, organizations and invitations.
-- The web app holds the Clerk session; the Python API accepts only
-  short-lived, audience-scoped JWTs minted for API access. Issuer, audience,
-  signature and expiry are verified against cached JWKS.
-- Clerk webhooks are verified by signature, deduplicated by event ID and
-  applied idempotently to mirror users, organizations and memberships.
+- **Built-in local accounts (ADRs 0039, 0051):** the API owns email/password
+  registration, login, e-mail verification and password recovery (scrypt
+  hashes, 10-character minimum, lockout after 5 failed attempts). There is no
+  external identity provider.
+- Sessions are API-issued, audience-scoped short-lived JWTs stored in an
+  httpOnly `sb_session` cookie by the Next.js BFF and forwarded as bearer
+  tokens; signature, issuer, audience and expiry are verified by the API.
+- Verification and reset tokens are random, stored hashed, single-use and
+  time-limited (24 h / 1 h); e-mails go through the owner's SMTP server.
 - Membership is re-resolved from Postgres on every request; token claims
   alone never authorize access.
 - Session revocation and membership changes take effect on the next API
-  request; realtime tokens are short-lived and revoked where the provider
-  supports it.
-- Multi-factor authentication and session lifetime policies are configured
-  in Clerk; their settings are verified before launch.
-- **Built-in local accounts (ADR 0039):** the test deployment runs
-  `AUTH_MODE=local` with email/password accounts (scrypt hashes, 10-character
-  minimum, lockout after 5 failures), hashed single-use verification and reset
-  tokens, and SMTP delivery through the owner's mail server. Clerk mode
-  remains supported in code as an alternative identity backend.
+  request; realtime tokens are short-lived and scoped to one room.
+- `AUTH_MODE=dev` (open e-mail sign-in) remains available for tests only and
+  is rejected when `APP_ENV=production`.
 
 ## Authorization
 
@@ -55,7 +52,7 @@ shipping-blocking defect and a security incident.
 | Class | Examples | Handling |
 | --- | --- | --- |
 | Workspace content | Note titles, BlockNote JSON, plaintext, chunks, attachment bytes, extracted text | Encrypted in transit and at rest; accessible only to workspace members per role; included in export/delete; never logged or sent to analytics. |
-| Account data | Clerk user ID, email, display name, memberships | Minimal mirror in Postgres; access restricted; exported/deleted with account rules. |
+| Account data | User ID, email, display name, password hash, memberships | Stored in Postgres; access restricted; exported/deleted with account rules; never logged. |
 | Operational metadata | IDs, timestamps, sizes, sync state, usage counts | Internal; access controlled; can appear in telemetry without content. |
 | Security/audit | Audit events, IP hashes | Append-only; restricted access; retained with the workspace (ADR 0004); removed on tenant deletion unless legal hold applies. |
 | Secrets | BYO user/tenant AI provider credentials, DB URLs, signing keys | Secret store or application-encrypted at rest; never committed, logged, exported or sent to browsers. |
@@ -94,8 +91,8 @@ shipping-blocking defect and a security incident.
   or delete their credentials; owners/admins can rotate/delete tenant
   credentials. Verification uses a minimal provider call.
 - The web browser receives no long-lived service or provider credentials;
-  only the Clerk session, short-lived presigned URLs, scoped realtime tokens
-  and permitted AI model/reasoning choices.
+  only the httpOnly local session cookie, short-lived presigned URLs, scoped
+  realtime tokens and permitted AI model/reasoning choices.
 
 ## Application security
 
@@ -107,8 +104,8 @@ shipping-blocking defect and a security incident.
   are sanitized on render and save; markdown links restricted to safe
   schemes; user-uploaded SVG/HTML served from a sandboxed origin or with
   strict sandbox headers.
-- **CSRF/CORS:** same-site cookies and Clerk session handling; API accepts
-  bearer tokens from the BFF; CORS limited to the app origin.
+- **CSRF/CORS:** httpOnly, SameSite=Lax session cookies; the API accepts
+  bearer tokens only from the BFF; CORS is limited to the app origin.
 - **Headers:** HSTS, frame-ancestors, nosniff, referrer policy and a tuned CSP
   including websocket origins for realtime.
 - **SSRF:** link previews and URL fetching are not enabled in v1; if added,
@@ -134,7 +131,7 @@ shipping-blocking defect and a security incident.
 | Threat | Primary mitigations |
 | --- | --- |
 | Cross-tenant read/write | Forced RLS, composite FKs, membership checks, tenant-scoped tokens for realtime/jobs/AI, isolation test suite |
-| Stolen session or token | Short-lived credentials, HTTPS, httpOnly cookies via Clerk, token TTL, revocation |
+| Stolen session or token | Short-lived credentials, HTTPS, httpOnly same-site cookies, token TTL, revocation |
 | Malicious attachment | Strict MIME allowlist, content inspection, sandboxed delivery and CSP for active types, size/rate limits; virus scan + quarantine required before production (deferred in Phase 2, ADR 0016) |
 | XSS via note content or SVG | Schema validation, sanitization, sandboxed serving, CSP |
 | Prompt injection via notes | Untrusted-data framing, limited/read-only tools, confirmation for writes, citations |
@@ -160,8 +157,8 @@ shipping-blocking defect and a security incident.
   restore and confirmed permanent delete, which removes data and stored
   attachments; an automatic grace-window purge is still to be added. Workspace
   deletion triggers a purge across all stores, audited on completion.
-- **Subprocessors:** Clerk (auth), Silo/S3 hosting, realtime provider, job
-  platform, observability backend. Embeddings and reranking for search run
+- **Subprocessors:** Silo/S3 hosting, SMTP mail server, Stripe billing,
+  realtime provider, job platform, observability backend. Embeddings and reranking for search run
   **locally on the deployment's CPU** (`intfloat/multilingual-e5-small` and
   `ms-marco-MiniLM-L-6-v2`, ADRs [0029](decisions/0029-local-embeddings-e5-small.md),
   [0030](decisions/0030-local-reranker-ms-marco-minilm.md)); note chunks,
@@ -179,7 +176,8 @@ shipping-blocking defect and a security incident.
   requested feature and never makes unsolicited AI calls. Workspaces can
   disable AI entirely, and users can decline personal configuration.
 - **Analytics:** minimal, aggregate, no note content; opt-in where required.
-- **Residency:** data location depends on hosting, Clerk, realtime and jobs;
+- **Residency:** data location depends on hosting, SMTP, Stripe, realtime and
+  jobs;
   embeddings and reranking stay on the deployment (local models, ADRs
   0029/0030); AI chat content additionally goes to the user/tenant-selected
   provider and its region. Document before launch.
@@ -195,24 +193,23 @@ shipping-blocking defect and a security incident.
 
 ## Accounts, operator access and billing
 
-- **Identity:** Clerk owns sign-up, sign-in, password recovery, verification,
-  MFA and OAuth; e-mails go through the owner's SMTP/IMAP server configured
-  in Clerk. The API validates Clerk JWTs and syncs users, organizations and
-  memberships via signed webhooks.
+- **Identity:** the API owns sign-up, sign-in, password recovery, e-mail
+  verification and sessions with built-in local accounts; verification and
+  reset e-mails go through the owner's SMTP server. No external identity
+  processor receives account data.
 - **Members:** owner/admin invite, change roles and remove members through
-  the app's Members page, which calls the Clerk Backend API server-side
-  through the Next.js BFF; the last owner cannot be removed. (Not implemented
-  yet.)
+  the app's Members page; invitations use single-use e-mailed tokens; the
+  last owner cannot be removed or demoted.
 - **Global operator:** a separate, app-owned operator capability (not a
   tenant role) gives a small set of accounts an `/admin` console for tenant
   and user metadata, usage/quotas, plan overrides and feature flags. Operators
   do not read note content routinely; any content access requires an
   explicit, time-limited, audited break-glass action. All operator actions
-  are written to `audit_events`. (Not implemented yet; see ADR 0038.)
+  are written to `audit_events`.
 - **Billing:** Stripe Billing (Checkout, Customer Portal, signed idempotent
   webhooks) with Free/Pro/Team plans and a 14-day Pro trial; quotas are
   enforced server-side and downgrades never delete data. Stripe secrets are
-  deployment secrets. (Not implemented yet.)
+  deployment secrets.
 
 ## Audit logging
 

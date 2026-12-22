@@ -40,7 +40,6 @@ async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> Non
             await conn.execute(
                 insert(users).values(
                     id=user_id,
-                    clerk_user_id=f"local:{user_id}",
                     email=email,
                     display_name=email.split("@", 1)[0],
                     password_hash=hash_password(password),

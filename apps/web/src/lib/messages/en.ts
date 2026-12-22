@@ -9,7 +9,6 @@ export const en = {
   "common.signOut": "Sign out",
   "common.optional": "(optional)",
   "auth.signInTitle": "Sign in",
-  "auth.clerkSubtitle": "Sign in to continue.",
   "auth.noWorkspace": "You are signed in as {email}, but you do not belong to a workspace yet. Ask a workspace owner to invite you.",
   "workspace.unavailableTitle": "Workspace not available",
   "workspace.unavailableBody": "You do not have access to this workspace, or it no longer exists.",

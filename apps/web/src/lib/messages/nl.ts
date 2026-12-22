@@ -11,7 +11,6 @@ export const nl: Record<MessageKey, string> = {
   "common.signOut": "Afmelden",
   "common.optional": "(optioneel)",
   "auth.signInTitle": "Inloggen",
-  "auth.clerkSubtitle": "Log in om verder te gaan.",
   "auth.noWorkspace": "Je bent ingelogd als {email}, maar hoort nog bij geen enkele werkruimte. Vraag een eigenaar om je uit te nodigen.",
   "workspace.unavailableTitle": "Werkruimte niet beschikbaar",
   "workspace.unavailableBody": "Je hebt geen toegang tot deze werkruimte, of hij bestaat niet meer.",

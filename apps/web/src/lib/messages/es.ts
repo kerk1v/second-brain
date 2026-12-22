@@ -11,7 +11,6 @@ export const es: Record<MessageKey, string> = {
   "common.signOut": "Cerrar sesión",
   "common.optional": "(opcional)",
   "auth.signInTitle": "Iniciar sesión",
-  "auth.clerkSubtitle": "Inicia sesión para continuar.",
   "auth.noWorkspace": "Has iniciado sesión como {email}, pero aún no perteneces a ningún espacio. Pide a un propietario que te invite.",
   "workspace.unavailableTitle": "Espacio de trabajo no disponible",
   "workspace.unavailableBody": "No tienes acceso a este espacio o ya no existe.",

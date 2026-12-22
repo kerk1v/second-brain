@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.accounts.audit import record_audit
 from app.accounts.security import hash_password, hash_token, new_token, verify_password
 from app.auth.dependencies import get_engine, get_principal, get_settings
-from app.auth.dev import create_dev_token
 from app.auth.principal import Principal
 from app.auth.seed import unique_tenant_slug
+from app.auth.tokens import create_session_token
 from app.email.sender import send_email_safely
 from app.errors import ProblemException
 from app.ids import new_uuid7
@@ -96,7 +96,7 @@ def _session(
     settings, created: bool,
 ) -> SessionResponse:  # noqa: ANN001
     return SessionResponse(
-        access_token=create_dev_token(user_id, settings),
+        access_token=create_session_token(user_id, settings),
         expires_in=settings.dev_session_ttl_seconds,
         created=created,
         user=UserPayload(
@@ -203,7 +203,6 @@ async def register(payload: RegisterRequest, request: Request) -> SessionRespons
         await conn.execute(
             insert(users).values(
                 id=user_id,
-                clerk_user_id=f"local:{user_id}",
                 email=email,
                 display_name=display_name,
                 password_hash=hash_password(payload.password),

@@ -32,10 +32,10 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `tenants` | `id`, `slug`, `name`, `created_at`, `deleted_at`, `settings jsonb` | One row per workspace/organization. `slug` unique among active tenants. `settings` includes AI policy (enabled, tenant keys allowed, personal keys allowed, default model/reasoning, budgets). |
-| `users` | `id`, `clerk_user_id` unique, `email`, `display_name`, `created_at`, `deleted_at` | Global identity mirrored from Clerk. |
-| `memberships` | `(tenant_id, user_id)` PK, `role`, `status`, `created_at`, `updated_at` | Roles: `owner`, `admin`, `member`, `viewer`. Synced from Clerk organizations and webhooks. |
+| `users` | `id`, `email`, `display_name`, `created_at`, `deleted_at` | Local account identity. |
+| `memberships` | `(tenant_id, user_id)` PK, `role`, `status`, `created_at`, `updated_at` | Roles: `owner`, `admin`, `member`, `viewer`. Managed in-app. |
 | `user_workspace_preferences` | `(tenant_id, user_id)` PK, `settings jsonb` | Per-user, per-workspace ADHD/accessibility preferences and AI defaults (provider config, model, reasoning effort). |
-| `tenant_invitations` | `id`, `tenant_id`, `email`, `role`, `status`, `expires_at` | Mirror/audit of invitations if managed in Clerk; never stores secret tokens in plain text. |
+| `tenant_invitations` | `id`, `tenant_id`, `email`, `role`, `status`, `expires_at` | App-owned workspace invitations; never stores secret tokens in plain text. |
 
 ## Knowledge content
 

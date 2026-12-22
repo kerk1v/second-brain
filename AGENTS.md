@@ -125,7 +125,7 @@ Every feature must preserve these from its first line of code:
 
 ### 6. Security and secrets
 
-- Never commit API keys, Clerk secrets, database URLs, S3 credentials,
+- Never commit API keys, SMTP passwords, database URLs, S3 credentials,
   realtime provider keys or AI provider keys. Examples use placeholders only.
   User/tenant AI provider credentials are encrypted server-side, write-only
   through the API, excluded from exports, and never logged.

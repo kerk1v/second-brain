@@ -1,7 +1,5 @@
 import type { ThemeId } from "@/lib/themes";
 
-export type AuthMode = "dev" | "clerk";
-
 export interface User {
   id: string;
   email: string;

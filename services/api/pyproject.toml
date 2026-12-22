@@ -21,7 +21,6 @@ dependencies = [
   "pydantic-settings>=2.5,<3",
   "pyjwt[crypto]>=2.9,<3",
   "sqlalchemy[asyncio]>=2.0.35,<3",
-  "svix>=1.40,<2",
   "temporalio>=1.38.0",
   "uvicorn[standard]>=0.30,<1",
 ]

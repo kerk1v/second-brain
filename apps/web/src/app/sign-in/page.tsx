@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { ClerkSignIn } from "@/components/clerk-sign-in";
 import { DevSignIn } from "@/components/dev-sign-in";
 import { LocalSignIn } from "@/components/local-auth";
 import { getAuthMode } from "@/lib/auth-mode";
@@ -18,9 +17,6 @@ export default async function SignInPage() {
     redirect("/app");
   }
   const authMode = getAuthMode();
-  if (authMode === "clerk") {
-    return <ClerkSignIn />;
-  }
   if (authMode === "local") {
     let allowSignup = true;
     try {

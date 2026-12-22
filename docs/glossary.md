@@ -1,9 +1,9 @@
 # Glossary
 
-- **Tenant / workspace** — an isolated knowledge space. One Clerk Organization
-  maps to one tenant. All data belongs to exactly one tenant.
-- **User** — a person authenticated via Clerk. A user can be a member of
-  multiple tenants.
+- **Tenant / workspace** — an isolated knowledge space. One workspace
+  corresponds to one tenant. All data belongs to exactly one tenant.
+- **User** — a person with a local account authenticated by email and
+  password. A user can be a member of multiple tenants.
 - **Membership** — the link between a user and a tenant, with a role
   (`owner`, `admin`, `member`, `viewer`) and status.
 - **Tenant context** — the transaction-local setting (`app.tenant_id`) that

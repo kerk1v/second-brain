@@ -11,7 +11,6 @@ export const ru: Record<MessageKey, string> = {
   "common.signOut": "Выйти",
   "common.optional": "(необязательно)",
   "auth.signInTitle": "Вход",
-  "auth.clerkSubtitle": "Войдите, чтобы продолжить.",
   "auth.noWorkspace": "Вы вошли как {email}, но ещё не принадлежите ни к одному рабочему пространству. Попросите владельца пригласить вас.",
   "workspace.unavailableTitle": "Рабочее пространство недоступно",
   "workspace.unavailableBody": "У вас нет доступа к этому рабочему пространству, или оно больше не существует.",

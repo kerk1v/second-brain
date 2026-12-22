@@ -21,7 +21,6 @@ The architecture optimizes for:
 ```mermaid
 flowchart LR
   U[User browser / PWA] -->|HTTPS| WEB[Next.js web app + BFF]
-  WEB -->|OIDC session| CLERK[Clerk auth]
   WEB -->|JWT over HTTPS| API[Python API]
   WEB -->|realtime token + sync| RT[Realtime: self-hosted Hocuspocus/Yjs]
   WEB -->|route handlers| AI[Server-side AI execution: Vercel AI SDK]
@@ -46,7 +45,7 @@ flowchart LR
 
 | Component | Responsibility |
 | --- | --- |
-| Next.js web app | UI, TipTap (ProseMirror) editor with inline attachment images, graph view, capture flows, PWA shell. Holds the Clerk session and renders server components. |
+| Next.js web app | UI, TipTap (ProseMirror) editor with inline attachment images, graph view, capture flows, PWA shell. Holds the httpOnly session cookie and renders server components. |
 | Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. Provider credentials are never exposed to the browser; AI calls use user/tenant-configured providers and record usage through the API. |
 | Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, local query embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md)), BYO provider configuration and AI usage ledger. |
 | Python workers | Indexing (non-AI), opt-in local embedding jobs (multilingual-e5-small, CPU), search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
@@ -54,7 +53,7 @@ flowchart LR
 | S3 bucket (Silo) | Attachment objects and generated previews, keyed by tenant. |
 | Search engine (optional) | Typo-tolerant instant search projection of Postgres data. Never the source of truth. |
 | Realtime provider | Yjs document sync, presence and cursors. Persists collaboration updates; snapshots flow back into Postgres. |
-| Clerk | Authentication and organization membership. Synced into Postgres as tenant memberships. |
+| Local accounts | Built-in email/password registration, login, verification and password recovery; users, workspaces and memberships are owned by Postgres and issued API session tokens. |
 | Local models | CPU-only ONNX models via fastembed/ONNX Runtime: `intfloat/multilingual-e5-small` (384 dims, MIT) for chunk and query embeddings and `ms-marco-MiniLM-L-6-v2` for optional reranking; run in-process by the API and workers. No external calls, no credentials, no per-token cost; weights are cached on a volume (ADR [0029](decisions/0029-local-embeddings-e5-small.md), [0030](decisions/0030-local-reranker-ms-marco-minilm.md)). |
 | AI providers | Bring-your-own external providers configured by a tenant admin or user for chat completion/reasoning (Phase 5) through provider adapters. External providers are not used for embeddings or reranking. No project-owned credentials; optional and disabled until configured. |
 | Job system | Durable scheduling, retries and timers for workers. |
@@ -62,7 +61,7 @@ flowchart LR
 
 ## Trust boundaries
 
-1. **Browser to Next.js.** Authenticated by Clerk. Client input is untrusted;
+1. **Browser to Next.js.** Authenticated by the httpOnly local session cookie. Client input is untrusted;
    tenant and user identity are derived from the session, never from request
    fields.
 2. **Next.js to Python API.** Short-lived audience-scoped JWT obtained from

@@ -19,7 +19,6 @@ from app.attachments.router import router as attachments_router
 from app.attachments.storage import S3Storage
 from app.attachments.summary_router import internal_router as attachment_summary_internal_router
 from app.attachments.summary_router import router as attachment_summary_router
-from app.auth.clerk import ClerkVerifier
 from app.auth.router import router as dev_auth_router
 from app.auth.seed import seed_dev_data
 from app.billing.router import router as billing_router
@@ -49,7 +48,6 @@ from app.support.router import admin_router as support_admin_router
 from app.support.router import router as support_router
 from app.tags.router import router as tags_router
 from app.tags.suggestions import router as tag_suggestions_router
-from app.webhooks.clerk import router as webhooks_router
 from app.workspaces.onboarding import router as onboarding_router
 from app.workspaces.router import router as workspaces_router
 
@@ -103,12 +101,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.meili_client = MeiliClient(settings)
     else:
         app.state.meili_client = None
-    if settings.auth_mode == "clerk":
-        app.state.clerk_verifier = ClerkVerifier(
-            issuer=settings.clerk_issuer or "",
-            audience=settings.clerk_audience or "",
-            jwks_url=settings.resolved_clerk_jwks_url,
-        )
 
     if settings.cors_origins:
         app.add_middleware(
@@ -155,7 +147,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reminders_router)
     app.include_router(notifications_router)
     app.include_router(exports_router)
-    app.include_router(webhooks_router)
     app.include_router(billing_router)
     return app
 

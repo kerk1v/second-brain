@@ -6,9 +6,8 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.auth.clerk import ClerkVerifier
-from app.auth.dev import verify_dev_token
 from app.auth.principal import Principal
+from app.auth.tokens import verify_session_token
 from app.config import Settings
 from app.errors import ProblemException
 from app.models import memberships, tenants, users
@@ -44,13 +43,8 @@ async def get_principal(request: Request) -> Principal:
         raise _unauthorized("Missing bearer token")
 
     engine: AsyncEngine = request.app.state.engine
-    if settings.auth_mode == "clerk":
-        verifier: ClerkVerifier = request.app.state.clerk_verifier
-        clerk_user_id = verifier.verify(token)
-        stmt = select(users).where(users.c.clerk_user_id == clerk_user_id)
-    else:
-        user_id = verify_dev_token(token, settings)
-        stmt = select(users).where(users.c.id == user_id)
+    user_id = verify_session_token(token, settings)
+    stmt = select(users).where(users.c.id == user_id)
 
     async with engine.connect() as conn:
         row = (await conn.execute(stmt)).mappings().first()
@@ -58,7 +52,6 @@ async def get_principal(request: Request) -> Principal:
         raise _unauthorized("Unknown or disabled user")
     return Principal(
         user_id=row["id"],
-        clerk_user_id=row["clerk_user_id"],
         email=row["email"],
         display_name=row["display_name"],
     )

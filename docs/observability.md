@@ -37,7 +37,7 @@ Telemetry must never contain:
 
 - Note titles, note content, block text, attachment filenames or bytes.
 - Search query text, AI prompts, retrieved chunks or model outputs.
-- Emails, names, Clerk tokens or presigned URLs.
+- Emails, names, session tokens or presigned URLs.
 - Raw IP addresses in logs without need; if needed for security, hash them.
 
 Allowed attributes:

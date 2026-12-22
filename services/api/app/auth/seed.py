@@ -50,7 +50,6 @@ async def seed_dev_data(engine: AsyncEngine, settings: Settings) -> None:
             await conn.execute(
                 insert(users).values(
                     id=user_id,
-                    clerk_user_id=f"dev:{email}",
                     email=email,
                     display_name="Demo User",
                 )
@@ -110,17 +109,12 @@ def slugify(value: str) -> str:
     return slug[:40] or "workspace"
 
 
-async def unique_tenant_slug(conn: AsyncConnection, candidate: str, clerk_org_id: str) -> str:
+async def unique_tenant_slug(conn: AsyncConnection, candidate: str, seed: str) -> str:
     base = slugify(candidate)
-    suffix = re.sub(r"[^a-z0-9]", "", clerk_org_id.lower())[-8:] or uuid.uuid4().hex[:8]
+    suffix = re.sub(r"[^a-z0-9]", "", seed.lower())[-8:] or uuid.uuid4().hex[:8]
     slug = f"{base}-{suffix}"
     counter = 2
     while (await conn.execute(select(tenants.c.id).where(tenants.c.slug == slug))).first():
         slug = f"{base}-{suffix}-{counter}"
         counter += 1
     return slug
-
-
-async def _set_webhook_tenant_context(conn: AsyncConnection, tenant_id: uuid.UUID) -> None:
-    await conn.execute(select(func.set_config("app.tenant_id", str(tenant_id), True)))
-    await conn.execute(select(func.set_config("app.user_id", "", True)))

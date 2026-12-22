@@ -17,7 +17,7 @@
 ## Responsibilities
 
 The web app owns rendering, client-side interaction, local persistence for
-offline/optimistic behavior, and the Clerk session. It does **not** own
+offline/optimistic behavior, and the local session cookie. It does **not** own
 business rules, authorization, search logic or database access.
 
 - Server Components fetch from the Python API using the user's session.
@@ -49,7 +49,7 @@ apps/web/
   features/                capture, editor, search, graph, settings
   lib/
     api-client/            generated client + fetch wrapper
-    auth/                  Clerk helpers
+    auth/                  local session helpers
     offline/               IndexedDB queue, sync
     realtime/              Yjs provider setup
     telemetry/             OpenTelemetry browser instrumentation
@@ -78,9 +78,10 @@ reachable from every screen.
 
 ## Auth and workspace switching
 
-- Clerk provides sign-in, session and organization membership UI.
-- The active workspace comes from the Clerk session, validated server-side by
-  the Python API on every request. The UI displays the active workspace name
+- The app provides its own sign-in, registration, password recovery and
+  membership UI backed by local accounts.
+- The active workspace comes from the session, validated server-side by the
+  Python API on every request. The UI displays the active workspace name
   persistently and makes switching explicit.
 - On membership removal or session expiry, in-flight requests fail closed and
   the UI shows a sign-in or access message without leaking cached content.

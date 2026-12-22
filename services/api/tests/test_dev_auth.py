@@ -111,11 +111,7 @@ async def test_seed_dev_data_is_idempotent(admin_engine, settings) -> None:
     "kwargs",
     [
         {"app_env": "production", "auth_mode": "dev"},
-        {
-            "app_env": "test",
-            "auth_mode": "clerk",
-            "clerk_issuer": "https://clerk.example.test",
-        },
+        {"app_env": "test", "auth_mode": "external"},
     ],
 )
 def test_invalid_auth_settings_rejected(kwargs) -> None:

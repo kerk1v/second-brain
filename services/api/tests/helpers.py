@@ -14,14 +14,12 @@ async def seed_user(
     email: str,
     *,
     display_name: str = "Test User",
-    clerk_user_id: str | None = None,
 ) -> uuid.UUID:
     user_id = new_uuid7()
     async with engine.begin() as conn:
         await conn.execute(
             users.insert().values(
                 id=user_id,
-                clerk_user_id=clerk_user_id or f"clerk:{email}",
                 email=email,
                 display_name=display_name,
             )
@@ -34,7 +32,6 @@ async def seed_tenant(
     *,
     name: str = "Workspace",
     slug: str | None = None,
-    clerk_org_id: str | None = None,
 ) -> uuid.UUID:
     tenant_id = new_uuid7()
     slug = slug or f"ws-{tenant_id.hex[:10]}"
@@ -44,7 +41,6 @@ async def seed_tenant(
                 id=tenant_id,
                 slug=slug,
                 name=name,
-                clerk_org_id=clerk_org_id,
                 settings={},
             )
         )

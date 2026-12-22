@@ -6,15 +6,13 @@
 
 ## Context
 
-ADR [0038](0038-saas-account-layer.md) recorded the account-layer decisions
-assuming Clerk would provide registration, password recovery and organizations.
-No Clerk instance or credentials exist in this environment, while the owner
+ADR [0038](0038-saas-account-layer.md) recorded the account-layer decisions.
+While implementing them the owner asked for registration, password recovery,
+member management and operator access to be owned by the application, and
 provided an SMTP mail server (mailcow at `mail.spainip.es`, mailbox
-`secondbrain@conxtor.com`) and asked to implement the account layer and keep
-the operator account (`volker@kerkhoff.es`) credentials in a local file. A
-working account layer was therefore implemented with app-owned password
-accounts and e-mail delivery; Clerk mode remains supported in code as an
-alternative identity backend.
+`secondbrain@conxtor.com`). The account layer was implemented with app-owned
+local password accounts and SMTP e-mail; local accounts are the only identity
+system (ADR [0051](0051-local-accounts-only.md)).
 
 ## Decisions
 
@@ -76,16 +74,15 @@ alternative identity backend.
 
 - The test deployment now runs `AUTH_MODE=local`: the old open dev sign-in is
   disabled; real users register with e-mail and password and receive
-  verification/reset e-mails from the configured mail server. Clerk remains an
-  alternative mode for when credentials are provided, but the app-owned
-  account layer is the working implementation.
+  verification/reset e-mails from the configured mail server. The app-owned
+  account layer is the only identity implementation.
 - Existing dev-mode accounts without a password cannot sign in under local
   mode; the operator account is bootstrapped from deployment secrets.
 - A new sealed secret `secondbrain-accounts` holds SMTP and admin bootstrap
   credentials; rotating the admin password requires resealing and restarting
   the API.
-- Stripe billing (Checkout, Portal, webhooks), Clerk production setup, legal
-  pages and break-glass content access are still to be completed (Phase 6).
+- Stripe billing (Checkout, Portal, webhooks), legal pages and break-glass
+  content access were completed later in Phase 6 (ADRs 0041, 0042).
 
 ## Verification
 

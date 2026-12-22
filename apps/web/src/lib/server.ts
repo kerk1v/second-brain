@@ -1,15 +1,11 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { getAuthMode } from "@/lib/auth-mode";
 
 export const SESSION_COOKIE = "sb_session";
 
 export const API_BASE_URL =
   process.env.API_BASE_URL ?? "http://localhost:8000";
-
-export const CLERK_JWT_TEMPLATE =
-  process.env.CLERK_JWT_TEMPLATE ?? "second-brain-api";
 
 export async function getDevToken(): Promise<string | null> {
   const store = await cookies();
@@ -17,16 +13,6 @@ export async function getDevToken(): Promise<string | null> {
 }
 
 export async function getServerToken(): Promise<string | null> {
-  if (getAuthMode() === "clerk") {
-    try {
-      const { auth } = await import("@clerk/nextjs/server");
-      const { userId, getToken } = await auth();
-      if (!userId) return null;
-      return await getToken({ template: CLERK_JWT_TEMPLATE });
-    } catch {
-      return null;
-    }
-  }
   return getDevToken();
 }
 

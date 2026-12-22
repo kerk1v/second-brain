@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
-import hmac
 import os
 import subprocess
 import sys
@@ -140,15 +138,3 @@ async def client(app):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
-
-
-def sign_svix_headers(secret: str, msg_id: str, body: bytes, timestamp: str) -> dict[str, str]:
-    key = base64.b64decode(secret.split("_", 1)[1])
-    signed = f"{msg_id}.{timestamp}.".encode() + body
-    signature = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
-    return {
-        "svix-id": msg_id,
-        "svix-timestamp": timestamp,
-        "svix-signature": f"v1,{signature}",
-        "content-type": "application/json",
-    }

@@ -6,8 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth.dependencies import get_engine, get_settings
-from app.auth.dev import create_dev_token
 from app.auth.seed import unique_tenant_slug
+from app.auth.tokens import create_session_token
 from app.errors import ProblemException
 from app.ids import new_uuid7
 from app.models import memberships, tenants, users
@@ -71,7 +71,6 @@ async def create_dev_session(payload: DevSessionRequest, request: Request) -> di
             await conn.execute(
                 insert(users).values(
                     id=user_id,
-                    clerk_user_id=f"dev:{email}",
                     email=email,
                     display_name=display_name,
                 )
@@ -93,7 +92,7 @@ async def create_dev_session(payload: DevSessionRequest, request: Request) -> di
             )
             created = True
 
-    token = create_dev_token(user_id, settings)
+    token = create_session_token(user_id, settings)
     return {
         "access_token": token,
         "token_type": "bearer",

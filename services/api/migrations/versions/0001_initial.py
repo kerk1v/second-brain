@@ -24,7 +24,6 @@ def upgrade() -> None:
           id uuid PRIMARY KEY,
           slug text NOT NULL UNIQUE,
           name text NOT NULL,
-          clerk_org_id text UNIQUE,
           settings jsonb NOT NULL DEFAULT '{}'::jsonb,
           created_at timestamptz NOT NULL DEFAULT now(),
           updated_at timestamptz NOT NULL DEFAULT now(),
@@ -37,7 +36,6 @@ def upgrade() -> None:
         """
         CREATE TABLE users (
           id uuid PRIMARY KEY,
-          clerk_user_id text NOT NULL UNIQUE,
           email text NOT NULL,
           display_name text NOT NULL DEFAULT '',
           created_at timestamptz NOT NULL DEFAULT now(),

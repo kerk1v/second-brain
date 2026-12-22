@@ -96,7 +96,7 @@ operational checks).
 - [0035 — Graph view: declutter visuals, calmer layouts and canvas controls](0035-graph-view-declutter.md) — Accepted
 - [0036 — Phase 5 AI assistant: scope, orchestration, providers, history and limits](0036-phase5-ai-scope-and-orchestration.md) — Accepted; implemented (ADR 0037)
 - [0037 — Phase 5 AI assistant implementation](0037-phase5-ai-implementation.md) — Accepted; implemented
-- [0038 — SaaS account layer: registration, member management, operator console, billing and email](0038-saas-account-layer.md) — Accepted; implemented (ADRs 0039–0041; optional Clerk production setup unconfigured)
+- [0038 — SaaS account layer: registration, member management, operator console, billing and email](0038-saas-account-layer.md) — Accepted; implemented via ADRs 0039–0041
 - [0039 — Account layer implementation: built-in password accounts, SMTP e-mail, members, operator console and plan limits](0039-account-layer-local-auth-implementation.md) — Accepted; implemented
 - [0040 — Operator-managed plan catalog with limits and monthly/yearly pricing](0040-operator-plan-catalog-pricing.md) — Accepted; implemented
 - [0041 — Stripe Billing integration: Checkout, Customer Portal and signed webhooks](0041-stripe-billing-integration.md) — Accepted; implemented (live keys pending)
@@ -109,3 +109,4 @@ operational checks).
 - [0048 — PARA structure and CODE workflow support](0048-para-code-workflow.md) — Accepted; implemented
 - [0049 — Permanent deletion of archived spaces](0049-permanent-delete-archived-spaces.md) — Accepted; implemented
 - [0050 — Drag-and-drop attachments and inline file cards](0050-drag-drop-attachments-file-cards.md) — Accepted; implemented
+- [0051 — Local accounts as the only identity system](0051-local-accounts-only.md) — Accepted; implemented

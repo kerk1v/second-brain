@@ -20,11 +20,7 @@ class Settings(BaseSettings):
     )
     database_migration_url: str | None = None
 
-    auth_mode: Literal["clerk", "dev", "local"] = "dev"
-    clerk_issuer: str | None = None
-    clerk_jwks_url: str | None = None
-    clerk_audience: str | None = None
-    clerk_webhook_secret: str | None = None
+    auth_mode: Literal["dev", "local"] = "dev"
 
     dev_session_secret: str = "dev-insecure-session-secret-change-me"
     dev_session_ttl_seconds: int = 8 * 3600
@@ -108,29 +104,9 @@ class Settings(BaseSettings):
     def _validate_auth(self) -> "Settings":
         if self.app_env == "production" and self.auth_mode == "dev":
             raise ValueError("AUTH_MODE=dev is not permitted when APP_ENV=production")
-        if self.auth_mode == "clerk":
-            missing = [
-                name
-                for name, value in (
-                    ("CLERK_ISSUER", self.clerk_issuer),
-                    ("CLERK_AUDIENCE", self.clerk_audience),
-                    ("CLERK_WEBHOOK_SECRET", self.clerk_webhook_secret),
-                )
-                if not value
-            ]
-            if missing:
-                raise ValueError("AUTH_MODE=clerk requires " + ", ".join(missing))
         if self.app_env == "production" and self.dev_session_secret.startswith("dev-"):
             raise ValueError("DEV_SESSION_SECRET must be set in production")
         return self
-
-    @property
-    def resolved_clerk_jwks_url(self) -> str:
-        if self.clerk_jwks_url:
-            return self.clerk_jwks_url
-        if not self.clerk_issuer:
-            raise ValueError("CLERK_ISSUER is required")
-        return self.clerk_issuer.rstrip("/") + "/.well-known/jwks.json"
 
     @property
     def migration_database_url(self) -> str:

@@ -11,7 +11,6 @@ export const fr: Record<MessageKey, string> = {
   "common.signOut": "Se déconnecter",
   "common.optional": "(facultatif)",
   "auth.signInTitle": "Se connecter",
-  "auth.clerkSubtitle": "Connectez-vous pour continuer.",
   "auth.noWorkspace": "Vous êtes connecté en tant que {email}, mais vous n'appartenez encore à aucun espace de travail. Demandez à un propriétaire de vous inviter.",
   "workspace.unavailableTitle": "Espace de travail indisponible",
   "workspace.unavailableBody": "Vous n'avez pas accès à cet espace de travail, ou il n'existe plus.",
