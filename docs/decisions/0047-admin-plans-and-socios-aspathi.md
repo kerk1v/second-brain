@@ -1,6 +1,6 @@
 # 0047 — Admin-assigned non-paid plans and restricted plan access ("Socios ASPATHI")
 
-- Status: Accepted decisions; implementation not started
+- Status: Accepted; implemented (migration `0017_plan_access`)
 - Date: 2026-12-22
 - Deciders: repository owner (kerk1v)
 
@@ -56,7 +56,7 @@ There is no notion of who may choose or receive a plan.
 
 ### Admin designations for granted plans
 
-- New table `plan_grants` (planned migration `0015_plan_access`):
+- New table `plan_grants` (migration `0017_plan_access`):
   `id`, `plan_id` (FK `plan_catalog.id`, cascade), `user_id` (FK `users.id`,
   cascade), `granted_by` (operator user id), `reason text not null`,
   `created_at`, `revoked_at nullable`, `expires_at nullable`. A partial unique
@@ -131,18 +131,37 @@ There is no notion of who may choose or receive a plan.
   owner/admin who initiates the change; revoking a grant does not forcibly
   downgrade existing workspaces (explicit operator action remains available).
 
-## Verification (when implemented)
+## Implementation notes
 
-- Backend tests: policy validation and Free-fallback guard; public list
-  filters `public` + user-granted plans and hides `admin_only`; checkout and
-  activate reject `admin_only` and ungranted `granted` plans with clear
-  problem types; granted user can activate/subscribe to Socios ASPATHI;
-  expired/revoked grants deny; operator grant CRUD and audit rows; operator
-  assignment of non-paid admin-only plan without Stripe; migration
-  `0015_plan_access` and schema guard.
-- Web tests: admin plan editor policy selector and grant list designate/revoke;
-  billing panel shows Socios ASPATHI only for granted users and hides
-  admin_only plans; plan badges and localized strings; viewer/member/owner
-  permissions; ten-locale parity.
-- Full API `ruff`/`pytest`, web `tsc`/`eslint`/`vitest`/`build`, deployment to
-  `secondbrain-test` and live verification with operator and granted users.
+- Migration `0017_plan_access` adds `plan_catalog.access_policy` with its
+  check constraint, creates `plan_grants` with the partial unique active-grant
+  index and grants runtime access, and seeds `socios-aspathi` as a granted
+  zero-price plan.
+- API: `GET /v1/billing/plans` filters to public plans plus granted plans with
+  an active (unrevoked, unexpired) grant for the caller; `POST
+  /v1/workspaces/{tenant}/billing/checkout` and `POST
+  /v1/workspaces/{tenant}/billing/activate` enforce `plan-admin-only` and
+  `plan-grant-required`; activation switches to a zero-price plan immediately
+  and writes `billing.plan_activated`; operator assignment records
+  `plan_source = "operator"` and `operator.plan_assigned`; grant endpoints
+  write `operator.plan_grant_created` / `operator.plan_grant_revoked`.
+- Web: the `/admin` plan editor has an access-policy selector and badge, and
+  granted plans show the designation list with email/reason/expiry form and
+  revoke action; the tenant plan selector marks non-public plans. The billing
+  panel lists paid plans plus eligible granted plans, shows an "Invitation
+  only" badge, and activates zero-price granted plans without Stripe. New
+  strings exist in all ten locales.
+
+## Verification
+
+- Backend: `services/api/tests/test_phase6_plan_access.py` covers policy
+  validation, Free-fallback guard, public grant list visibility, checkout and
+  activate denials, granted activation, priced granted checkout denial of
+  activation, expired/revoked grants, grant CRUD and audit rows, and operator
+  assignment without Stripe; schema guard asserts revision `0017_plan_access`.
+- Web: admin-console tests cover the policy selector/badge and grant
+  designate/revoke flow; billing-panel tests cover eligible granted plan
+  visibility, badge, zero-price activation, hiding ineligible/admin-only plans
+  and current-plan badge; i18n parity holds across ten locales.
+- Full API `ruff`/`pytest`, web `tsc`/`eslint`/`vitest`/`build` pass; live
+  verification on `secondbrain-test` is done when the deployment is updated.

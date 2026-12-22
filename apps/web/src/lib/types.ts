@@ -482,10 +482,13 @@ export interface AdminAuditEvent {
   created_at: string;
 }
 
+export type PlanAccessPolicy = "public" | "admin_only" | "granted";
+
 export interface AdminPlan {
   id: string;
   label: string;
   description: string;
+  access_policy: PlanAccessPolicy;
   max_members: number;
   max_documents: number;
   storage_bytes: number;
@@ -498,10 +501,26 @@ export interface AdminPlan {
   yearly_savings_percent: number | null;
 }
 
+export interface PlanGrant {
+  id: string;
+  plan_id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  granted_by: string;
+  reason: string;
+  created_at: string;
+  revoked_at: string | null;
+  expires_at: string | null;
+  active: boolean;
+}
+
 export interface PublicPlan {
   id: string;
   label: string;
   description: string;
+  access_policy: PlanAccessPolicy;
+  eligible: boolean;
   max_members: number;
   max_documents: number;
   storage_bytes: number;
@@ -514,6 +533,8 @@ export interface PublicPlan {
 export interface BillingStatus {
   plan: string;
   plan_label: string;
+  access_policy: PlanAccessPolicy;
+  plan_source: string | null;
   subscription_status: string;
   billing_interval: "month" | "year" | null;
   trial_ends_at: string | null;

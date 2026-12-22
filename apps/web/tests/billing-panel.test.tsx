@@ -18,6 +18,8 @@ function json(body: unknown, status = 200): Response {
 const baseStatus: BillingStatus = {
   plan: "free",
   plan_label: "Free",
+  access_policy: "public",
+  plan_source: null,
   subscription_status: "active",
   billing_interval: null,
   trial_ends_at: null,
@@ -37,6 +39,8 @@ const baseStatus: BillingStatus = {
 const plans: PublicPlan[] = [
   {
     id: "free",
+    access_policy: "public",
+    eligible: true,
     label: "Free",
     description: "Small personal workspace.",
     max_members: 1,
@@ -49,6 +53,8 @@ const plans: PublicPlan[] = [
   },
   {
     id: "pro",
+    access_policy: "public",
+    eligible: true,
     label: "Pro",
     description: "For individuals.",
     max_members: 1,
@@ -61,6 +67,8 @@ const plans: PublicPlan[] = [
   },
   {
     id: "team",
+    access_policy: "public",
+    eligible: true,
     label: "Team",
     description: "Shared workspace.",
     max_members: 25,
@@ -73,14 +81,19 @@ const plans: PublicPlan[] = [
   },
 ];
 
-function setup(statusOverrides: Partial<BillingStatus> = {}, checkoutError = false) {
+function setup(
+  statusOverrides: Partial<BillingStatus> = {},
+  checkoutError = false,
+  extraPlans: PublicPlan[] = [],
+) {
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   const status = { ...baseStatus, ...statusOverrides };
+  const allPlans = [...plans, ...extraPlans];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     calls.push({ url, method, body: init?.body as string | undefined });
-    if (url.endsWith("/v1/billing/plans")) return json({ currency: "USD", items: plans });
+    if (url.endsWith("/v1/billing/plans")) return json({ currency: "USD", items: allPlans });
     if (url.endsWith("/ws-1/billing") && method === "GET") return json(status);
     if (url.endsWith("/ws-1/billing/checkout") && method === "POST") {
       if (checkoutError) {
@@ -95,6 +108,10 @@ function setup(statusOverrides: Partial<BillingStatus> = {}, checkoutError = fal
         );
       }
       return json({ url: "https://checkout.stripe.test/c/pay/cs_1" });
+    }
+    if (url.endsWith("/ws-1/billing/activate") && method === "POST") {
+      const body = JSON.parse(init?.body as string);
+      return json({ plan: body.plan, status: "active" });
     }
     if (url.endsWith("/ws-1/billing/portal") && method === "POST") {
       return json({ url: "https://billing.stripe.test/p/session/bps_1" });
@@ -197,5 +214,72 @@ describe("BillingPanel", () => {
     expect(
       await screen.findByText(/your subscription is being activated/),
     ).toBeInTheDocument();
+  });
+
+  it("shows an invitation-only plan to an eligible user and activates it without Stripe", async () => {
+    const socios: PublicPlan = {
+      id: "socios-aspathi",
+      access_policy: "granted",
+      eligible: true,
+      label: "Socios ASPATHI",
+      description: "Invitation-only plan.",
+      max_members: 25,
+      max_documents: 50000,
+      storage_bytes: 50 * 1024 * 1024 * 1024,
+      monthly_price_usd: 0,
+      yearly_price_usd: 0,
+      trial_days: 0,
+      yearly_savings_percent: null,
+    };
+    const { calls } = setup({ billing_configured: false }, false, [socios]);
+    const user = userEvent.setup();
+    expect(await screen.findByTestId("billing-plan-socios-aspathi")).toBeInTheDocument();
+    expect(screen.getByText("Invitation only")).toBeInTheDocument();
+    expect(screen.getByText("Socios ASPATHI")).toBeInTheDocument();
+    const activate = screen.getByRole("button", { name: "Activate Socios ASPATHI" });
+    expect(activate).toBeEnabled();
+    await user.click(activate);
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/billing/activate"))).toBe(true));
+    const activation = calls.find((c) => c.url.endsWith("/billing/activate"));
+    expect(JSON.parse(activation?.body as string)).toEqual({ plan: "socios-aspathi" });
+    expect(await screen.findByText("Plan activated.")).toBeInTheDocument();
+  });
+
+  it("hides admin-only plans and invitation-only plans the user is not eligible for", async () => {
+    const adminOnly: PublicPlan = {
+      id: "partner-promo",
+      access_policy: "admin_only",
+      eligible: false,
+      label: "Partner promo",
+      description: "Assigned by an operator.",
+      max_members: 2,
+      max_documents: 1000,
+      storage_bytes: 100 * 1024 * 1024,
+      monthly_price_usd: 0,
+      yearly_price_usd: 0,
+      trial_days: 0,
+      yearly_savings_percent: null,
+    };
+    const notGranted: PublicPlan = {
+      ...adminOnly,
+      id: "socios-aspathi",
+      access_policy: "granted",
+      label: "Socios ASPATHI",
+    };
+    setup({}, false, [adminOnly, notGranted]);
+    expect(await screen.findByTestId("billing-plan-pro")).toBeInTheDocument();
+    expect(screen.queryByTestId("billing-plan-partner-promo")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("billing-plan-socios-aspathi")).not.toBeInTheDocument();
+  });
+
+  it("shows the invitation-only badge on the current granted plan", async () => {
+    setup({
+      plan: "socios-aspathi",
+      plan_label: "Socios ASPATHI",
+      access_policy: "granted",
+      plan_source: "self_service",
+    });
+    expect(await screen.findByText("Current plan: Socios ASPATHI")).toBeInTheDocument();
+    expect(screen.getAllByText("Invitation only").length).toBeGreaterThan(0);
   });
 });

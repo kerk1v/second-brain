@@ -87,6 +87,26 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
     },
   });
 
+  const activateMutation = useMutation({
+    mutationFn: (plan: string) =>
+      apiFetch<{ plan: string; status: string }>(`${base}/billing/activate`, {
+        method: "POST",
+        body: JSON.stringify({ plan }),
+      }),
+    onSuccess: async () => {
+      setError(null);
+      setMessage(t("billing.activated"));
+      await queryClient.invalidateQueries({
+        queryKey: ["billing-status", userId, workspace.id],
+      });
+      await queryClient.invalidateQueries({ queryKey: ["billing-plans", userId] });
+    },
+    onError: (err) => {
+      setMessage(null);
+      setError(errorDetail(err, t("billing.activateFailed")));
+    },
+  });
+
   const portalMutation = useMutation({
     mutationFn: () =>
       apiFetch<{ url: string }>(`${base}/billing/portal`, { method: "POST" }),
@@ -131,10 +151,19 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
 
   const status = statusQuery.data;
   const plans = plansQuery.data?.items ?? [];
-  const paidPlans = plans.filter(
-    (plan) => plan.monthly_price_usd > 0 || plan.yearly_price_usd > 0,
-  );
-  const busy = checkoutMutation.isPending || portalMutation.isPending;
+  const visiblePlans = plans.filter((plan) => {
+    if (plan.access_policy === "admin_only") return false;
+    if (plan.access_policy === "granted" && plan.eligible === false) return false;
+    return (
+      plan.monthly_price_usd > 0 ||
+      plan.yearly_price_usd > 0 ||
+      plan.access_policy === "granted"
+    );
+  });
+  const busy =
+    checkoutMutation.isPending ||
+    portalMutation.isPending ||
+    activateMutation.isPending;
 
   return (
     <Card id="billing">
@@ -146,10 +175,19 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
-          <p className="font-medium">
+          <p className="flex flex-wrap items-center gap-2 font-medium">
             {t("billing.currentPlan", {
               plan: planLabel(t, status.plan, status.plan_label),
             })}
+            {status.access_policy === "granted" || status.access_policy === "admin_only" ? (
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+                {t(
+                  status.access_policy === "granted"
+                    ? "billing.grantedBadge"
+                    : "admin.planPolicyAdminOnly",
+                )}
+              </span>
+            ) : null}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {t("billing.statusLine", {
@@ -194,7 +232,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
 
         {statusQuery.data && plansQuery.data ? (
           <ul className="grid gap-3 md:grid-cols-2">
-            {paidPlans.map((plan) => {
+            {visiblePlans.map((plan) => {
               const current = status.plan === plan.id;
               const label = planLabel(t, plan.id, plan.label);
               const description = planDescription(t, plan.id, plan.description);
@@ -215,6 +253,11 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                         {t("billing.currentBadge")}
                       </span>
                     ) : null}
+                    {plan.access_policy === "granted" ? (
+                      <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                        {t("billing.grantedBadge")}
+                      </span>
+                    ) : null}
                     {plan.yearly_savings_percent && plan.yearly_savings_percent > 0 ? (
                       <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
                         {t("billing.savings", { percent: plan.yearly_savings_percent })}
@@ -233,34 +276,48 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
                       : ""}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant={current && status.billing_interval === "month" ? "outline" : "default"}
-                      disabled={!status.can_manage || !status.billing_configured || busy}
-                      onClick={() =>
-                        checkoutMutation.mutate({ plan: plan.id, interval: "month" })
-                      }
-                      aria-label={t("billing.chooseMonthlyNamed", { plan: label })}
-                    >
-                      {t("billing.chooseMonthly", { price: money(plan.monthly_price_usd) })}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={current && status.billing_interval === "year" ? "outline" : "default"}
-                      disabled={!status.can_manage || !status.billing_configured || busy}
-                      onClick={() => checkoutMutation.mutate({ plan: plan.id, interval: "year" })}
-                      aria-label={t("billing.chooseYearlyNamed", { plan: label })}
-                    >
-                      {t("billing.chooseYearly", { price: money(plan.yearly_price_usd) })}
-                    </Button>
+                    {plan.monthly_price_usd <= 0 && plan.yearly_price_usd <= 0 ? (
+                      <Button
+                        size="sm"
+                        variant={current ? "outline" : "default"}
+                        disabled={!status.can_manage || busy}
+                        onClick={() => activateMutation.mutate(plan.id)}
+                        aria-label={t("billing.activateNamed", { plan: label })}
+                      >
+                        {t("billing.activate")}
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant={current && status.billing_interval === "month" ? "outline" : "default"}
+                          disabled={!status.can_manage || !status.billing_configured || busy}
+                          onClick={() =>
+                            checkoutMutation.mutate({ plan: plan.id, interval: "month" })
+                          }
+                          aria-label={t("billing.chooseMonthlyNamed", { plan: label })}
+                        >
+                          {t("billing.chooseMonthly", { price: money(plan.monthly_price_usd) })}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={current && status.billing_interval === "year" ? "outline" : "default"}
+                          disabled={!status.can_manage || !status.billing_configured || busy}
+                          onClick={() =>
+                            checkoutMutation.mutate({ plan: plan.id, interval: "year" })
+                          }
+                          aria-label={t("billing.chooseYearlyNamed", { plan: label })}
+                        >
+                          {t("billing.chooseYearly", { price: money(plan.yearly_price_usd) })}
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </li>
               );
             })}
           </ul>
         ) : null}
-
-        {plans.some((plan) => plan.id === status.plan && plan.monthly_price_usd <= 0) ? null : null}
 
         <div className="flex flex-wrap items-center gap-3">
           {status.can_manage && status.has_stripe_customer ? (

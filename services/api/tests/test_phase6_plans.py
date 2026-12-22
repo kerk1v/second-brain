@@ -31,7 +31,7 @@ async def test_plan_catalog_crud_and_pricing(client, admin_engine) -> None:
         listed = await local.get("/v1/admin/plans", headers=operator)
         assert listed.status_code == 200, listed.text
         plans = {item["id"]: item for item in listed.json()["items"]}
-        assert set(plans) == {"free", "pro", "team"}
+        assert {"free", "pro", "team", "socios-aspathi"} == set(plans)
         assert plans["free"]["monthly_price_usd"] == 0.0
         assert plans["free"]["yearly_price_usd"] == 0.0
         assert plans["free"]["yearly_savings_percent"] is None
@@ -42,7 +42,12 @@ async def test_plan_catalog_crud_and_pricing(client, admin_engine) -> None:
         assert plans["team"]["max_members"] == 25
         assert plans["free"]["assigned_tenants"] >= 1
         assert plans["team"]["assigned_tenants"] == 0
-        assert [item["id"] for item in listed.json()["items"]] == ["free", "pro", "team"]
+        assert [item["id"] for item in listed.json()["items"]] == [
+            "free",
+            "pro",
+            "team",
+            "socios-aspathi",
+        ]
 
         # Create a new plan with its own limits and monthly/yearly prices.
         created = await local.post(
@@ -247,7 +252,7 @@ async def test_plan_catalog_crud_and_pricing(client, admin_engine) -> None:
     async with admin_engine.connect() as conn:
         ids = (await conn.execute(select(plan_catalog.c.id))).scalars().all()
         assert "starter" not in ids
-        assert {"free", "pro", "team"} <= set(ids)
+        assert {"free", "pro", "team", "socios-aspathi"} <= set(ids)
 
 
 async def test_plan_deletion_and_rename_do_not_break_unknown_tenant_plans(

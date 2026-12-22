@@ -404,13 +404,14 @@ endpoint, assistant save) and source URL; quick-capture source URL and target
 space; Markdown export; read-only share links with expiry/revocation and
 public `/share/[token]` page; smart-list counts and Notes view filters.
 
-## Planned: plan access policies (ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
+## Implemented: plan access policies (ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
 
-Not implemented. Planned additions to the operator plan catalog: plan
-`access_policy` (`public`, `admin_only`, `granted`), admin-only non-paid plans
-assigned only by operators, per-user `plan_grants` designations, and the
-granted plan "Socios ASPATHI" (`socios-aspathi`) visible/subscribable only to
-designated users.
+Implemented in migration `0017_plan_access`: plan `access_policy` (`public`,
+`admin_only`, `granted`), operator-only non-paid plans, per-user `plan_grants`
+designations with expiry/revocation, and the granted plan "Socios ASPATHI"
+(`socios-aspathi`) visible/subscribable only to designated users. The admin
+console edits policies and grants; the billing panel activates zero-price
+granted plans without Stripe.
 
 ## Post-launch improvements
 

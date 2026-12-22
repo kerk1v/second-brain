@@ -109,7 +109,7 @@ from the plan catalog rather than Stripe price ids.
   `secondbrain-test`; live mode needs the owner's live key and live webhook
   endpoint.
 
-### Plan access policies (planned, ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
+### Plan access policies (implemented, ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
 
 - `plan_catalog` gains an `access_policy` column: **`public`** (visible and
   self-selectable — existing Free/Pro/Team), **`admin_only`** (non-paid plans
@@ -134,6 +134,11 @@ from the plan catalog rather than Stripe price ids.
   (public plans plus granted plans the user has an active grant for; never
   `admin_only`). Revoking a grant blocks new activations/checkouts and hides
   the plan; existing workspaces on the plan are not silently downgraded.
+- Implemented in migration `0017_plan_access`: the `/admin` plan editor sets
+  `access_policy`, protects the Free fallback, and lists/designates/revokes
+  grants for granted plans; the tenant plan selector marks non-public plans;
+  the billing panel shows eligible invitation-only plans with a badge and
+  activates zero-price granted plans without Stripe.
 
 ## Data model additions
 

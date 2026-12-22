@@ -6,15 +6,18 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from app.accounts.audit import record_audit
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal, get_settings
 from app.auth.principal import Principal
 from app.billing.plans import (
+    active_grant_plan_ids,
     entitlements_for,
+    has_active_grant,
     load_plan_catalog,
     normalize_plan_row,
+    plan_access_policy,
     resolve_plan,
 )
 from app.billing.stripe_client import (
@@ -40,6 +43,8 @@ class PlanPublic(BaseModel):
     yearly_price_usd: float
     trial_days: int
     yearly_savings_percent: float | None = None
+    access_policy: str = "public"
+    eligible: bool = True
 
 
 class PlanPublicList(BaseModel):
@@ -50,6 +55,8 @@ class PlanPublicList(BaseModel):
 class BillingStatusOut(BaseModel):
     plan: str
     plan_label: str
+    access_policy: str = "public"
+    plan_source: str | None = None
     subscription_status: str
     billing_interval: str | None = None
     trial_ends_at: str | None = None
@@ -75,6 +82,15 @@ class CheckoutResponse(BaseModel):
     url: str
 
 
+class ActivateRequest(BaseModel):
+    plan: str = Field(min_length=2, max_length=40)
+
+
+class ActivateResponse(BaseModel):
+    plan: str
+    status: str = "active"
+
+
 class PortalResponse(BaseModel):
     url: str
 
@@ -88,7 +104,7 @@ def _savings(monthly: float, yearly: float) -> float | None:
     return round((full - yearly) / full * 100, 1)
 
 
-def _plan_public(plan: dict[str, Any]) -> PlanPublic:
+def _plan_public(plan: dict[str, Any], *, eligible: bool = True) -> PlanPublic:
     monthly = float(plan["monthly_price_usd"])
     yearly = float(plan["yearly_price_usd"])
     return PlanPublic(
@@ -102,6 +118,8 @@ def _plan_public(plan: dict[str, Any]) -> PlanPublic:
         yearly_price_usd=yearly,
         trial_days=int(plan.get("trial_days") or 0),
         yearly_savings_percent=_savings(monthly, yearly),
+        access_policy=plan_access_policy(plan),
+        eligible=eligible,
     )
 
 
@@ -113,8 +131,19 @@ async def list_public_plans(
     engine = get_engine(request)
     async with engine.connect() as conn:
         catalog = await load_plan_catalog(conn)
+        granted = await active_grant_plan_ids(conn, principal.user_id)
+    visible: list[dict[str, Any]] = []
+    for plan in catalog.values():
+        if not plan.get("is_active", True):
+            continue
+        policy = plan_access_policy(plan)
+        if policy == "admin_only":
+            continue
+        if policy == "granted" and plan["id"] not in granted:
+            continue
+        visible.append(plan)
     plans = sorted(
-        (plan for plan in catalog.values() if plan.get("is_active", True)),
+        visible,
         key=lambda plan: (int(plan.get("position") or 0), plan["id"]),
     )
     return PlanPublicList(items=[_plan_public(plan) for plan in plans])
@@ -149,6 +178,8 @@ async def get_billing_status(
     return BillingStatusOut(
         plan=plan_id,
         plan_label=str(entitlements.get("label") or plan_id),
+        access_policy=plan_access_policy(catalog.get(plan_id)),
+        plan_source=tenant_settings.get("plan_source"),
         subscription_status=str(tenant_settings.get("subscription_status") or "active"),
         billing_interval=row.get("billing_interval"),
         trial_ends_at=tenant_settings.get("trial_ends_at"),
@@ -183,6 +214,21 @@ async def create_checkout(
         plan = catalog.get(payload.plan)
         if plan is None or not plan.get("is_active", True):
             raise ProblemException(422, "invalid-plan", "Unknown or inactive plan")
+        policy = plan_access_policy(plan)
+        if policy == "admin_only":
+            raise ProblemException(
+                403,
+                "plan-admin-only",
+                "This plan is assigned by an operator",
+            )
+        if policy == "granted" and not await has_active_grant(
+            conn, plan["id"], principal.user_id
+        ):
+            raise ProblemException(
+                403,
+                "plan-grant-required",
+                "This plan requires an invitation from an operator",
+            )
         amount = (
             float(plan["yearly_price_usd"])
             if payload.interval == "year"
@@ -220,6 +266,67 @@ async def create_checkout(
             metadata={"plan": payload.plan, "interval": payload.interval},
         )
     return CheckoutResponse(url=session["url"])
+
+
+@router.post("/workspaces/{tenant_id}/billing/activate", response_model=ActivateResponse)
+async def activate_plan(
+    tenant_id: uuid.UUID,
+    payload: ActivateRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> ActivateResponse:
+    """Activate a zero-price plan the caller is eligible for without Stripe."""
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "admin")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = await _tenant_row(conn, tenant_id)
+        catalog = await load_plan_catalog(conn)
+        plan = catalog.get(payload.plan)
+        if plan is None or not plan.get("is_active", True):
+            raise ProblemException(422, "invalid-plan", "Unknown or inactive plan")
+        policy = plan_access_policy(plan)
+        if policy == "admin_only":
+            raise ProblemException(
+                403, "plan-admin-only", "This plan is assigned by an operator"
+            )
+        if policy == "granted" and not await has_active_grant(
+            conn, plan["id"], principal.user_id
+        ):
+            raise ProblemException(
+                403,
+                "plan-grant-required",
+                "This plan requires an invitation from an operator",
+            )
+        if (
+            float(plan["monthly_price_usd"]) > 0
+            or float(plan["yearly_price_usd"]) > 0
+        ):
+            raise ProblemException(
+                422,
+                "plan-requires-checkout",
+                "This plan requires Stripe Checkout",
+            )
+        tenant_settings = (
+            dict(row.get("settings")) if isinstance(row.get("settings"), dict) else {}
+        )
+        tenant_settings["plan"] = payload.plan
+        tenant_settings["subscription_status"] = "active"
+        tenant_settings["plan_source"] = "self_service"
+        await conn.execute(
+            update(tenants)
+            .where(tenants.c.id == tenant_id)
+            .values(settings=tenant_settings, updated_at=func.now())
+        )
+        await record_audit(
+            conn,
+            tenant_id=tenant_id,
+            actor_user_id=principal.user_id,
+            action="billing.plan_activated",
+            target_type="tenant",
+            target_id=str(tenant_id),
+            metadata={"plan": payload.plan, "access_policy": policy},
+        )
+    return ActivateResponse(plan=payload.plan)
 
 
 @router.post("/workspaces/{tenant_id}/billing/portal", response_model=PortalResponse)

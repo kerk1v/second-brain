@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminConsole } from "@/components/admin-console";
 import { I18nProvider } from "@/lib/i18n";
-import type { AdminPlan, AdminTenant, AdminUser } from "@/lib/types";
+import type { AdminPlan, AdminTenant, AdminUser, PlanGrant } from "@/lib/types";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -52,6 +52,7 @@ const normalUser = {
 const basePlans: AdminPlan[] = [
   {
     id: "free",
+    access_policy: "public",
     label: "Free",
     description: "Small personal workspace.",
     max_members: 1,
@@ -67,6 +68,7 @@ const basePlans: AdminPlan[] = [
   },
   {
     id: "pro",
+    access_policy: "public",
     label: "Pro",
     description: "For individuals.",
     max_members: 1,
@@ -82,6 +84,7 @@ const basePlans: AdminPlan[] = [
   },
   {
     id: "team",
+    access_policy: "public",
     label: "Team",
     description: "Shared workspace.",
     max_members: 25,
@@ -95,12 +98,43 @@ const basePlans: AdminPlan[] = [
     assigned_tenants: 0,
     yearly_savings_percent: 16.7,
   },
+  {
+    id: "socios-aspathi",
+    access_policy: "granted",
+    label: "Socios ASPATHI",
+    description: "Invitation-only plan.",
+    max_members: 25,
+    max_documents: 50000,
+    storage_bytes: 50 * 1024 * 1024 * 1024,
+    monthly_price_usd: 0,
+    yearly_price_usd: 0,
+    trial_days: 0,
+    is_active: true,
+    position: 3,
+    assigned_tenants: 0,
+    yearly_savings_percent: null,
+  },
 ];
 
 function setup() {
   let tenants: AdminTenant[] = [{ ...tenant }];
   let users: AdminUser[] = [{ ...adminUser }, { ...normalUser }];
   let plans: AdminPlan[] = basePlans.map((plan) => ({ ...plan }));
+  let grants: PlanGrant[] = [
+    {
+      id: "g-1",
+      plan_id: "socios-aspathi",
+      user_id: "u-2",
+      email: "user@example.test",
+      display_name: "User",
+      granted_by: "u-1",
+      reason: "Founding member",
+      created_at: "2026-12-22T10:00:00Z",
+      revoked_at: null,
+      expires_at: null,
+      active: true,
+    },
+  ];
   const calls: Array<{ url: string; method: string; body?: string }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -131,6 +165,7 @@ function setup() {
       const body = JSON.parse(init?.body as string);
       const created: AdminPlan = {
         id: body.id,
+        access_policy: body.access_policy ?? "public",
         label: body.label,
         description: body.description ?? "",
         max_members: body.max_members,
@@ -152,6 +187,36 @@ function setup() {
       const id = url.split("/").pop();
       plans = plans.map((plan) => (plan.id === id ? { ...plan, ...body } : plan));
       return json(plans.find((plan) => plan.id === id));
+    }
+    if (url.endsWith("/v1/admin/plans/socios-aspathi/grants") && method === "GET") {
+      return json({ items: grants });
+    }
+    if (url.endsWith("/v1/admin/plans/socios-aspathi/grants") && method === "POST") {
+      const body = JSON.parse(init?.body as string);
+      const created: PlanGrant = {
+        id: `g-${grants.length + 1}`,
+        plan_id: "socios-aspathi",
+        user_id: "u-new",
+        email: body.email,
+        display_name: "New user",
+        granted_by: "u-1",
+        reason: body.reason,
+        created_at: "2026-12-22T11:00:00Z",
+        revoked_at: null,
+        expires_at: body.expires_at ?? null,
+        active: true,
+      };
+      grants = [...grants, created];
+      return json(created, 201);
+    }
+    if (url.includes("/v1/admin/plans/socios-aspathi/grants/") && method === "DELETE") {
+      const id = url.split("/").pop();
+      grants = grants.map((grant) =>
+        grant.id === id
+          ? { ...grant, active: false, revoked_at: "2026-12-22T12:00:00Z" }
+          : grant,
+      );
+      return new Response(null, { status: 204 });
     }
     if (url.includes("/v1/admin/plans/") && method === "DELETE") {
       const id = url.split("/").pop();
@@ -326,11 +391,92 @@ describe("AdminConsole", () => {
       "Free",
       "Pro",
       "Team",
+      "Socios ASPATHI (Invitation only)",
     ]);
     await user.selectOptions(select, "pro");
     await waitFor(() =>
       expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/tenants/t-1"))).toBe(true),
     );
     expect(JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string)).toEqual({ plan: "pro" });
+  });
+
+  it("edits a plan access policy and shows the policy badge", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    const editor = await screen.findByTestId("admin-plan-pro");
+    expect(within(editor).getByTestId("admin-plan-policy-pro")).toHaveTextContent("Public");
+    await user.selectOptions(within(editor).getByLabelText("Access policy pro"), "admin_only");
+    await user.click(within(editor).getByRole("button", { name: "Save plan Pro" }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/plans/pro")),
+      ).toBe(true),
+    );
+    const patch = calls.find(
+      (c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/plans/pro"),
+    );
+    expect(JSON.parse(patch?.body as string)).toMatchObject({
+      access_policy: "admin_only",
+      label: "Pro",
+    });
+    await waitFor(() =>
+      expect(within(editor).getByTestId("admin-plan-policy-pro")).toHaveTextContent(
+        "Admin only",
+      ),
+    );
+  });
+
+  it("lists, designates and revokes users for an invitation-only plan", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    const editor = await screen.findByTestId("admin-plan-socios-aspathi");
+    expect(within(editor).getByTestId("admin-plan-policy-socios-aspathi")).toHaveTextContent(
+      "Invitation only",
+    );
+    expect(await within(editor).findByText("user@example.test")).toBeInTheDocument();
+    expect(within(editor).getByText("Founding member")).toBeInTheDocument();
+
+    await user.type(within(editor).getByLabelText("User designations User email"), "new@example.test");
+    await user.type(within(editor).getByLabelText("User designations Reason"), "Board member");
+    await user.click(within(editor).getByRole("button", { name: "Designate user" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.endsWith("/v1/admin/plans/socios-aspathi/grants"),
+        ),
+      ).toBe(true),
+    );
+    const post = calls.find(
+      (c) =>
+        c.method === "POST" && c.url.endsWith("/v1/admin/plans/socios-aspathi/grants"),
+    );
+    expect(JSON.parse(post?.body as string)).toEqual({
+      email: "new@example.test",
+      reason: "Board member",
+      expires_at: null,
+    });
+    expect(await screen.findByText("User designated for Socios ASPATHI.")).toBeInTheDocument();
+    expect(await within(editor).findByText("new@example.test")).toBeInTheDocument();
+
+    await user.click(
+      within(editor).getByRole("button", { name: "Revoke grant for user@example.test" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "DELETE" &&
+            c.url.endsWith("/v1/admin/plans/socios-aspathi/grants/g-1"),
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Grant revoked.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(editor).queryByRole("button", { name: "Revoke grant for user@example.test" }),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

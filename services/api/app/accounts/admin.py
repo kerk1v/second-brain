@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -22,12 +22,14 @@ from app.billing.plans import (
     resolve_plan,
 )
 from app.errors import ProblemException
+from app.ids import new_uuid7
 from app.models import (
     attachments,
     audit_events,
     documents,
     memberships,
     plan_catalog,
+    plan_grants,
     tenants,
     users,
 )
@@ -84,6 +86,7 @@ class TenantListResponse(BaseModel):
 
 class TenantUpdate(BaseModel):
     plan: str | None = None
+    reason: str | None = Field(default=None, max_length=500)
     subscription_status: str | None = None
     trial_ends_at: str | None = Field(default=None, max_length=40)
     overrides: dict[str, int | None] | None = None
@@ -128,6 +131,7 @@ class PlanOut(BaseModel):
     id: str
     label: str
     description: str
+    access_policy: str = "public"
     max_members: int
     max_documents: int
     storage_bytes: int
@@ -156,6 +160,7 @@ class PlanCreate(BaseModel):
     trial_days: int = Field(default=0, ge=0, le=3650)
     is_active: bool = True
     position: int = Field(default=0, ge=0, le=10_000)
+    access_policy: str = Field(default="public", pattern="^(public|admin_only|granted)$")
 
 
 class PlanUpdate(BaseModel):
@@ -169,6 +174,34 @@ class PlanUpdate(BaseModel):
     trial_days: int | None = Field(default=None, ge=0, le=3650)
     is_active: bool | None = None
     position: int | None = Field(default=None, ge=0, le=10_000)
+    access_policy: str | None = Field(
+        default=None, pattern="^(public|admin_only|granted)$"
+    )
+
+
+class PlanGrantOut(BaseModel):
+    id: uuid.UUID
+    plan_id: str
+    user_id: uuid.UUID
+    email: str
+    display_name: str
+    granted_by: uuid.UUID
+    reason: str
+    created_at: datetime
+    revoked_at: datetime | None = None
+    expires_at: datetime | None = None
+    active: bool = True
+
+
+class PlanGrantListResponse(BaseModel):
+    items: list[PlanGrantOut]
+
+
+class PlanGrantCreate(BaseModel):
+    user_id: uuid.UUID | None = None
+    email: str | None = Field(default=None, max_length=320)
+    reason: str = Field(min_length=1, max_length=500)
+    expires_at: datetime | None = None
 
 
 def _yearly_savings(monthly: float, yearly: float) -> float | None:
@@ -187,6 +220,7 @@ def _plan_out(plan: dict[str, Any], assigned: int = 0) -> PlanOut:
         id=plan["id"],
         label=plan["label"],
         description=plan.get("description") or "",
+        access_policy=str(plan.get("access_policy") or "public"),
         max_members=int(plan["max_members"]),
         max_documents=int(plan["max_documents"]),
         storage_bytes=int(plan["storage_bytes"]),
@@ -320,12 +354,15 @@ async def update_tenant(
             raise ProblemException(404, "tenant-not-found", "Workspace not found")
         settings = dict(row.get("settings") or {})
         changes: dict[str, Any] = {}
+        assigned_plan: str | None = None
         if "plan" in fields and payload.plan is not None:
             catalog = await load_plan_catalog(conn)
             if payload.plan not in catalog:
                 raise ProblemException(422, "invalid-plan", "Unknown plan")
             settings["plan"] = payload.plan
+            settings["plan_source"] = "operator"
             changes["plan"] = payload.plan
+            assigned_plan = payload.plan
         if "subscription_status" in fields and payload.subscription_status is not None:
             if payload.subscription_status not in SUBSCRIPTION_STATUSES:
                 raise ProblemException(422, "invalid-status", "Unknown subscription status")
@@ -362,6 +399,16 @@ async def update_tenant(
                 target_id=str(tenant_id),
                 metadata={"changes": changes},
             )
+            if assigned_plan is not None:
+                await record_audit(
+                    conn,
+                    tenant_id=tenant_id,
+                    actor_user_id=principal.user_id,
+                    action="operator.plan_assigned",
+                    target_type="tenant",
+                    target_id=str(tenant_id),
+                    metadata={"plan": assigned_plan, "reason": payload.reason},
+                )
         member_map, doc_map, storage_map = await _usage_maps(conn)
         catalog = await load_plan_catalog(conn)
         refreshed = dict(row)
@@ -580,6 +627,7 @@ async def create_plan(
                         trial_days=payload.trial_days,
                         is_active=payload.is_active,
                         position=payload.position,
+                        access_policy=payload.access_policy,
                     )
                     .returning(plan_catalog)
                 )
@@ -597,6 +645,7 @@ async def create_plan(
                 "label": payload.label.strip(),
                 "monthly_price_usd": payload.monthly_price_usd,
                 "yearly_price_usd": payload.yearly_price_usd,
+                "access_policy": payload.access_policy,
             },
         )
     return _plan_out(normalize_plan_row(row))
@@ -634,6 +683,7 @@ async def update_plan(
             "trial_days",
             "is_active",
             "position",
+            "access_policy",
         ):
             if key not in fields:
                 continue
@@ -649,6 +699,12 @@ async def update_plan(
                     409,
                     "default-plan-locked",
                     "The fallback plan must stay active",
+                )
+            if key == "access_policy" and plan_id == DEFAULT_PLAN and value != "public":
+                raise ProblemException(
+                    409,
+                    "default-plan-locked",
+                    "The fallback plan must stay public",
                 )
             values[key] = value
             changes[key] = value
@@ -713,5 +769,214 @@ async def delete_plan(
             target_type="plan",
             target_id=plan_id,
             metadata={},
+        )
+    return Response(status_code=204)
+
+
+def _grant_out(row: Any) -> PlanGrantOut:
+    active = row["revoked_at"] is None
+    expires_at = row.get("expires_at")
+    if active and expires_at is not None:
+        active = expires_at > datetime.now(UTC)
+    return PlanGrantOut(
+        id=row["id"],
+        plan_id=row["plan_id"],
+        user_id=row["user_id"],
+        email=row["email"],
+        display_name=row.get("display_name") or "",
+        granted_by=row["granted_by"],
+        reason=row.get("reason") or "",
+        created_at=row["created_at"],
+        revoked_at=row.get("revoked_at"),
+        expires_at=expires_at,
+        active=active,
+    )
+
+
+async def _grant_rows(conn, plan_id: str, *, grant_id: uuid.UUID | None = None):  # noqa: ANN001
+    stmt = (
+        select(
+            plan_grants.c.id,
+            plan_grants.c.plan_id,
+            plan_grants.c.user_id,
+            plan_grants.c.granted_by,
+            plan_grants.c.reason,
+            plan_grants.c.created_at,
+            plan_grants.c.revoked_at,
+            plan_grants.c.expires_at,
+            users.c.email,
+            users.c.display_name,
+        )
+        .select_from(
+            plan_grants.join(users, users.c.id == plan_grants.c.user_id)
+        )
+        .where(plan_grants.c.plan_id == plan_id)
+        .order_by(plan_grants.c.created_at.desc())
+    )
+    if grant_id is not None:
+        stmt = stmt.where(plan_grants.c.id == grant_id)
+    return (await conn.execute(stmt)).mappings().all()
+
+
+@router.get("/plans/{plan_id}/grants", response_model=PlanGrantListResponse)
+async def list_plan_grants(
+    plan_id: str,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> PlanGrantListResponse:
+    engine = get_engine(request)
+    async with operator_transaction(engine, principal.user_id) as conn:
+        plan_exists = (
+            await conn.execute(
+                select(plan_catalog.c.id).where(plan_catalog.c.id == plan_id)
+            )
+        ).first()
+        if plan_exists is None:
+            raise ProblemException(404, "plan-not-found", "Plan not found")
+        rows = await _grant_rows(conn, plan_id)
+    return PlanGrantListResponse(items=[_grant_out(row) for row in rows])
+
+
+@router.post("/plans/{plan_id}/grants", response_model=PlanGrantOut, status_code=201)
+async def create_plan_grant(
+    plan_id: str,
+    payload: PlanGrantCreate,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> PlanGrantOut:
+    engine = get_engine(request)
+    reason = payload.reason.strip()
+    if not reason:
+        raise ProblemException(422, "validation-error", "A reason is required")
+    if payload.user_id is None and not (payload.email and payload.email.strip()):
+        raise ProblemException(422, "validation-error", "Specify a user id or email")
+    async with operator_transaction(engine, principal.user_id) as conn:
+        plan_exists = (
+            await conn.execute(
+                select(plan_catalog.c.id).where(plan_catalog.c.id == plan_id)
+            )
+        ).first()
+        if plan_exists is None:
+            raise ProblemException(404, "plan-not-found", "Plan not found")
+        if payload.user_id is not None:
+            user_row = (
+                (
+                    await conn.execute(
+                        select(users.c.id, users.c.email).where(
+                            users.c.id == payload.user_id,
+                            users.c.deleted_at.is_(None),
+                        )
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        else:
+            email = payload.email.strip().lower()
+            user_row = (
+                (
+                    await conn.execute(
+                        select(users.c.id, users.c.email).where(
+                            func.lower(users.c.email) == email,
+                            users.c.deleted_at.is_(None),
+                        )
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if user_row is None:
+            raise ProblemException(404, "user-not-found", "User not found")
+        user_id = user_row["id"]
+        # Expired active grants no longer block a fresh designation.
+        await conn.execute(
+            update(plan_grants)
+            .where(
+                plan_grants.c.plan_id == plan_id,
+                plan_grants.c.user_id == user_id,
+                plan_grants.c.revoked_at.is_(None),
+                plan_grants.c.expires_at.is_not(None),
+                plan_grants.c.expires_at <= func.now(),
+            )
+            .values(revoked_at=func.now())
+        )
+        existing = (
+            await conn.execute(
+                select(plan_grants.c.id).where(
+                    plan_grants.c.plan_id == plan_id,
+                    plan_grants.c.user_id == user_id,
+                    plan_grants.c.revoked_at.is_(None),
+                )
+            )
+        ).first()
+        if existing is not None:
+            raise ProblemException(
+                409,
+                "grant-exists",
+                "This user already has an active grant for this plan",
+            )
+        grant_id = new_uuid7()
+        await conn.execute(
+            insert(plan_grants).values(
+                id=grant_id,
+                plan_id=plan_id,
+                user_id=user_id,
+                granted_by=principal.user_id,
+                reason=reason,
+                expires_at=payload.expires_at,
+            )
+        )
+        await record_audit(
+            conn,
+            actor_user_id=principal.user_id,
+            action="operator.plan_grant_created",
+            target_type="plan",
+            target_id=plan_id,
+            metadata={
+                "grant_id": str(grant_id),
+                "user_id": str(user_id),
+                "email": user_row["email"],
+                "reason": reason,
+                "expires_at": payload.expires_at.isoformat()
+                if payload.expires_at is not None
+                else None,
+            },
+        )
+        rows = await _grant_rows(conn, plan_id, grant_id=grant_id)
+    return _grant_out(rows[0])
+
+
+@router.delete("/plans/{plan_id}/grants/{grant_id}", status_code=204)
+async def revoke_plan_grant(
+    plan_id: str,
+    grant_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_operator)],
+) -> Response:
+    engine = get_engine(request)
+    async with operator_transaction(engine, principal.user_id) as conn:
+        row = (
+            await conn.execute(
+                select(plan_grants.c.id, plan_grants.c.user_id).where(
+                    plan_grants.c.id == grant_id,
+                    plan_grants.c.plan_id == plan_id,
+                    plan_grants.c.revoked_at.is_(None),
+                )
+            )
+        ).mappings().first()
+        if row is None:
+            raise ProblemException(404, "grant-not-found", "Grant not found")
+        await conn.execute(
+            update(plan_grants)
+            .where(plan_grants.c.id == grant_id)
+            .values(revoked_at=func.now())
+        )
+        await record_audit(
+            conn,
+            actor_user_id=principal.user_id,
+            action="operator.plan_grant_revoked",
+            target_type="plan",
+            target_id=plan_id,
+            metadata={"grant_id": str(grant_id), "user_id": str(row["user_id"])},
         )
     return Response(status_code=204)

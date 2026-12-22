@@ -30,6 +30,7 @@ DEFAULT_PLANS: dict[str, dict[str, Any]] = {
         "trial_days": 0,
         "is_active": True,
         "position": 0,
+        "access_policy": "public",
     },
     "pro": {
         "id": "pro",
@@ -43,6 +44,7 @@ DEFAULT_PLANS: dict[str, dict[str, Any]] = {
         "trial_days": 14,
         "is_active": True,
         "position": 1,
+        "access_policy": "public",
     },
     "team": {
         "id": "team",
@@ -56,11 +58,27 @@ DEFAULT_PLANS: dict[str, dict[str, Any]] = {
         "trial_days": 14,
         "is_active": True,
         "position": 2,
+        "access_policy": "public",
+    },
+    "socios-aspathi": {
+        "id": "socios-aspathi",
+        "label": "Socios ASPATHI",
+        "description": "Invitation-only plan for designated ASPATHI members.",
+        "max_members": 25,
+        "max_documents": 50_000,
+        "storage_bytes": 50 * 1024 * 1024 * 1024,
+        "monthly_price_usd": 0.0,
+        "yearly_price_usd": 0.0,
+        "trial_days": 0,
+        "is_active": True,
+        "position": 3,
+        "access_policy": "granted",
     },
 }
 DEFAULT_PLAN = "free"
 SUBSCRIPTION_STATUSES = ("active", "trialing", "past_due", "canceled", "paused")
 LIMIT_KEYS = ("max_members", "max_documents", "storage_bytes")
+ACCESS_POLICIES = ("public", "admin_only", "granted")
 PRICE_KEYS = ("monthly_price_usd", "yearly_price_usd")
 PLAN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 
@@ -79,6 +97,7 @@ def normalize_plan_row(row: Any) -> dict[str, Any]:
         "trial_days": int(data.get("trial_days") or 0),
         "is_active": bool(data.get("is_active", True)),
         "position": int(data.get("position") or 0),
+        "access_policy": str(data.get("access_policy") or "public"),
     }
 
 
@@ -237,3 +256,37 @@ async def ensure_can_add_member(
             "This workspace has reached its member limit for the current plan",
             plan=limits["plan"],
         )
+
+
+def plan_access_policy(plan: dict[str, Any] | None) -> str:
+    if not isinstance(plan, dict):
+        return "public"
+    policy = plan.get("access_policy") or "public"
+    return policy if policy in ACCESS_POLICIES else "public"
+
+
+async def active_grant_plan_ids(
+    conn: AsyncConnection, user_id: uuid.UUID | None
+) -> set[str]:
+    """Plan ids for which the user holds a non-revoked, non-expired grant."""
+    if user_id is None:
+        return set()
+    from app.models import plan_grants
+
+    rows = (
+        await conn.execute(
+            select(plan_grants.c.plan_id).where(
+                plan_grants.c.user_id == user_id,
+                plan_grants.c.revoked_at.is_(None),
+                (plan_grants.c.expires_at.is_(None))
+                | (plan_grants.c.expires_at > func.now()),
+            )
+        )
+    ).scalars().all()
+    return {str(value) for value in rows}
+
+
+async def has_active_grant(
+    conn: AsyncConnection, plan_id: str, user_id: uuid.UUID | None
+) -> bool:
+    return plan_id in await active_grant_plan_ids(conn, user_id)

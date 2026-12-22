@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKeyConstraint,
+    Index,
     Integer,
     LargeBinary,
     MetaData,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.types import UserDefinedType
@@ -164,8 +166,32 @@ plan_catalog = Table(
     Column("trial_days", Integer, nullable=False, server_default="0"),
     Column("is_active", Boolean, nullable=False, server_default="true"),
     Column("position", Integer, nullable=False, server_default="0"),
+    Column("access_policy", Text, nullable=False, server_default="public"),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+plan_grants = Table(
+    "plan_grants",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("plan_id", Text, nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
+    Column("granted_by", UUID(as_uuid=True), nullable=False),
+    Column("reason", Text, nullable=False, server_default=""),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    ForeignKeyConstraint(["plan_id"], ["plan_catalog.id"], ondelete="CASCADE"),
+    ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+    ForeignKeyConstraint(["granted_by"], ["users.id"], ondelete="CASCADE"),
+    Index(
+        "plan_grants_active_unique",
+        "plan_id",
+        "user_id",
+        unique=True,
+        postgresql_where=text("revoked_at IS NULL"),
+    ),
 )
 
 audit_events = Table(

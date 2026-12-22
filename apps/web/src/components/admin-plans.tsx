@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
-import type { AdminPlan } from "@/lib/types";
+import type { AdminPlan, PlanAccessPolicy, PlanGrant } from "@/lib/types";
 
 const MB = 1024 * 1024;
 
@@ -23,6 +23,164 @@ function bytesToMb(value: number): string {
 
 function money(value: number): string {
   return value.toFixed(2);
+}
+
+function policyMessageKey(policy: PlanAccessPolicy) {
+  if (policy === "admin_only") return "admin.planPolicyAdminOnly" as const;
+  if (policy === "granted") return "admin.planPolicyGranted" as const;
+  return "admin.planPolicyPublic" as const;
+}
+
+function PlanGrants({
+  planId,
+  planLabel,
+  onMessage,
+  onError,
+}: {
+  planId: string;
+  planLabel: string;
+  onMessage: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [reason, setReason] = useState("");
+  const [expires, setExpires] = useState("");
+
+  const grantsQuery = useQuery({
+    queryKey: ["admin-plan-grants", planId],
+    queryFn: () => apiFetch<{ items: PlanGrant[] }>(`/v1/admin/plans/${planId}/grants`),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<PlanGrant>(`/v1/admin/plans/${planId}/grants`, {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          reason: reason.trim(),
+          expires_at: expires ? `${expires}T23:59:59.000Z` : null,
+        }),
+      }),
+    onSuccess: async () => {
+      onMessage(t("admin.grantCreated", { plan: planLabel }));
+      setEmail("");
+      setReason("");
+      setExpires("");
+      await queryClient.invalidateQueries({ queryKey: ["admin-plan-grants", planId] });
+    },
+    onError: (err) => onError(errorDetail(err, t("admin.grantUpdateFailed"))),
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: (grantId: string) =>
+      apiFetch<void>(`/v1/admin/plans/${planId}/grants/${grantId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: async () => {
+      onMessage(t("admin.grantRevoked"));
+      await queryClient.invalidateQueries({ queryKey: ["admin-plan-grants", planId] });
+    },
+    onError: (err) => onError(errorDetail(err, t("admin.grantUpdateFailed"))),
+  });
+
+  function onCreate(event: FormEvent) {
+    event.preventDefault();
+    createMutation.mutate();
+  }
+
+  const grants = grantsQuery.data?.items ?? [];
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
+      <div>
+        <h4 className="text-sm font-semibold">{t("admin.grantsTitle")}</h4>
+        <p className="text-xs text-muted-foreground">{t("admin.grantsSubtitle")}</p>
+      </div>
+      {grantsQuery.isLoading ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : null}
+      {grantsQuery.isError ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t("admin.grantListFailed")}
+        </p>
+      ) : null}
+      {!grantsQuery.isLoading && !grantsQuery.isError && grants.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("admin.grantEmpty")}</p>
+      ) : null}
+      <ul className="flex flex-col divide-y divide-border text-xs">
+        {grants.map((grant) => (
+          <li key={grant.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{grant.email}</span>
+              <span className="text-muted-foreground">
+                {grant.reason}
+                {grant.expires_at ? ` · ${grant.expires_at.slice(0, 10)}` : ""}
+              </span>
+              <span className="text-muted-foreground">
+                {grant.active
+                  ? t("admin.grantActive")
+                  : grant.revoked_at
+                    ? t("admin.grantRevokedBadge")
+                    : t("admin.grantExpired")}
+              </span>
+            </span>
+            {grant.active ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t("admin.grantRevokeNamed", { email: grant.email })}
+                disabled={revokeMutation.isPending}
+                onClick={() => revokeMutation.mutate(grant.id)}
+              >
+                {t("admin.grantRevoke")}
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={onCreate} className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("admin.grantEmail")}</span>
+          <Input
+            type="email"
+            required
+            aria-label={`${t("admin.grantsTitle")} ${t("admin.grantEmail")}`}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+        <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("admin.grantReason")}</span>
+          <Input
+            required
+            aria-label={`${t("admin.grantsTitle")} ${t("admin.grantReason")}`}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("admin.grantExpires")}</span>
+          <Input
+            type="date"
+            aria-label={`${t("admin.grantsTitle")} ${t("admin.grantExpires")}`}
+            value={expires}
+            onChange={(event) => setExpires(event.target.value)}
+          />
+        </label>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={createMutation.isPending}
+        >
+          {createMutation.isPending ? t("admin.grantCreating") : t("admin.grantCreate")}
+        </Button>
+      </form>
+    </div>
+  );
 }
 
 function PlanEditor({
@@ -45,6 +203,9 @@ function PlanEditor({
   const [yearly, setYearly] = useState(money(plan.yearly_price_usd));
   const [trialDays, setTrialDays] = useState(String(plan.trial_days));
   const [active, setActive] = useState(plan.is_active);
+  const [accessPolicy, setAccessPolicy] = useState<PlanAccessPolicy>(
+    plan.access_policy ?? "public",
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["admin-plans"] });
@@ -65,6 +226,7 @@ function PlanEditor({
           yearly_price_usd: Number(yearly),
           trial_days: Number(trialDays),
           is_active: active,
+          access_policy: accessPolicy,
         }),
       }),
     onSuccess: async () => {
@@ -95,6 +257,12 @@ function PlanEditor({
           {plan.id}
           <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
             {t("admin.planAssigned", { count: plan.assigned_tenants })}
+          </span>
+          <span
+            data-testid={`admin-plan-policy-${plan.id}`}
+            className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+          >
+            {t(policyMessageKey(plan.access_policy ?? "public"))}
           </span>
           {!plan.is_active ? (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -195,6 +363,20 @@ function PlanEditor({
             onChange={(event) => setTrialDays(event.target.value)}
           />
         </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{t("admin.planFieldAccessPolicy")}</span>
+          <select
+            aria-label={`${t("admin.planFieldAccessPolicy")} ${plan.id}`}
+            value={accessPolicy}
+            onChange={(event) => setAccessPolicy(event.target.value as PlanAccessPolicy)}
+            disabled={plan.id === "free"}
+            className="h-8 rounded-md border border-border bg-card px-2 text-sm"
+          >
+            <option value="public">{t("admin.planPolicyPublic")}</option>
+            <option value="admin_only">{t("admin.planPolicyAdminOnly")}</option>
+            <option value="granted">{t("admin.planPolicyGranted")}</option>
+          </select>
+        </label>
         <label className="flex items-end gap-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-2 pb-2">
             <input
@@ -206,6 +388,7 @@ function PlanEditor({
           </span>
         </label>
       </div>
+      <p className="text-xs text-muted-foreground">{t("admin.planPolicyHint")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
@@ -216,6 +399,14 @@ function PlanEditor({
           {saveMutation.isPending ? t("common.saving") : t("admin.savePlan")}
         </Button>
       </div>
+      {plan.access_policy === "granted" ? (
+        <PlanGrants
+          planId={plan.id}
+          planLabel={plan.label}
+          onMessage={onMessage}
+          onError={onError}
+        />
+      ) : null}
     </li>
   );
 }

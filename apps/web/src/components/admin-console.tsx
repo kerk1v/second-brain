@@ -204,6 +204,13 @@ export function AdminConsole() {
                         {planOptions.map((plan) => (
                           <option key={plan.id} value={plan.id}>
                             {plan.label}
+                            {plan.access_policy && plan.access_policy !== "public"
+                              ? ` (${t(
+                                  plan.access_policy === "granted"
+                                    ? "admin.planPolicyGranted"
+                                    : "admin.planPolicyAdminOnly",
+                                )})`
+                              : ""}
                           </option>
                         ))}
                       </select>

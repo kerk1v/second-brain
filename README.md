@@ -19,7 +19,7 @@ Test deployment: **https://sb-test.kerkhoff.es** (Kubernetes namespace
 | Phase 5 — BYO AI assistant, usage ledger, budgets, rate limits | Implemented, deployed to test |
 | Phase 6 — Account layer, members, operator console, plans/quotas, Stripe Billing (test mode), legal pages/cookie consent, support inbox, break-glass, ten languages, onboarding, inline help | Implemented, deployed to test |
 | Post-launch features — TipTap editor, wiki links, Trash, four themes, graph polish, cross-space links, resizable images + captions, document summaries, text alignment, local tag suggestions, PARA/CODE workflow, drag-and-drop attachments and inline file cards (ADRs 0031–0046, 0048–0050) | Implemented, deployed to test |
-| ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Documented, **not implemented** |
+| ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Implemented, merged to main |
 | Phase 6 hardening and operations | **Partially done** — see [Pending work](#pending-work) |
 | Post-launch daily social dashboard | **Not implemented** (design only) |
 | Post-launch Google and Apple sign-in (in-app OIDC) | **Not implemented** (documented, post-MVP) |
@@ -210,9 +210,6 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 
 **Documented, not implemented:**
 
-- [ADR 0047](docs/decisions/0047-admin-plans-and-socios-aspathi.md) — plan
-  access policies: operator-only non-paid plans, per-user plan grants, and the
-  granted "Socios ASPATHI" plan.
 - [Post-launch](docs/post-launch-improvements.md) — daily dashboard with
   Reddit/Facebook/Threads/Instagram and interest learning; Google and Apple
   sign-in for local accounts (ADR

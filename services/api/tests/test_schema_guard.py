@@ -142,7 +142,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0016_remove_external_identity"
+    assert revision == "0017_plan_access"
 
 
 async def test_identity_schema_is_local_only(admin_engine) -> None:
