@@ -25,7 +25,10 @@ bearer token. Web pages: `/sign-up`, `/sign-in`, `/forgot-password`,
 `/reset-password`, `/verify-email`; BFF route `/api/auth/local/[action]`.
 `AUTH_MODE=dev` remains test-only and is rejected in production. There is no
 external identity provider; users, workspaces, memberships and invitations
-are owned by the API and Postgres.
+are owned by the API and Postgres. **Post-MVP (not implemented):** Google and
+Apple sign-in as additional OIDC methods for local accounts is designed in
+[post-launch-improvements.md](post-launch-improvements.md#2-google-and-apple-sign-in-for-local-accounts)
+and recorded in ADR [0052](decisions/0052-google-apple-sign-in.md).
 
 ## Workspaces and members
 

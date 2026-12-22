@@ -110,3 +110,4 @@ operational checks).
 - [0049 — Permanent deletion of archived spaces](0049-permanent-delete-archived-spaces.md) — Accepted; implemented
 - [0050 — Drag-and-drop attachments and inline file cards](0050-drag-drop-attachments-file-cards.md) — Accepted; implemented
 - [0051 — Local accounts as the only identity system](0051-local-accounts-only.md) — Accepted; implemented
+- [0052 — Google and Apple sign-in for local accounts (post-MVP)](0052-google-apple-sign-in.md) — Proposed; post-MVP; not implemented

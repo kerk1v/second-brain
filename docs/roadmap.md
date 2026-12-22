@@ -423,6 +423,12 @@ Recorded after launch, not part of Phases 1–6 and not implemented. See
   refine future dashboards over time. Source API feasibility (especially
   Facebook groups, Threads and Instagram feeds) must be verified before
   scheduling.
+- **Google and Apple registration and sign-in** — in-app OIDC for Google and
+  Apple as additional sign-in methods for local accounts, with account
+  linking, sign-in-methods management and updated legal/privacy text; design
+  and provider setup in
+  [post-launch-improvements.md](post-launch-improvements.md#2-google-and-apple-sign-in-for-local-accounts)
+  and proposed ADR [0052](decisions/0052-google-apple-sign-in.md).
 
 ## Cross-phase gates
 

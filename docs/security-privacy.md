@@ -27,6 +27,12 @@ in [account-and-billing.md](account-and-billing.md).
   request; realtime tokens are short-lived and scoped to one room.
 - `AUTH_MODE=dev` (open e-mail sign-in) remains available for tests only and
   is rejected when `APP_ENV=production`.
+- **Post-MVP (not implemented):** Google and Apple sign-in as in-app OIDC
+  methods for local accounts is documented in
+  [post-launch-improvements.md](post-launch-improvements.md#2-google-and-apple-sign-in-for-local-accounts)
+  and ADR [0052](decisions/0052-google-apple-sign-in.md). When implemented,
+  both providers become authentication subprocessors and the privacy policy
+  and subprocessor list must be updated in all locales.
 
 ## Authorization
 

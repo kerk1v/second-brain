@@ -22,6 +22,7 @@ Test deployment: **https://sb-test.kerkhoff.es** (Kubernetes namespace
 | ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Documented, **not implemented** |
 | Phase 6 hardening and operations | **Partially done** — see [Pending work](#pending-work) |
 | Post-launch daily social dashboard | **Not implemented** (design only) |
+| Post-launch Google and Apple sign-in (in-app OIDC) | **Not implemented** (documented, post-MVP) |
 
 Detailed phase checklists and exit criteria are in
 [docs/roadmap.md](docs/roadmap.md); every accepted decision is listed in
@@ -187,7 +188,7 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 - [docs/security-privacy.md](docs/security-privacy.md) — authn/authz, data protection, AI privacy
 - [docs/testing.md](docs/testing.md) — TDD workflow, test layers, isolation and accessibility tests
 - [docs/roadmap.md](docs/roadmap.md) — phased delivery with checklists and exit criteria
-- [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — daily social dashboard (not implemented)
+- [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — daily social dashboard and Google/Apple sign-in (not implemented)
 - [docs/open-questions.md](docs/open-questions.md) — decision log and remaining questions
 - [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0051
 - [docs/glossary.md](docs/glossary.md) — shared terminology
@@ -213,7 +214,9 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
   access policies: operator-only non-paid plans, per-user plan grants, and the
   granted "Socios ASPATHI" plan.
 - [Post-launch](docs/post-launch-improvements.md) — daily dashboard with
-  Reddit/Facebook/Threads/Instagram and interest learning.
+  Reddit/Facebook/Threads/Instagram and interest learning; Google and Apple
+  sign-in for local accounts (ADR
+  [0052](docs/decisions/0052-google-apple-sign-in.md)).
 
 ## How decisions are recorded
 
