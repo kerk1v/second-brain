@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.accounts.audit import record_audit
 from app.accounts.security import hash_password, verify_password
 from app.auth.seed import unique_tenant_slug
+from app.billing.plans import ensure_user_billing
 from app.config import Settings
 from app.ids import new_uuid7
 from app.models import memberships, tenants, users
@@ -65,6 +66,7 @@ async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> Non
                     update(users).where(users.c.id == user_id).values(**values)
                 )
 
+        await ensure_user_billing(conn, user_id)
         membership = (
             await conn.execute(
                 select(memberships.c.tenant_id)
@@ -80,7 +82,7 @@ async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> Non
             slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
             await conn.execute(
                 insert(tenants).values(
-                    id=tenant_id, slug=slug, name="Personal", settings={"plan": "free"}
+                    id=tenant_id, slug=slug, name="Personal", settings={}
                 )
             )
             await conn.execute(select(func.set_config("app.tenant_id", str(tenant_id), True)))

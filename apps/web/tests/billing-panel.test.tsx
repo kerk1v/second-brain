@@ -20,6 +20,11 @@ const baseStatus: BillingStatus = {
   plan_label: "Free",
   access_policy: "public",
   plan_source: null,
+  owner_id: "u-1",
+  owner_name: "volker",
+  owner_email: "volker@kerkhoff.es",
+  owned_workspaces: 2,
+  usage: { members: 1, documents: 12, storage_bytes: 1024 * 1024 },
   subscription_status: "active",
   billing_interval: null,
   trial_ends_at: null,
@@ -146,6 +151,15 @@ describe("BillingPanel", () => {
     expect(await screen.findByText("Current plan: Free")).toBeInTheDocument();
     expect(screen.getByText("Status: active · Billing: none")).toBeInTheDocument();
     expect(screen.getByText("1 members · 500 notes · 100 MB")).toBeInTheDocument();
+    expect(screen.getByTestId("billing-owner")).toHaveTextContent(
+      "Plan owner: volker · volker@kerkhoff.es",
+    );
+    expect(screen.getByTestId("billing-scope")).toHaveTextContent(
+      "Applies to all 2 workspaces owned by this user.",
+    );
+    expect(screen.getByTestId("billing-usage")).toHaveTextContent(
+      "Used across owned workspaces: 1 members · 12 notes · 1 MB",
+    );
     expect(await screen.findByTestId("billing-plan-pro")).toBeInTheDocument();
     expect(screen.getAllByText("Save 16.7% yearly")).toHaveLength(2);
     expect(screen.getAllByText(/14-day trial/).length).toBeGreaterThan(0);
@@ -187,7 +201,7 @@ describe("BillingPanel", () => {
     const { onNavigate } = setup({ can_manage: false });
     expect(await screen.findByText("Current plan: Free")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Choose Pro monthly" })).toBeDisabled();
-    expect(screen.getByText("Workspace owners and admins can change the plan.")).toBeInTheDocument();
+    expect(screen.getByText("Only the workspace owner can change the plan.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Manage subscription" })).not.toBeInTheDocument();
     expect(onNavigate).not.toHaveBeenCalled();
   });

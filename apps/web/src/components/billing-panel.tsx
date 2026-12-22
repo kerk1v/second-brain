@@ -214,6 +214,30 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
               storage: formatBytes(status.storage_bytes),
             })}
           </p>
+          {status.owner_email ? (
+            <p
+              data-testid="billing-owner"
+              className="mt-1 text-xs text-muted-foreground"
+            >
+              {t("billing.ownerLine", {
+                name: status.owner_name || status.owner_email,
+                email: status.owner_email,
+              })}
+            </p>
+          ) : null}
+          <p data-testid="billing-scope" className="mt-1 text-xs text-muted-foreground">
+            {t("billing.scopeLine", { count: status.owned_workspaces })}
+          </p>
+          <p
+            data-testid="billing-usage"
+            className="mt-1 text-xs text-muted-foreground"
+          >
+            {t("billing.usageLine", {
+              members: status.usage.members,
+              documents: status.usage.documents,
+              storage: formatBytes(status.usage.storage_bytes),
+            })}
+          </p>
           {status.trial_ends_at ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {t("billing.trialEnds", { date: formatDate(status.trial_ends_at) })}

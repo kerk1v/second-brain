@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.models import plan_catalog
+from app.models import plan_catalog, user_billing
 from tests.test_phase6_accounts import local_client, register
 
 
@@ -277,16 +277,15 @@ async def test_plan_deletion_and_rename_do_not_break_unknown_tenant_plans(
         assert (
             await local.delete("/v1/admin/plans/pro", headers=operator)
         ).status_code == 409
-        # Simulate a stale plan id directly in tenant settings.
+        # Simulate a stale plan id directly in the owner's billing row.
         from sqlalchemy import update
 
-        from app.models import tenants
-
+        owner_id = __import__("uuid").UUID(regular.json()["user"]["id"])
         async with admin_engine.begin() as conn:
             await conn.execute(
-                update(tenants)
-                .where(tenants.c.id == __import__("uuid").UUID(workspace_id))
-                .values(settings={"plan": "removed-plan"})
+                update(user_billing)
+                .where(user_billing.c.user_id == owner_id)
+                .values(plan="removed-plan")
             )
         tenants_list = await local.get("/v1/admin/tenants", headers=operator)
         row = next(item for item in tenants_list.json()["items"] if item["id"] == workspace_id)

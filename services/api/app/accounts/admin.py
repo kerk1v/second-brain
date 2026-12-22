@@ -16,10 +16,15 @@ from app.billing.plans import (
     LIMIT_KEYS,
     PLAN_ID_RE,
     SUBSCRIPTION_STATUSES,
+    billing_settings,
+    default_billing,
     entitlements_for,
+    get_user_billing,
     load_plan_catalog,
+    normalize_billing_row,
     normalize_plan_row,
     resolve_plan,
+    update_user_billing,
 )
 from app.errors import ProblemException
 from app.ids import new_uuid7
@@ -31,6 +36,7 @@ from app.models import (
     plan_catalog,
     plan_grants,
     tenants,
+    user_billing,
     users,
 )
 from app.tenancy import operator_transaction
@@ -240,17 +246,33 @@ def _plan_out(plan: dict[str, Any], assigned: int = 0) -> PlanOut:
     )
 
 
-async def _plan_usage(conn, catalog: dict[str, dict[str, Any]]) -> dict[str, int]:  # noqa: ANN001
+async def _billing_map(conn, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:  # noqa: ANN001
+    if not user_ids:
+        return {}
     rows = (
-        (await conn.execute(select(tenants.c.settings).where(tenants.c.deleted_at.is_(None))))
-        .scalars()
+        (await conn.execute(select(user_billing).where(user_billing.c.user_id.in_(user_ids))))
+        .mappings()
         .all()
     )
+    return {row["user_id"]: normalize_billing_row(row) for row in rows}
+
+
+async def _plan_usage(conn, catalog: dict[str, dict[str, Any]]) -> dict[str, int]:  # noqa: ANN001
+    """Count non-deleted workspaces per plan via their primary owner's plan."""
+    tenant_rows = (
+        await conn.execute(
+            select(tenants.c.id).where(tenants.c.deleted_at.is_(None))
+        )
+    ).scalars().all()
+    owners = await _owner_map(conn)
+    owner_ids = {owners[tid]["user_id"] for tid in tenant_rows if tid in owners}
+    billing = await _billing_map(conn, owner_ids)
     counts: dict[str, int] = {plan_id: 0 for plan_id in catalog}
-    for settings in rows:
-        if isinstance(settings, dict):
-            plan_id = resolve_plan(settings, catalog)
-            counts[plan_id] = counts.get(plan_id, 0) + 1
+    for tenant_id in tenant_rows:
+        owner = owners.get(tenant_id)
+        row = billing.get(owner["user_id"]) if owner else None
+        plan_id = resolve_plan(billing_settings(row or default_billing()), catalog)
+        counts[plan_id] = counts.get(plan_id, 0) + 1
     return counts
 
 
@@ -262,10 +284,12 @@ def _tenant_summary(
     storage_bytes: int,
     catalog: dict[str, dict[str, Any]],
     owner: dict[str, Any] | None = None,
+    billing: dict[str, Any] | None = None,
 ) -> TenantSummary:
-    settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
-    plan = resolve_plan(settings, catalog)
-    entitlements = entitlements_for(settings, catalog)
+    billing_row = billing or default_billing()
+    plan_settings = billing_settings(billing_row)
+    plan = resolve_plan(plan_settings, catalog)
+    entitlements = entitlements_for(plan_settings, catalog)
     owner_name = None
     owner_email = None
     owner_id = None
@@ -282,8 +306,8 @@ def _tenant_summary(
         owner_email=owner_email,
         plan=plan,
         plan_label=str(entitlements.get("label") or plan),
-        subscription_status=str(settings.get("subscription_status") or "active"),
-        trial_ends_at=settings.get("trial_ends_at"),
+        subscription_status=str(billing_row.get("subscription_status") or "active"),
+        trial_ends_at=billing_row.get("trial_ends_at"),
         entitlements=entitlements,
         usage=TenantUsage(
             members=members,
@@ -371,6 +395,8 @@ async def list_tenants(
         )
         member_map, doc_map, storage_map = await _usage_maps(conn)
         owner_map = await _owner_map(conn)
+        owner_ids = {owner_map[row["id"]]["user_id"] for row in rows if row["id"] in owner_map}
+        billing_map = await _billing_map(conn, owner_ids)
         catalog = await load_plan_catalog(conn)
     return TenantListResponse(
         items=[
@@ -381,6 +407,11 @@ async def list_tenants(
                 storage_bytes=storage_map.get(row["id"], 0),
                 catalog=catalog,
                 owner=owner_map.get(row["id"]),
+                billing=(
+                    billing_map.get(owner_map[row["id"]]["user_id"])
+                    if row["id"] in owner_map
+                    else None
+                ),
             )
             for row in rows
         ]
@@ -404,27 +435,34 @@ async def update_tenant(
         )
         if row is None:
             raise ProblemException(404, "tenant-not-found", "Workspace not found")
-        settings = dict(row.get("settings") or {})
+        owners = await _owner_map(conn)
+        owner = owners.get(tenant_id)
         changes: dict[str, Any] = {}
+        billing_updates: dict[str, Any] = {}
         assigned_plan: str | None = None
         if "plan" in fields and payload.plan is not None:
             catalog = await load_plan_catalog(conn)
             if payload.plan not in catalog:
                 raise ProblemException(422, "invalid-plan", "Unknown plan")
-            settings["plan"] = payload.plan
-            settings["plan_source"] = "operator"
+            billing_updates["plan"] = payload.plan
+            billing_updates["plan_source"] = "operator"
             changes["plan"] = payload.plan
             assigned_plan = payload.plan
         if "subscription_status" in fields and payload.subscription_status is not None:
             if payload.subscription_status not in SUBSCRIPTION_STATUSES:
                 raise ProblemException(422, "invalid-status", "Unknown subscription status")
-            settings["subscription_status"] = payload.subscription_status
+            billing_updates["subscription_status"] = payload.subscription_status
             changes["subscription_status"] = payload.subscription_status
         if "trial_ends_at" in fields:
-            settings["trial_ends_at"] = payload.trial_ends_at
+            billing_updates["trial_ends_at"] = payload.trial_ends_at
             changes["trial_ends_at"] = payload.trial_ends_at
         if "overrides" in fields and payload.overrides is not None:
-            overrides = dict(settings.get("feature_overrides") or {})
+            current_billing = (
+                await get_user_billing(conn, owner["user_id"])
+                if owner is not None
+                else default_billing()
+            )
+            overrides = dict(current_billing.get("feature_overrides") or {})
             for key, value in payload.overrides.items():
                 if key not in LIMIT_KEYS:
                     raise ProblemException(422, "invalid-override", f"Unknown override {key}")
@@ -434,13 +472,17 @@ async def update_tenant(
                     raise ProblemException(422, "invalid-override", "Overrides must be >= 0")
                 else:
                     overrides[key] = int(value)
-            settings["feature_overrides"] = overrides
+            billing_updates["feature_overrides"] = overrides
             changes["feature_overrides"] = overrides
-        if changes:
-            await conn.execute(
-                update(tenants)
-                .where(tenants.c.id == tenant_id)
-                .values(settings=settings, updated_at=func.now())
+        if billing_updates:
+            if owner is None:
+                raise ProblemException(
+                    409,
+                    "workspace-owner-required",
+                    "This workspace has no owner to assign a plan to",
+                )
+            updated_billing = await update_user_billing(
+                conn, owner["user_id"], billing_updates
             )
             await record_audit(
                 conn,
@@ -449,7 +491,10 @@ async def update_tenant(
                 action="operator.tenant_updated",
                 target_type="tenant",
                 target_id=str(tenant_id),
-                metadata={"changes": changes},
+                metadata={
+                    "changes": changes,
+                    "owner_id": str(owner["user_id"]),
+                },
             )
             if assigned_plan is not None:
                 await record_audit(
@@ -457,22 +502,32 @@ async def update_tenant(
                     tenant_id=tenant_id,
                     actor_user_id=principal.user_id,
                     action="operator.plan_assigned",
-                    target_type="tenant",
-                    target_id=str(tenant_id),
-                    metadata={"plan": assigned_plan, "reason": payload.reason},
+                    target_type="user",
+                    target_id=str(owner["user_id"]),
+                    metadata={
+                        "plan": assigned_plan,
+                        "reason": payload.reason,
+                        "workspace_id": str(tenant_id),
+                        "owner_email": owner.get("email"),
+                    },
                 )
+        else:
+            updated_billing = (
+                await get_user_billing(conn, owner["user_id"])
+                if owner is not None
+                else default_billing()
+            )
         member_map, doc_map, storage_map = await _usage_maps(conn)
-        owner_map = await _owner_map(conn)
         catalog = await load_plan_catalog(conn)
         refreshed = dict(row)
-        refreshed["settings"] = settings
     return _tenant_summary(
         refreshed,
         members=member_map.get(tenant_id, 0),
         documents_count=doc_map.get(tenant_id, 0),
         storage_bytes=storage_map.get(tenant_id, 0),
         catalog=catalog,
-        owner=owner_map.get(tenant_id),
+        owner=owner,
+        billing=updated_billing,
     )
 
 
@@ -842,11 +897,21 @@ async def delete_plan(
             raise ProblemException(404, "plan-not-found", "Plan not found")
         catalog = await load_plan_catalog(conn)
         usage = await _plan_usage(conn, catalog)
-        if usage.get(plan_id, 0) > 0:
+        users_on_plan = int(
+            (
+                await conn.execute(
+                    select(func.count())
+                    .select_from(user_billing)
+                    .where(user_billing.c.plan == plan_id)
+                )
+            ).scalar_one()
+            or 0
+        )
+        if usage.get(plan_id, 0) > 0 or users_on_plan > 0:
             raise ProblemException(
                 409,
                 "plan-in-use",
-                "Move workspaces to another plan before deleting this plan",
+                "Move workspaces and users to another plan before deleting this plan",
                 assigned_tenants=usage.get(plan_id, 0),
             )
         await conn.execute(delete(plan_catalog).where(plan_catalog.c.id == plan_id))

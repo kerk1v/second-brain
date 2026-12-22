@@ -8,15 +8,21 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.accounts.audit import record_audit
-from app.billing.plans import DEFAULT_PLAN, load_plan_catalog
+from app.billing.plans import (
+    DEFAULT_PLAN,
+    get_user_billing,
+    load_plan_catalog,
+    update_user_billing,
+    workspace_owner_id,
+)
 from app.config import Settings
 from app.errors import ProblemException
-from app.models import stripe_events, tenants
+from app.models import stripe_events, user_billing, users
 
 STATUS_MAP = {
     "active": "active",
@@ -70,63 +76,57 @@ def _metadata(obj: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
-async def _find_tenant(conn: AsyncConnection, data: dict[str, Any]) -> Any | None:
+def _uuid_or_none(value: Any) -> uuid.UUID | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
+async def _find_billing_user(
+    conn: AsyncConnection, data: dict[str, Any]
+) -> uuid.UUID | None:
+    """Resolve the user whose plan a Stripe object belongs to."""
     meta = _metadata(data)
-    tenant_id: uuid.UUID | None = None
-    if meta.get("tenant_id"):
-        try:
-            tenant_id = uuid.UUID(meta["tenant_id"])
-        except ValueError:
-            tenant_id = None
-    if tenant_id is not None:
-        row = (
-            (await conn.execute(select(tenants).where(tenants.c.id == tenant_id)))
-            .mappings()
-            .first()
-        )
-        if row is not None:
-            return row
+    meta_user = _uuid_or_none(meta.get("user_id"))
+    if meta_user is not None:
+        exists = (
+            await conn.execute(select(users.c.id).where(users.c.id == meta_user))
+        ).first()
+        if exists is not None:
+            return meta_user
     customer_id = data.get("customer")
     if isinstance(customer_id, str) and customer_id:
         row = (
-            (
-                await conn.execute(
-                    select(tenants).where(tenants.c.stripe_customer_id == customer_id)
+            await conn.execute(
+                select(user_billing.c.user_id).where(
+                    user_billing.c.stripe_customer_id == customer_id
                 )
             )
-            .mappings()
-            .first()
-        )
+        ).first()
         if row is not None:
-            return row
-    client_ref = data.get("client_reference_id")
-    if isinstance(client_ref, str) and client_ref:
-        try:
-            ref_id = uuid.UUID(client_ref)
-        except ValueError:
-            return None
-        return (
-            (await conn.execute(select(tenants).where(tenants.c.id == ref_id)))
-            .mappings()
-            .first()
-        )
+            return row[0]
+    reference = _uuid_or_none(data.get("client_reference_id"))
+    if reference is not None:
+        exists = (
+            await conn.execute(select(users.c.id).where(users.c.id == reference))
+        ).first()
+        if exists is not None:
+            return reference
+        owner = await workspace_owner_id(conn, reference)
+        if owner is not None:
+            return owner
+    tenant_ref = _uuid_or_none(meta.get("tenant_id"))
+    if tenant_ref is not None:
+        return await workspace_owner_id(conn, tenant_ref)
     return None
-
-
-async def _save_settings(conn: AsyncConnection, tenant_row: Any, updates: dict[str, Any]) -> None:
-    await conn.execute(select(func.set_config("app.tenant_id", str(tenant_row["id"]), True)))
-    current = tenant_row.get("settings") if isinstance(tenant_row.get("settings"), dict) else {}
-    merged = {**current, **updates}
-    await conn.execute(
-        update(tenants)
-        .where(tenants.c.id == tenant_row["id"])
-        .values(settings=merged, updated_at=func.now())
-    )
 
 
 async def _apply_subscription_state(
     conn: AsyncConnection,
-    tenant_row: Any,
+    user_id: uuid.UUID,
     data: dict[str, Any],
     *,
     status: str,
@@ -135,63 +135,61 @@ async def _apply_subscription_state(
 ) -> None:
     catalog = await load_plan_catalog(conn)
     chosen_plan = plan_id if plan_id in catalog else None
-    settings_updates: dict[str, Any] = {"subscription_status": status}
+    current = await get_user_billing(conn, user_id)
+    updates: dict[str, Any] = {"subscription_status": status}
     if chosen_plan:
-        settings_updates["plan"] = chosen_plan
-    values: dict[str, Any] = {"updated_at": func.now()}
-    meta = _metadata(data)
-    tenant_id_str = str(tenant_row["id"]) if tenant_row else None
-    values["stripe_customer_id"] = data.get("customer") or tenant_row.get(
-        "stripe_customer_id"
-    )
-    values["stripe_subscription_id"] = data.get("id") or tenant_row.get(
+        updates["plan"] = chosen_plan
+        updates["plan_source"] = "stripe"
+    updates["stripe_customer_id"] = data.get("customer") or current.get("stripe_customer_id")
+    updates["stripe_subscription_id"] = data.get("id") or current.get(
         "stripe_subscription_id"
     )
     if interval in ("month", "year"):
-        values["billing_interval"] = interval
+        updates["billing_interval"] = interval
     period_end = _unix_to_datetime(data.get("current_period_end"))
     if period_end is not None:
-        values["current_period_end"] = period_end
+        updates["current_period_end"] = period_end
     trial_end = _unix_to_datetime(data.get("trial_end"))
     if trial_end is not None and status == "trialing":
-        settings_updates["trial_ends_at"] = trial_end.isoformat()
-    settings_updates["trial_used"] = True
-    await _save_settings(conn, tenant_row, settings_updates)
-    await conn.execute(update(tenants).where(tenants.c.id == tenant_row["id"]).values(**values))
+        updates["trial_ends_at"] = trial_end.isoformat()
+    updates["trial_used"] = True
+    await update_user_billing(conn, user_id, updates)
     await record_audit(
         conn,
-        tenant_id=tenant_row["id"],
+        tenant_id=None,
         actor_user_id=None,
         action="billing.subscription_synced",
-        target_type="tenant",
-        target_id=tenant_id_str,
-        metadata={"status": status, "plan": chosen_plan, "interval": interval, "meta": meta},
+        target_type="user",
+        target_id=str(user_id),
+        metadata={
+            "status": status,
+            "plan": chosen_plan,
+            "interval": interval,
+            "meta": _metadata(data),
+        },
     )
 
 
-async def _downgrade_to_free(conn: AsyncConnection, tenant_row: Any) -> None:
-    await _save_settings(
+async def _downgrade_to_free(conn: AsyncConnection, user_id: uuid.UUID) -> None:
+    await update_user_billing(
         conn,
-        tenant_row,
-        {"plan": DEFAULT_PLAN, "subscription_status": "canceled"},
-    )
-    await conn.execute(
-        update(tenants)
-        .where(tenants.c.id == tenant_row["id"])
-        .values(
-            stripe_subscription_id=None,
-            billing_interval=None,
-            current_period_end=None,
-            updated_at=func.now(),
-        )
+        user_id,
+        {
+            "plan": DEFAULT_PLAN,
+            "subscription_status": "canceled",
+            "plan_source": "stripe",
+            "stripe_subscription_id": None,
+            "billing_interval": None,
+            "current_period_end": None,
+        },
     )
     await record_audit(
         conn,
-        tenant_id=tenant_row["id"],
+        tenant_id=None,
         actor_user_id=None,
         action="billing.subscription_ended",
-        target_type="tenant",
-        target_id=str(tenant_row["id"]),
+        target_type="user",
+        target_id=str(user_id),
         metadata={"plan": DEFAULT_PLAN},
     )
 
@@ -202,8 +200,8 @@ async def apply_event(
     if event_type == "checkout.session.completed":
         if data.get("mode") not in (None, "subscription"):
             return {"handled": False}
-        tenant_row = await _find_tenant(conn, data)
-        if tenant_row is None:
+        user_id = await _find_billing_user(conn, data)
+        if user_id is None:
             return {"handled": False}
         meta = _metadata(data)
         plan_id = meta.get("plan")
@@ -213,26 +211,24 @@ async def apply_event(
             plan_id = None
         if interval not in ("month", "year"):
             interval = None
-        settings_updates: dict[str, Any] = {"trial_used": True}
+        updates: dict[str, Any] = {"trial_used": True}
         if plan_id:
-            settings_updates["plan"] = plan_id
-        await _save_settings(conn, tenant_row, settings_updates)
-        values: dict[str, Any] = {
-            "updated_at": func.now(),
-            "stripe_customer_id": data.get("customer"),
-        }
+            updates["plan"] = plan_id
+            updates["plan_source"] = "stripe"
+        if isinstance(data.get("customer"), str) and data.get("customer"):
+            updates["stripe_customer_id"] = data.get("customer")
         if data.get("subscription"):
-            values["stripe_subscription_id"] = data.get("subscription")
+            updates["stripe_subscription_id"] = data.get("subscription")
         if interval:
-            values["billing_interval"] = interval
-        await conn.execute(update(tenants).where(tenants.c.id == tenant_row["id"]).values(**values))
+            updates["billing_interval"] = interval
+        await update_user_billing(conn, user_id, updates)
         await record_audit(
             conn,
-            tenant_id=tenant_row["id"],
+            tenant_id=None,
             actor_user_id=None,
             action="billing.checkout_completed",
-            target_type="tenant",
-            target_id=str(tenant_row["id"]),
+            target_type="user",
+            target_id=str(user_id),
             metadata={"plan": plan_id, "interval": interval},
         )
         return {"handled": True}
@@ -241,21 +237,19 @@ async def apply_event(
         "customer.subscription.updated",
         "customer.subscription.deleted",
     ):
-        tenant_row = await _find_tenant(conn, data)
-        if tenant_row is None:
+        user_id = await _find_billing_user(conn, data)
+        if user_id is None:
             return {"handled": False}
         meta = _metadata(data)
         stripe_status = str(data.get("status") or "")
         if event_type == "customer.subscription.deleted" or stripe_status == "canceled":
-            await _downgrade_to_free(conn, tenant_row)
+            await _downgrade_to_free(conn, user_id)
             return {"handled": True}
         status = STATUS_MAP.get(stripe_status, "past_due")
         interval = meta.get("interval")
         if interval not in ("month", "year"):
             items_payload = data.get("items")
-            items = (
-                items_payload.get("data", []) if isinstance(items_payload, dict) else []
-            )
+            items = items_payload.get("data", []) if isinstance(items_payload, dict) else []
             recurrence = None
             if items and isinstance(items[0], dict):
                 price = items[0].get("price") or {}
@@ -263,7 +257,7 @@ async def apply_event(
             interval = recurrence
         await _apply_subscription_state(
             conn,
-            tenant_row,
+            user_id,
             data,
             status=status,
             interval=interval,
@@ -271,29 +265,27 @@ async def apply_event(
         )
         return {"handled": True}
     if event_type in ("invoice.paid", "invoice.payment_failed"):
-        tenant_row = await _find_tenant(conn, data)
-        if tenant_row is None:
+        user_id = await _find_billing_user(conn, data)
+        if user_id is None:
             return {"handled": False}
-        current_settings = (
-            tenant_row.get("settings") if isinstance(tenant_row.get("settings"), dict) else {}
-        )
-        current_status = str(current_settings.get("subscription_status") or "active")
+        billing = await get_user_billing(conn, user_id)
+        current_status = str(billing.get("subscription_status") or "active")
         if event_type == "invoice.payment_failed":
-            if tenant_row.get("stripe_subscription_id") is None:
+            if billing.get("stripe_subscription_id") is None:
                 return {"handled": False}
             status = "past_due"
         else:
             # A paid invoice (including $0 trial invoices) only clears a past-due
             # state; it must not turn an active trial into "active".
             status = "active" if current_status == "past_due" else current_status
-        await _save_settings(conn, tenant_row, {"subscription_status": status})
+        await update_user_billing(conn, user_id, {"subscription_status": status})
         await record_audit(
             conn,
-            tenant_id=tenant_row["id"],
+            tenant_id=None,
             actor_user_id=None,
             action="billing.invoice_updated",
-            target_type="tenant",
-            target_id=str(tenant_row["id"]),
+            target_type="user",
+            target_id=str(user_id),
             metadata={"status": status},
         )
         return {"handled": True}

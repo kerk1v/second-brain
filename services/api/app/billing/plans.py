@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.errors import ProblemException
@@ -13,7 +15,8 @@ from app.models import (
     documents,
     memberships,
     plan_catalog,
-    tenants,
+    user_billing,
+    users,
     workspace_invitations,
 )
 
@@ -158,28 +161,152 @@ def entitlements_for(
     return limits
 
 
-async def fetch_tenant_settings(conn: AsyncConnection, tenant_id: uuid.UUID) -> dict[str, Any]:
+DEFAULT_BILLING: dict[str, Any] = {
+    "plan": DEFAULT_PLAN,
+    "subscription_status": "active",
+    "plan_source": None,
+    "billing_interval": None,
+    "stripe_customer_id": None,
+    "stripe_subscription_id": None,
+    "current_period_end": None,
+    "trial_ends_at": None,
+    "trial_used": False,
+    "feature_overrides": {},
+}
+
+
+def normalize_billing_row(row: Any) -> dict[str, Any]:
+    data = dict(row)
+    overrides = data.get("feature_overrides")
+    return {
+        **DEFAULT_BILLING,
+        **data,
+        "plan": str(data.get("plan") or DEFAULT_PLAN),
+        "subscription_status": str(data.get("subscription_status") or "active"),
+        "trial_used": bool(data.get("trial_used")),
+        "feature_overrides": dict(overrides) if isinstance(overrides, dict) else {},
+    }
+
+
+def default_billing(user_id: uuid.UUID | None = None) -> dict[str, Any]:
+    return {**DEFAULT_BILLING, "user_id": user_id, "feature_overrides": {}}
+
+
+def billing_settings(billing: dict[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(billing, dict):
+        return {"plan": DEFAULT_PLAN, "feature_overrides": {}}
+    return {
+        "plan": str(billing.get("plan") or DEFAULT_PLAN),
+        "feature_overrides": billing.get("feature_overrides") or {},
+    }
+
+
+async def ensure_user_billing(conn: AsyncConnection, user_id: uuid.UUID) -> None:
+    await conn.execute(
+        pg_insert(user_billing)
+        .values(user_id=user_id, plan=DEFAULT_PLAN)
+        .on_conflict_do_nothing(index_elements=["user_id"])
+    )
+
+
+async def get_user_billing(conn: AsyncConnection, user_id: uuid.UUID) -> dict[str, Any]:
     row = (
-        await conn.execute(select(tenants.c.settings).where(tenants.c.id == tenant_id))
+        (
+            await conn.execute(
+                select(user_billing).where(user_billing.c.user_id == user_id)
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        return default_billing(user_id)
+    return normalize_billing_row(row)
+
+
+async def update_user_billing(
+    conn: AsyncConnection, user_id: uuid.UUID, values: dict[str, Any]
+) -> dict[str, Any]:
+    allowed = {
+        "plan",
+        "subscription_status",
+        "plan_source",
+        "billing_interval",
+        "stripe_customer_id",
+        "stripe_subscription_id",
+        "current_period_end",
+        "trial_ends_at",
+        "trial_used",
+        "feature_overrides",
+    }
+    payload = {key: value for key, value in values.items() if key in allowed}
+    if not payload:
+        return await get_user_billing(conn, user_id)
+    statement = pg_insert(user_billing).values(user_id=user_id, **payload)
+    statement = statement.on_conflict_do_update(
+        index_elements=["user_id"],
+        set_={**payload, "updated_at": func.now()},
+    )
+    await conn.execute(statement)
+    return await get_user_billing(conn, user_id)
+
+
+async def workspace_owner_id(conn: AsyncConnection, tenant_id: uuid.UUID) -> uuid.UUID | None:
+    value = (
+        await conn.execute(
+            text("select workspace_owner_id(:tid)"), {"tid": str(tenant_id)}
+        )
     ).scalar_one_or_none()
-    return dict(row) if isinstance(row, dict) else {}
+    if value is None:
+        return None
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
 
 
-async def tenant_entitlements(conn: AsyncConnection, tenant_id: uuid.UUID) -> dict[str, Any]:
-    settings = await fetch_tenant_settings(conn, tenant_id)
-    catalog = await load_plan_catalog(conn)
-    return entitlements_for(settings, catalog)
+async def workspace_owner(
+    conn: AsyncConnection, tenant_id: uuid.UUID
+) -> dict[str, Any] | None:
+    owner_id = await workspace_owner_id(conn, tenant_id)
+    if owner_id is None:
+        return None
+    row = (
+        (
+            await conn.execute(
+                select(users.c.id, users.c.email, users.c.display_name).where(
+                    users.c.id == owner_id
+                )
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        return None
+    return {
+        "user_id": row["id"],
+        "email": row["email"],
+        "display_name": row["display_name"],
+    }
 
 
-async def storage_quota_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
-    settings = await fetch_tenant_settings(conn, tenant_id)
-    if isinstance(settings.get("storage_quota_bytes"), (int, float)):
-        return int(settings["storage_quota_bytes"])
-    catalog = await load_plan_catalog(conn)
-    return int(entitlements_for(settings, catalog)["storage_bytes"])
+async def user_owned_usage(conn: AsyncConnection, user_id: uuid.UUID) -> dict[str, Any]:
+    raw = (
+        await conn.execute(
+            text("select user_owned_usage(:uid)::text"), {"uid": str(user_id)}
+        )
+    ).scalar_one()
+    usage = json.loads(raw) if isinstance(raw, str) else raw
+    if not isinstance(usage, dict):
+        usage = {}
+    return {
+        "workspaces": int(usage.get("workspaces") or 0),
+        "documents": int(usage.get("documents") or 0),
+        "members": int(usage.get("members") or 0),
+        "pending_invitations": int(usage.get("pending_invitations") or 0),
+        "storage_bytes": int(usage.get("storage_bytes") or 0),
+    }
 
 
-async def count_documents(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+async def _tenant_document_count(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     value = (
         await conn.execute(
             select(func.count())
@@ -190,7 +317,7 @@ async def count_documents(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     return int(value or 0)
 
 
-async def count_active_members(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+async def _tenant_member_count(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     value = (
         await conn.execute(
             select(func.count())
@@ -204,7 +331,7 @@ async def count_active_members(conn: AsyncConnection, tenant_id: uuid.UUID) -> i
     return int(value or 0)
 
 
-async def count_pending_invitations(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+async def _tenant_pending_invitations(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     value = (
         await conn.execute(
             select(func.count())
@@ -219,25 +346,73 @@ async def count_pending_invitations(conn: AsyncConnection, tenant_id: uuid.UUID)
     return int(value or 0)
 
 
-async def used_storage_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+async def _tenant_storage_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
     value = (
         await conn.execute(
             select(func.coalesce(func.sum(attachments.c.size_bytes), 0)).where(
                 attachments.c.tenant_id == tenant_id,
                 attachments.c.deleted_at.is_(None),
+                attachments.c.status.not_in(["failed", "deleted"]),
             )
         )
     ).scalar_one()
     return int(value or 0)
 
 
+async def owned_usage_for_tenant(
+    conn: AsyncConnection, tenant_id: uuid.UUID
+) -> dict[str, Any]:
+    """Usage summed over every workspace owned by this workspace's primary owner."""
+    owner_id = await workspace_owner_id(conn, tenant_id)
+    if owner_id is not None:
+        return await user_owned_usage(conn, owner_id)
+    return {
+        "workspaces": 1,
+        "documents": await _tenant_document_count(conn, tenant_id),
+        "members": await _tenant_member_count(conn, tenant_id),
+        "pending_invitations": await _tenant_pending_invitations(conn, tenant_id),
+        "storage_bytes": await _tenant_storage_bytes(conn, tenant_id),
+    }
+
+
+async def tenant_entitlements(conn: AsyncConnection, tenant_id: uuid.UUID) -> dict[str, Any]:
+    owner_id = await workspace_owner_id(conn, tenant_id)
+    billing = (
+        await get_user_billing(conn, owner_id) if owner_id is not None else default_billing()
+    )
+    catalog = await load_plan_catalog(conn)
+    return entitlements_for(billing_settings(billing), catalog)
+
+
+async def storage_quota_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+    entitlements = await tenant_entitlements(conn, tenant_id)
+    return int(entitlements["storage_bytes"])
+
+
+async def count_documents(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+    return (await owned_usage_for_tenant(conn, tenant_id))["documents"]
+
+
+async def count_active_members(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+    return (await owned_usage_for_tenant(conn, tenant_id))["members"]
+
+
+async def count_pending_invitations(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+    return (await owned_usage_for_tenant(conn, tenant_id))["pending_invitations"]
+
+
+async def used_storage_bytes(conn: AsyncConnection, tenant_id: uuid.UUID) -> int:
+    return (await owned_usage_for_tenant(conn, tenant_id))["storage_bytes"]
+
+
 async def ensure_can_add_document(conn: AsyncConnection, tenant_id: uuid.UUID) -> None:
     limits = await tenant_entitlements(conn, tenant_id)
-    if await count_documents(conn, tenant_id) >= int(limits["max_documents"]):
+    usage = await owned_usage_for_tenant(conn, tenant_id)
+    if int(usage["documents"]) >= int(limits["max_documents"]):
         raise ProblemException(
             403,
             "plan-limit-reached",
-            "This workspace has reached its document limit for the current plan",
+            "Your workspaces have reached the document limit for the current plan",
             plan=limits["plan"],
         )
 
@@ -246,14 +421,15 @@ async def ensure_can_add_member(
     conn: AsyncConnection, tenant_id: uuid.UUID, *, include_invitations: bool = False
 ) -> None:
     limits = await tenant_entitlements(conn, tenant_id)
-    used = await count_active_members(conn, tenant_id)
+    usage = await owned_usage_for_tenant(conn, tenant_id)
+    used = int(usage["members"])
     if include_invitations:
-        used += await count_pending_invitations(conn, tenant_id)
+        used += int(usage["pending_invitations"])
     if used >= int(limits["max_members"]):
         raise ProblemException(
             403,
             "plan-limit-reached",
-            "This workspace has reached its member limit for the current plan",
+            "Your workspaces have reached the member limit for the current plan",
             plan=limits["plan"],
         )
 

@@ -67,27 +67,43 @@ Each plan has `max_members`, `max_documents`, `storage_bytes`,
 `position`; the console shows assigned workspaces and the yearly savings
 percentage. Seeded plans: Free (1 / 500 / 100 MB, $0/$0), Pro (1 / 10,000 /
 5 GB, $8/month or $80/year, 14-day trial), Team (25 / 50,000 / 50 GB,
-$20/month or $200/year, 14-day trial). Plan changes apply immediately to
-workspaces on that plan; quota enforcement covers documents, attachments and
-members; the Free fallback plan cannot be deactivated or deleted and plans in
-use cannot be deleted. Tenant `plan`, `subscription_status`, `trial_ends_at`
-and `feature_overrides` live in `tenants.settings`; operator changes are
-audited. Stripe Checkout, Customer Portal, `/webhooks/stripe` and trial
-automation are implemented (ADR 0041); prices are sent as inline `price_data`
-from the plan catalog rather than Stripe price ids.
+$20/month or $200/year, 14-day trial). **Since ADR
+[0053](decisions/0053-user-owned-plans.md) a plan belongs to the user (the
+workspace's primary owner), not to an individual workspace**, and applies to
+the sum of all workspaces whose primary owner is that user. Plan changes
+apply immediately to every owned workspace; quota enforcement sums documents,
+attachments and active members across those workspaces; the Free fallback
+plan cannot be deactivated or deleted and plans in use cannot be deleted.
+Plan, subscription, trial and override state live on the user's
+`user_billing` row; operator changes are audited. Stripe Checkout, Customer
+Portal, `/webhooks/stripe` and trial automation are implemented (ADR 0041);
+prices are sent as inline `price_data` from the plan catalog rather than
+Stripe price ids.
 
 - Tiers: **Free** (small limits, local features only), **Pro** (individual),
   **Team** (shared workspaces, member management, larger limits). Monthly with
   optional yearly; **14-day Pro trial without a card**. Prices and numeric
   limits are held in the plan catalog, finalized before launch.
-- `tenants` hold subscription fields (`subscription_status`, `trial_ends_at`,
-  `stripe_customer_id`, `stripe_subscription_id`); the entitlement service
-  derives limits (storage and attachments, members per workspace, AI
-  defaults/features) from the plan and operator overrides.
-- Enforcement is server-side in the API and workers: over-quota writes,
-  uploads, invites and optional AI calls are rejected with a clear message;
+- `user_billing` (keyed by `user_id`) holds `plan`, `subscription_status`,
+  `plan_source`, `billing_interval`, `stripe_customer_id`,
+  `stripe_subscription_id`, `current_period_end`, `trial_ends_at`,
+  `trial_used` and `feature_overrides`; the entitlement service derives
+  limits (storage and attachments, members, documents, AI defaults/features)
+  from the owner's plan and operator overrides. The **primary owner** is the
+  earliest active owner membership (ties by user id) of the workspace.
+- Enforcement is server-side and summed across all workspaces owned by that
+  user (SQL functions `workspace_owner_id`, `user_owned_workspace_ids`,
+  `user_owned_usage`): document creation, invitation/member acceptance and
+  attachment presign compare aggregate usage with the plan limits.
+  Over-quota writes, uploads and invites are rejected with a clear message;
   existing data is never deleted on downgrade (ADR
   [0004](decisions/0004-unlimited-data-retention.md)).
+- Billing routes stay workspace-scoped for UI context but operate on the
+  owner's `user_billing` row: `GET /v1/workspaces/{tenant}/billing` returns
+  the plan owner, number of owned workspaces and summed usage with
+  `can_manage` true only for that owner; checkout, activate and portal require
+  the primary owner (`workspace-owner-required` otherwise). Stripe metadata
+  and `client_reference_id` carry the user id.
 - **Stripe Billing (implemented, ADR
   [0041](decisions/0041-stripe-billing-integration.md)):** Checkout Sessions
   with inline `price_data` from the plan catalog monthly/yearly prices (no
@@ -96,9 +112,10 @@ from the plan catalog rather than Stripe price ids.
   (public, signature-verified, idempotent via `stripe_events`) handling
   checkout completion, subscription created/updated/deleted and
   invoice.paid/payment_failed. Plan, status, interval, trial/period dates and
-  Stripe ids are stored on the workspace; cancellation downgrades to Free and
-  keeps the customer id; every change is audited. Settings → Plan and billing
-  shows the current plan, purchasable plans with Monthly/Yearly buttons and
+  Stripe ids are stored on the user's billing row; cancellation downgrades to
+  Free and keeps the customer id; every change is audited. Settings → Plan
+  and billing shows the current plan, its owner, the number of owned
+  workspaces, summed usage, purchasable plans with Monthly/Yearly buttons and
   year savings, and Manage subscription. Stripe Tax, invoices and receipts
   come from the Stripe account.
 - Secrets: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (API only; the web
@@ -124,8 +141,8 @@ from the plan catalog rather than Stripe price ids.
 - Per-user designations live in `plan_grants` (`plan_id`, `user_id`,
   `granted_by`, `reason`, `created_at`, `revoked_at`, `expires_at`) with
   operator-only `GET/POST/DELETE /v1/admin/plans/{plan_id}/grants` endpoints
-  and audit events. A workspace is eligible for a granted plan when the
-  owner/admin initiating the change holds an active grant.
+  and audit events. A workspace is eligible for a granted plan when its
+  primary owner holds an active grant (ADR [0053](decisions/0053-user-owned-plans.md)).
 - **"Socios ASPATHI"** is seeded as plan id `socios-aspathi`, label
   `Socios ASPATHI`, `access_policy = granted`; limits and prices are
   operator-configurable (0-price granted plans activate without Stripe via
@@ -144,15 +161,19 @@ from the plan catalog rather than Stripe price ids.
 
 ## Data model additions
 
-- `tenants`: `subscription_status`, `trial_ends_at`, `stripe_customer_id`,
-  `stripe_subscription_id`, `settings jsonb` (`plan`, overrides, trial state).
+- `user_billing`: `user_id` PK (FK `users`), `plan`, `subscription_status`,
+  `plan_source`, `billing_interval`, `stripe_customer_id`,
+  `stripe_subscription_id`, `current_period_end`, `trial_ends_at`,
+  `trial_used`, `feature_overrides jsonb`, timestamps (ADR 0053).
 - `audit_events`: append-only, `id`, `actor_user_id`, `tenant_id` (nullable
   for operator actions), `action`, `target_type`, `target_id`,
   `metadata jsonb`, `ip_hash`, `created_at`; retained per policy.
 - `users.is_operator`, `plan_catalog`, `plan_grants` and
   `plan_catalog.access_policy` (ADR 0047) as listed above.
-- `plan_catalog.access_policy` (`public`/`admin_only`/`granted`) and
-  `plan_grants` are global operator data; no tenant RLS change.
+- `plan_catalog.access_policy` (`public`/`admin_only`/`granted`),
+  `plan_grants` and `user_billing` are global account/operator data; no
+  tenant RLS change. Workspace `settings` no longer holds billing state and
+  `tenants` no longer has billing columns.
 
 ## Out of scope for the first step
 

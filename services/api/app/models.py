@@ -50,10 +50,6 @@ tenants = Table(
     Column("id", UUID(as_uuid=True), primary_key=True),
     Column("slug", Text, nullable=False, unique=True),
     Column("name", Text, nullable=False),
-    Column("stripe_customer_id", Text, nullable=True),
-    Column("stripe_subscription_id", Text, nullable=True),
-    Column("billing_interval", Text, nullable=True),
-    Column("current_period_end", DateTime(timezone=True), nullable=True),
     Column("settings", JSONB, nullable=False, server_default="{}"),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
@@ -74,6 +70,25 @@ users = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
+)
+
+user_billing = Table(
+    "user_billing",
+    metadata,
+    Column("user_id", UUID(as_uuid=True), primary_key=True),
+    Column("plan", Text, nullable=False, server_default="free"),
+    Column("subscription_status", Text, nullable=False, server_default="active"),
+    Column("plan_source", Text, nullable=True),
+    Column("billing_interval", Text, nullable=True),
+    Column("stripe_customer_id", Text, nullable=True),
+    Column("stripe_subscription_id", Text, nullable=True),
+    Column("current_period_end", DateTime(timezone=True), nullable=True),
+    Column("trial_ends_at", Text, nullable=True),
+    Column("trial_used", Boolean, nullable=False, server_default="false"),
+    Column("feature_overrides", JSONB, nullable=False, server_default="{}"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
 )
 
 email_tokens = Table(

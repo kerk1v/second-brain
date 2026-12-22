@@ -605,7 +605,7 @@ export const en = {
   "billing.chooseYearly": "Yearly \${price}",
   "billing.chooseYearlyNamed": "Choose {plan} yearly",
   "billing.manage": "Manage subscription",
-  "billing.ownersOnly": "Workspace owners and admins can change the plan.",
+  "billing.ownersOnly": "Only the workspace owner can change the plan.",
   "billing.checkoutSuccess": "Thanks — your subscription is being activated. It can take a moment to appear here.",
   "billing.checkoutCancelled": "Checkout was cancelled. Nothing was charged.",
   "billing.checkoutFailed": "Could not start checkout. Try again.",
@@ -628,7 +628,7 @@ export const en = {
   "help.graphLabels": "Large graphs label only hubs and the root note to stay readable. Turn this on to label every note.",
   "help.graphUnlinked": "Notes without links are hidden from the workspace graph canvas to reduce clutter. They remain in the list below.",
   "help.membersInvite": "Invitations are sent by email with a 7-day link. The invited person must sign in or sign up with the same address.",
-  "help.billing": "Plans, limits and prices are set by the operator. Payment is handled by Stripe; the yearly option is billed once per year.",
+  "help.billing": "Plans, limits and prices are set by the operator and apply to every workspace you own. Payment is handled by Stripe; the yearly option is billed once per year.",
   "help.capture": "Type a thought and press Enter. It lands in Inbox without a title, folder or tag.",
   "help.workspaceSwitch": "Switch between workspaces you belong to. Each workspace has its own notes and members.",
   "help.search": "Search notes by words or meaning. Filter by tag, space, dates or attachments.",
@@ -921,6 +921,13 @@ export const en = {
   "admin.usersPageInfo": "{from}–{to} of {total}",
   "admin.prevPage": "Previous",
   "admin.nextPage": "Next",
+  "admin.ownerWithEmail": "Owner: {name} ({email})",
+  "admin.ownerFilter": "Owner",
+  "admin.allOwners": "All owners",
+  "admin.noWorkspacesForOwner": "No workspaces for this owner.",
+  "billing.ownerLine": "Plan owner: {name} · {email}",
+  "billing.scopeLine": "Applies to all {count} workspaces owned by this user.",
+  "billing.usageLine": "Used across owned workspaces: {members} members · {documents} notes · {storage}",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -6,19 +6,26 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import select
 
 from app.accounts.audit import record_audit
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal, get_settings
 from app.auth.principal import Principal
 from app.billing.plans import (
     active_grant_plan_ids,
+    billing_settings,
+    default_billing,
     entitlements_for,
+    get_user_billing,
     has_active_grant,
     load_plan_catalog,
     normalize_plan_row,
+    owned_usage_for_tenant,
     plan_access_policy,
     resolve_plan,
+    update_user_billing,
+    user_owned_usage,
+    workspace_owner,
 )
 from app.billing.stripe_client import (
     create_checkout_session,
@@ -52,11 +59,22 @@ class PlanPublicList(BaseModel):
     items: list[PlanPublic]
 
 
+class BillingUsageOut(BaseModel):
+    members: int = 0
+    documents: int = 0
+    storage_bytes: int = 0
+
+
 class BillingStatusOut(BaseModel):
     plan: str
     plan_label: str
     access_policy: str = "public"
     plan_source: str | None = None
+    owner_id: uuid.UUID | None = None
+    owner_name: str | None = None
+    owner_email: str | None = None
+    owned_workspaces: int = 0
+    usage: BillingUsageOut = BillingUsageOut()
     subscription_status: str
     billing_interval: str | None = None
     trial_ends_at: str | None = None
@@ -160,6 +178,22 @@ async def _tenant_row(conn, tenant_id: uuid.UUID):  # noqa: ANN001
     return row
 
 
+def _require_owner(owner: dict[str, Any] | None, principal: Principal) -> dict[str, Any]:
+    if owner is None:
+        raise ProblemException(
+            409,
+            "workspace-owner-required",
+            "This workspace has no owner to assign a plan to",
+        )
+    if principal.user_id != owner["user_id"]:
+        raise ProblemException(
+            403,
+            "workspace-owner-required",
+            "Only the workspace owner can change the plan",
+        )
+    return owner
+
+
 @router.get("/workspaces/{tenant_id}/billing", response_model=BillingStatusOut)
 async def get_billing_status(
     tenant_id: uuid.UUID,
@@ -168,32 +202,48 @@ async def get_billing_status(
 ) -> BillingStatusOut:
     engine = get_engine(request)
     settings = get_settings(request)
-    role = await authorize_workspace(engine, principal, tenant_id, "viewer")
+    await authorize_workspace(engine, principal, tenant_id, "viewer")
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        row = await _tenant_row(conn, tenant_id)
+        await _tenant_row(conn, tenant_id)
+        owner = await workspace_owner(conn, tenant_id)
         catalog = await load_plan_catalog(conn)
-    tenant_settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
-    plan_id = resolve_plan(tenant_settings, catalog)
-    entitlements = entitlements_for(tenant_settings, catalog)
+        if owner is not None:
+            billing = await get_user_billing(conn, owner["user_id"])
+            usage = await user_owned_usage(conn, owner["user_id"])
+        else:
+            billing = default_billing()
+            usage = await owned_usage_for_tenant(conn, tenant_id)
+    plan_settings = billing_settings(billing)
+    plan_id = resolve_plan(plan_settings, catalog)
+    entitlements = entitlements_for(plan_settings, catalog)
     return BillingStatusOut(
         plan=plan_id,
         plan_label=str(entitlements.get("label") or plan_id),
         access_policy=plan_access_policy(catalog.get(plan_id)),
-        plan_source=tenant_settings.get("plan_source"),
-        subscription_status=str(tenant_settings.get("subscription_status") or "active"),
-        billing_interval=row.get("billing_interval"),
-        trial_ends_at=tenant_settings.get("trial_ends_at"),
-        current_period_end=row.get("current_period_end"),
-        trial_used=bool(tenant_settings.get("trial_used")),
-        has_stripe_customer=bool(row.get("stripe_customer_id")),
-        has_stripe_subscription=bool(row.get("stripe_subscription_id")),
+        plan_source=billing.get("plan_source"),
+        owner_id=owner["user_id"] if owner else None,
+        owner_name=(owner.get("display_name") or owner.get("email")) if owner else None,
+        owner_email=owner.get("email") if owner else None,
+        owned_workspaces=int(usage.get("workspaces") or 0),
+        usage=BillingUsageOut(
+            members=int(usage.get("members") or 0),
+            documents=int(usage.get("documents") or 0),
+            storage_bytes=int(usage.get("storage_bytes") or 0),
+        ),
+        subscription_status=str(billing.get("subscription_status") or "active"),
+        billing_interval=billing.get("billing_interval"),
+        trial_ends_at=billing.get("trial_ends_at"),
+        current_period_end=billing.get("current_period_end"),
+        trial_used=bool(billing.get("trial_used")),
+        has_stripe_customer=bool(billing.get("stripe_customer_id")),
+        has_stripe_subscription=bool(billing.get("stripe_subscription_id")),
         billing_configured=bool(settings.stripe_secret_key),
         monthly_price_usd=float(entitlements.get("monthly_price_usd") or 0),
         yearly_price_usd=float(entitlements.get("yearly_price_usd") or 0),
         max_members=int(entitlements.get("max_members") or 0),
         max_documents=int(entitlements.get("max_documents") or 0),
         storage_bytes=int(entitlements.get("storage_bytes") or 0),
-        can_manage=role in ("owner", "admin"),
+        can_manage=bool(owner is not None and principal.user_id == owner["user_id"]),
     )
 
 
@@ -209,7 +259,9 @@ async def create_checkout(
     await authorize_workspace(engine, principal, tenant_id, "admin")
     transport = getattr(request.app.state, "stripe_transport", None)
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        row = await _tenant_row(conn, tenant_id)
+        await _tenant_row(conn, tenant_id)
+        owner = _require_owner(await workspace_owner(conn, tenant_id), principal)
+        billing = await get_user_billing(conn, owner["user_id"])
         catalog = await load_plan_catalog(conn)
         plan = catalog.get(payload.plan)
         if plan is None or not plan.get("is_active", True):
@@ -222,7 +274,7 @@ async def create_checkout(
                 "This plan is assigned by an operator",
             )
         if policy == "granted" and not await has_active_grant(
-            conn, plan["id"], principal.user_id
+            conn, plan["id"], owner["user_id"]
         ):
             raise ProblemException(
                 403,
@@ -238,17 +290,19 @@ async def create_checkout(
             raise ProblemException(
                 422, "plan-not-purchasable", "This plan does not require a subscription"
             )
-        tenant_settings = row.get("settings") if isinstance(row.get("settings"), dict) else {}
         apply_trial = (
             int(plan.get("trial_days") or 0) > 0
-            and not row.get("stripe_subscription_id")
-            and not tenant_settings.get("trial_used")
+            and not billing.get("stripe_subscription_id")
+            and not billing.get("trial_used")
         )
-        customer_id = row.get("stripe_customer_id")
+        customer_id = billing.get("stripe_customer_id")
+        owner_id = owner["user_id"]
+        owner_email = owner["email"]
     session = await create_checkout_session(
         settings,
+        user_id=str(owner_id),
         tenant_id=str(tenant_id),
-        email=principal.email,
+        email=owner_email,
         plan=normalize_plan_row(plan),
         interval=payload.interval,
         customer_id=customer_id,
@@ -261,9 +315,13 @@ async def create_checkout(
             tenant_id=tenant_id,
             actor_user_id=principal.user_id,
             action="billing.checkout_started",
-            target_type="tenant",
-            target_id=str(tenant_id),
-            metadata={"plan": payload.plan, "interval": payload.interval},
+            target_type="user",
+            target_id=str(owner_id),
+            metadata={
+                "plan": payload.plan,
+                "interval": payload.interval,
+                "workspace_id": str(tenant_id),
+            },
         )
     return CheckoutResponse(url=session["url"])
 
@@ -275,11 +333,12 @@ async def activate_plan(
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> ActivateResponse:
-    """Activate a zero-price plan the caller is eligible for without Stripe."""
+    """Activate a zero-price plan the owner is eligible for without Stripe."""
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "admin")
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        row = await _tenant_row(conn, tenant_id)
+        await _tenant_row(conn, tenant_id)
+        owner = _require_owner(await workspace_owner(conn, tenant_id), principal)
         catalog = await load_plan_catalog(conn)
         plan = catalog.get(payload.plan)
         if plan is None or not plan.get("is_active", True):
@@ -290,7 +349,7 @@ async def activate_plan(
                 403, "plan-admin-only", "This plan is assigned by an operator"
             )
         if policy == "granted" and not await has_active_grant(
-            conn, plan["id"], principal.user_id
+            conn, plan["id"], owner["user_id"]
         ):
             raise ProblemException(
                 403,
@@ -306,25 +365,27 @@ async def activate_plan(
                 "plan-requires-checkout",
                 "This plan requires Stripe Checkout",
             )
-        tenant_settings = (
-            dict(row.get("settings")) if isinstance(row.get("settings"), dict) else {}
-        )
-        tenant_settings["plan"] = payload.plan
-        tenant_settings["subscription_status"] = "active"
-        tenant_settings["plan_source"] = "self_service"
-        await conn.execute(
-            update(tenants)
-            .where(tenants.c.id == tenant_id)
-            .values(settings=tenant_settings, updated_at=func.now())
+        await update_user_billing(
+            conn,
+            owner["user_id"],
+            {
+                "plan": payload.plan,
+                "subscription_status": "active",
+                "plan_source": "self_service",
+            },
         )
         await record_audit(
             conn,
             tenant_id=tenant_id,
             actor_user_id=principal.user_id,
             action="billing.plan_activated",
-            target_type="tenant",
-            target_id=str(tenant_id),
-            metadata={"plan": payload.plan, "access_policy": policy},
+            target_type="user",
+            target_id=str(owner["user_id"]),
+            metadata={
+                "plan": payload.plan,
+                "access_policy": policy,
+                "workspace_id": str(tenant_id),
+            },
         )
     return ActivateResponse(plan=payload.plan)
 
@@ -340,8 +401,10 @@ async def create_portal(
     await authorize_workspace(engine, principal, tenant_id, "admin")
     transport = getattr(request.app.state, "stripe_transport", None)
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        row = await _tenant_row(conn, tenant_id)
-        customer_id = row.get("stripe_customer_id")
+        await _tenant_row(conn, tenant_id)
+        owner = _require_owner(await workspace_owner(conn, tenant_id), principal)
+        billing = await get_user_billing(conn, owner["user_id"])
+        customer_id = billing.get("stripe_customer_id")
     if not customer_id:
         raise ProblemException(
             409,

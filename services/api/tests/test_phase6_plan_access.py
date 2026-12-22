@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select, text, update
 
-from app.models import plan_catalog, plan_grants, tenants
+from app.models import plan_catalog, plan_grants, user_billing, users
 from tests.test_phase6_accounts import bearer, local_client, register
 
 ADMIN_EMAIL = "volker@kerkhoff.es"
@@ -313,14 +313,15 @@ async def test_checkout_and_activate_enforce_policy_and_grants(client, admin_eng
         assert assigned.status_code == 200, assigned.text
         assert assigned.json()["plan"] == "partner-promo"
         async with admin_engine.connect() as conn:
-            settings = (
+            billing_row = (
                 await conn.execute(
-                    select(tenants.c.settings).where(
-                        tenants.c.id == uuid.UUID(workspace)
-                    )
+                    select(user_billing.c.plan, user_billing.c.plan_source)
+                    .select_from(user_billing.join(users, users.c.id == user_billing.c.user_id))
+                    .where(users.c.email == "policy-user@example.test")
                 )
-            ).scalar_one()
-        assert settings["plan_source"] == "operator"
+            ).mappings().one()
+        assert billing_row["plan"] == "partner-promo"
+        assert billing_row["plan_source"] == "operator"
         audit = await local.get("/v1/admin/audit?limit=100", headers=operator)
         assigned_events = [
             item for item in audit.json()["items"] if item["action"] == "operator.plan_assigned"

@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.auth.dependencies import get_engine, get_settings
 from app.auth.seed import unique_tenant_slug
 from app.auth.tokens import create_session_token
+from app.billing.plans import ensure_user_billing
 from app.errors import ProblemException
 from app.ids import new_uuid7
 from app.models import memberships, tenants, users
@@ -75,6 +76,7 @@ async def create_dev_session(payload: DevSessionRequest, request: Request) -> di
                     display_name=display_name,
                 )
             )
+            await ensure_user_billing(conn, user_id)
             tenant_id = new_uuid7()
             slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
             await conn.execute(

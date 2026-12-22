@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 
 from app.config import Settings
 from app.main import create_app
-from app.models import audit_events, tenants
+from app.models import audit_events, user_billing
 from tests.conftest import MIGRATION_URL, RUNTIME_URL, TEST_AI_KEY
 from tests.helpers import FakeStorage
 
@@ -62,15 +62,40 @@ def token_from_email(text: str) -> str:
 
 
 async def set_tenant_plan(admin_engine, tenant_id, settings_dict: dict) -> None:
+    """Set billing fields on the primary owner's user_billing row for testing."""
+    from sqlalchemy import text as sql_text
+
+
     async with admin_engine.begin() as conn:
-        row = (
-            await conn.execute(select(tenants.c.settings).where(tenants.c.id == tenant_id))
-        ).first()
-        merged = dict(row[0] or {})
-        merged.update(settings_dict)
-        await conn.execute(
-            update(tenants).where(tenants.c.id == tenant_id).values(settings=merged)
+        owner_id = await conn.scalar(
+            sql_text("select workspace_owner_id(:tid)"), {"tid": str(tenant_id)}
         )
+        assert owner_id is not None
+        row = (
+            await conn.execute(
+                select(user_billing).where(user_billing.c.user_id == owner_id)
+            )
+        ).mappings().first()
+        if row is None:
+            await conn.execute(
+                user_billing.insert().values(user_id=owner_id, plan="free")
+            )
+        values = dict(settings_dict)
+        allowed = {
+            "plan",
+            "subscription_status",
+            "plan_source",
+            "trial_ends_at",
+            "trial_used",
+            "feature_overrides",
+        }
+        payload = {k: v for k, v in values.items() if k in allowed}
+        if payload:
+            await conn.execute(
+                update(user_billing)
+                .where(user_billing.c.user_id == owner_id)
+                .values(**payload)
+            )
 
 
 async def test_register_login_verify_and_validation(client, admin_engine) -> None:

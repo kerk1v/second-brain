@@ -359,10 +359,12 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
   (ADR 0042).
 - [x] Plans and entitlements engine: operator-managed plan catalog
   (`plan_catalog`) with limits, monthly and yearly prices, trial days and
-  active flag; create/update/delete plans and the workspace plan selector in
-  the `/admin` console; tenant overrides; server-side quota enforcement for
-  documents, attachments and members; clear over-quota errors; no data
-  deletion on downgrade (ADR 0040).
+  active flag; create/update/delete plans and user plan assignment in the
+  `/admin` console; user-level overrides; server-side quota enforcement for
+  documents, attachments and members summed across all workspaces owned by
+  the user; clear over-quota errors; no data deletion on downgrade (ADRs 0040,
+  [0053](decisions/0053-user-owned-plans.md)). The admin workspace list shows
+  owner name/email and filters by owner.
 - [x] Stripe Billing (ADR 0041): Checkout Sessions from catalog
   monthly/yearly prices, Customer Portal, signed and idempotent
   `/webhooks/stripe` (public `/api/webhooks/stripe` BFF), Settings → Plan and

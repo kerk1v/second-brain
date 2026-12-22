@@ -20,6 +20,7 @@ Test deployment: **https://sb-test.kerkhoff.es** (Kubernetes namespace
 | Phase 6 — Account layer, members, operator console, plans/quotas, Stripe Billing (test mode), legal pages/cookie consent, support inbox, break-glass, ten languages, onboarding, inline help | Implemented, deployed to test |
 | Post-launch features — TipTap editor, wiki links, Trash, four themes, graph polish, cross-space links, resizable images + captions, document summaries, text alignment, local tag suggestions, PARA/CODE workflow, drag-and-drop attachments and inline file cards (ADRs 0031–0046, 0048–0050) | Implemented, deployed to test |
 | ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Implemented, merged to main |
+| ADR 0053 — User-owned plans applied across all owned workspaces | Implemented, merged to main |
 | Phase 6 hardening and operations | **Partially done** — see [Pending work](#pending-work) |
 | Post-launch daily social dashboard | **Not implemented** (design only) |
 | Post-launch Google and Apple sign-in (in-app OIDC) | **Not implemented** (documented, post-MVP) |
@@ -190,7 +191,7 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 - [docs/roadmap.md](docs/roadmap.md) — phased delivery with checklists and exit criteria
 - [docs/post-launch-improvements.md](docs/post-launch-improvements.md) — daily social dashboard and Google/Apple sign-in (not implemented)
 - [docs/open-questions.md](docs/open-questions.md) — decision log and remaining questions
-- [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0051
+- [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0053
 - [docs/glossary.md](docs/glossary.md) — shared terminology
 
 ## Pending work

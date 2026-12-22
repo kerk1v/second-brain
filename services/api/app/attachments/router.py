@@ -122,16 +122,10 @@ async def _quota_bytes(conn, tenant_id: uuid.UUID, default_quota: int) -> int:
 
 
 async def _used_bytes(conn, tenant_id: uuid.UUID) -> int:
-    used = (
-        await conn.execute(
-            select(func.coalesce(func.sum(attachments.c.size_bytes), 0)).where(
-                attachments.c.tenant_id == tenant_id,
-                attachments.c.deleted_at.is_(None),
-                attachments.c.status.not_in(["failed", "deleted"]),
-            )
-        )
-    ).scalar_one()
-    return int(used)
+    from app.billing.plans import owned_usage_for_tenant
+
+    usage = await owned_usage_for_tenant(conn, tenant_id)
+    return int(usage["storage_bytes"])
 
 
 @router.post("/presign", response_model=PresignResponse, status_code=201)
@@ -182,7 +176,7 @@ async def presign_upload(
             raise ProblemException(
                 409,
                 "storage-quota-exceeded",
-                "This workspace has reached its storage quota",
+                "Your workspaces have reached the storage quota",
             )
         await conn.execute(
             insert(attachments).values(

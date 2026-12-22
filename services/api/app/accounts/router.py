@@ -16,6 +16,7 @@ from app.auth.dependencies import get_engine, get_principal, get_settings
 from app.auth.principal import Principal
 from app.auth.seed import unique_tenant_slug
 from app.auth.tokens import create_session_token
+from app.billing.plans import ensure_user_billing
 from app.email.sender import send_email_safely
 from app.errors import ProblemException
 from app.ids import new_uuid7
@@ -208,12 +209,11 @@ async def register(payload: RegisterRequest, request: Request) -> SessionRespons
                 password_hash=hash_password(payload.password),
             )
         )
+        await ensure_user_billing(conn, user_id)
         tenant_id = new_uuid7()
         slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
         await conn.execute(
-            insert(tenants).values(
-                id=tenant_id, slug=slug, name="Personal", settings={"plan": "free"}
-            )
+            insert(tenants).values(id=tenant_id, slug=slug, name="Personal", settings={})
         )
         await conn.execute(select(func.set_config("app.tenant_id", str(tenant_id), True)))
         await conn.execute(select(func.set_config("app.user_id", str(user_id), True)))

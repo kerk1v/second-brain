@@ -119,8 +119,8 @@ const basePlans: AdminPlan[] = [
   },
 ];
 
-function setup(extraUsers: AdminUser[] = []) {
-  let tenants: AdminTenant[] = [{ ...tenant }];
+function setup(extraUsers: AdminUser[] = [], extraTenants: AdminTenant[] = []) {
+  let tenants: AdminTenant[] = [{ ...tenant }, ...extraTenants];
   let users: AdminUser[] = [{ ...adminUser }, { ...normalUser }, ...extraUsers];
   let plans: AdminPlan[] = basePlans.map((plan) => ({ ...plan }));
   let grants: PlanGrant[] = [
@@ -297,7 +297,7 @@ describe("AdminConsole", () => {
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "personal-abcd1234 · Owner: volker · Free · active · 1/1 members · 12/500 notes",
+        "personal-abcd1234 · Owner: volker (volker@kerkhoff.es) · Free · active · 1/1 members · 12/500 notes",
       ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Plan for Personal")).toHaveValue("free");
@@ -556,5 +556,39 @@ describe("AdminConsole", () => {
         within(editor).queryByRole("button", { name: "Revoke grant for user@example.test" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("filters the workspace list by workspace owner", async () => {
+    const secondTenant: AdminTenant = {
+      ...tenant,
+      id: "t-2",
+      name: "Team Workspace",
+      slug: "team-1234abcd",
+      owner_id: "u-2",
+      owner_name: "User",
+      owner_email: "user@example.test",
+      usage: { members: 3, documents: 7, storage_bytes: 0 },
+    };
+    setup([], [secondTenant]);
+    const user = userEvent.setup();
+    await screen.findByText("volker@kerkhoff.es · operator");
+    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
+    const select = screen.getByLabelText("Owner");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
+      "All owners",
+      "User · user@example.test",
+      "volker · volker@kerkhoff.es",
+    ]);
+    await user.selectOptions(select, "u-2");
+    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
+    expect(screen.queryByText("Personal")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "team-1234abcd · Owner: User (user@example.test) · Free · active · 3/1 members · 7/500 notes",
+      ),
+    ).toBeInTheDocument();
+    await user.selectOptions(select, "");
+    expect(screen.getByText("Personal")).toBeInTheDocument();
+    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
   });
 });

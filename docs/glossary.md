@@ -6,6 +6,9 @@
   password. A user can be a member of multiple tenants.
 - **Membership** — the link between a user and a tenant, with a role
   (`owner`, `admin`, `member`, `viewer`) and status.
+- **Primary owner / plan owner** — the earliest active `owner` membership
+  of a workspace (ties by user id); that user's `user_billing` plan covers all
+  workspaces they primarily own.
 - **Tenant context** — the transaction-local setting (`app.tenant_id`) that
   PostgreSQL row-level security uses to filter rows.
 - **RLS (row-level security)** — PostgreSQL policies that restrict every query

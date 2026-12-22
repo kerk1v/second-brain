@@ -538,6 +538,11 @@ export interface BillingStatus {
   plan_label: string;
   access_policy: PlanAccessPolicy;
   plan_source: string | null;
+  owner_id: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
+  owned_workspaces: number;
+  usage: { members: number; documents: number; storage_bytes: number };
   subscription_status: string;
   billing_interval: "month" | "year" | null;
   trial_ends_at: string | null;

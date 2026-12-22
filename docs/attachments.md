@@ -117,7 +117,7 @@ Decided defaults (ADR 0016), configurable per tenant by operators:
 | --- | --- |
 | Max single attachment | 100 MB (lower for certain types where justified) |
 | Allowed types | Explicit allowlist (ADR [0050](decisions/0050-drag-drop-attachments-file-cards.md)): inline images PNG/JPEG/GIF/WebP/AVIF/BMP; file-card images HEIC/HEIF/TIFF; PDF, TXT, Markdown, DOCX, XLSX, PPTX, ODT, ODS, ODP, CSV, JSON, XML, RTF, EPUB, Pages, Numbers, Keynote; audio MP3/M4A/WAV/OGG/FLAC; video MP4/WebM/MOV; source code PY/TS/JS/GO/RS/JAVA/C/H/SQL/YML/YAML/TOML/SH/CSS (stored as `text/plain`); SVG and HTML accepted as downloadable-only. No executables, archives, calendars, contacts or e-mail files |
-| Workspace storage quota | Configurable per plan/tenant |
+| Storage quota | Set by the owner's plan and summed across all workspaces owned by that user (ADR [0053](decisions/0053-user-owned-plans.md)) |
 | Presigned URL TTL | 5–15 minutes |
 | Upload rate limit | Per user and per tenant |
 

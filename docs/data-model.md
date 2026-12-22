@@ -33,6 +33,7 @@ indexes, vector chunks and realtime snapshots are derived and rebuildable.
 | --- | --- | --- |
 | `tenants` | `id`, `slug`, `name`, `created_at`, `deleted_at`, `settings jsonb` | One row per workspace/organization. `slug` unique among active tenants. `settings` includes AI policy (enabled, tenant keys allowed, personal keys allowed, default model/reasoning, budgets). |
 | `users` | `id`, `email`, `display_name`, `created_at`, `deleted_at` | Local account identity. |
+| `user_billing` | `user_id` PK, `plan`, `subscription_status`, `plan_source`, `billing_interval`, `stripe_customer_id`, `stripe_subscription_id`, `current_period_end`, `trial_ends_at`, `trial_used`, `feature_overrides jsonb` | User-owned plan and Stripe subscription state; applies to every non-deleted workspace whose primary owner is that user (ADR [0053](decisions/0053-user-owned-plans.md)). |
 | `memberships` | `(tenant_id, user_id)` PK, `role`, `status`, `created_at`, `updated_at` | Roles: `owner`, `admin`, `member`, `viewer`. Managed in-app. |
 | `user_workspace_preferences` | `(tenant_id, user_id)` PK, `settings jsonb` | Per-user, per-workspace ADHD/accessibility preferences and AI defaults (provider config, model, reasoning effort). |
 | `tenant_invitations` | `id`, `tenant_id`, `email`, `role`, `status`, `expires_at` | App-owned workspace invitations; never stores secret tokens in plain text. |

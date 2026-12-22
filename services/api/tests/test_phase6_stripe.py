@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 import httpx
 from sqlalchemy import select, update
 
-from app.models import audit_events, tenants
+from app.models import audit_events, user_billing
 from tests.test_phase6_accounts import bearer, local_client, register
 
 ADMIN_EMAIL = "volker@kerkhoff.es"
@@ -230,6 +230,7 @@ async def test_checkout_and_portal_call_stripe_with_catalog_prices(client, admin
         app.state.stripe_transport = recorder.transport()
         operator = await login_admin(local)
         workspace = await admin_workspace(local, operator)
+        operator_user_id = (await local.get("/v1/me", headers=operator)).json()["user"]["id"]
 
         monthly = await local.post(
             f"/v1/workspaces/{workspace}/billing/checkout",
@@ -245,7 +246,7 @@ async def test_checkout_and_portal_call_stripe_with_catalog_prices(client, admin
         assert request["headers"]["stripe-version"]
         form = request["form"]
         assert form["mode"] == ["subscription"]
-        assert form["client_reference_id"] == [workspace]
+        assert form["client_reference_id"] == [operator_user_id]
         assert form["customer_email"] == [ADMIN_EMAIL]
         assert "customer" not in form
         assert form["line_items[0][price_data][currency]"] == ["usd"]
@@ -253,10 +254,11 @@ async def test_checkout_and_portal_call_stripe_with_catalog_prices(client, admin
         assert form["line_items[0][price_data][recurring][interval]"] == ["month"]
         assert "Pro" in form["line_items[0][price_data][product_data][name]"][0]
         assert form["line_items[0][quantity]"] == ["1"]
-        assert form["metadata[tenant_id]"] == [workspace]
+        assert form["metadata[user_id]"] == [operator_user_id]
+        assert "metadata[tenant_id]" not in form
         assert form["metadata[plan]"] == ["pro"]
         assert form["metadata[interval]"] == ["month"]
-        assert form["subscription_data[metadata][tenant_id]"] == [workspace]
+        assert form["subscription_data[metadata][user_id]"] == [operator_user_id]
         assert form["subscription_data[metadata][plan]"] == ["pro"]
         assert form["subscription_data[metadata][interval]"] == ["month"]
         assert form["subscription_data[trial_period_days]"] == ["14"]
@@ -283,8 +285,8 @@ async def test_checkout_and_portal_call_stripe_with_catalog_prices(client, admin
         # Existing customers are reused and the trial is not offered twice.
         async with admin_engine.begin() as conn:
             await conn.execute(
-                update(tenants)
-                .where(tenants.c.id == uuid.UUID(workspace))
+                update(user_billing)
+                .where(user_billing.c.user_id == uuid.UUID(operator_user_id))
                 .values(stripe_customer_id="cus_existing", stripe_subscription_id="sub_old")
             )
         again = await local.post(
@@ -340,6 +342,7 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
         operator = await login_admin(local)
         await admin_workspace(local, operator)
         free = await register(local, "free-plan@example.test")
+        free_user_id = free.json()["user"]["id"]
         free_headers = bearer(free.json()["access_token"])
         free_workspace = (await local.get("/v1/me", headers=free_headers)).json()["workspaces"][0][
             "id"
@@ -368,9 +371,9 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
                     "mode": "subscription",
                     "customer": "cus_123",
                     "subscription": "sub_123",
-                    "client_reference_id": free_workspace,
+                    "client_reference_id": free_user_id,
                     "metadata": {
-                        "tenant_id": free_workspace,
+                        "user_id": free_user_id,
                         "plan": "team",
                         "interval": "year",
                     },
@@ -431,7 +434,7 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
                     "current_period_end": period_end,
                     "trial_end": trial_end,
                     "metadata": {
-                        "tenant_id": free_workspace,
+                        "user_id": free_user_id,
                         "plan": "team",
                         "interval": "year",
                     },
@@ -456,7 +459,7 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
                     "id": "sub_123",
                     "customer": "cus_123",
                     "status": "past_due",
-                    "metadata": {"tenant_id": free_workspace, "plan": "team", "interval": "year"},
+                    "metadata": {"user_id": free_user_id, "plan": "team", "interval": "year"},
                 }
             },
         }
@@ -491,7 +494,7 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
                     "id": "sub_123",
                     "customer": "cus_123",
                     "status": "canceled",
-                    "metadata": {"tenant_id": free_workspace, "plan": "team", "interval": "year"},
+                    "metadata": {"user_id": free_user_id, "plan": "team", "interval": "year"},
                 }
             },
         }
@@ -521,7 +524,8 @@ async def test_stripe_webhook_signature_and_subscription_lifecycle(client, admin
                 (
                     await conn.execute(
                         select(audit_events.c.action).where(
-                            audit_events.c.tenant_id == uuid.UUID(free_workspace)
+                            audit_events.c.target_type == "user",
+                            audit_events.c.target_id == free_user_id,
                         )
                     )
                 )

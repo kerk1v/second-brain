@@ -90,6 +90,7 @@ async def stripe_post(
 
 def checkout_params(
     *,
+    user_id: str,
     tenant_id: str,
     email: str,
     plan: dict[str, Any],
@@ -103,12 +104,12 @@ def checkout_params(
     )
     success_url = f"{app_base_url.rstrip('/')}/app/{tenant_id}/settings?billing=success"
     cancel_url = f"{app_base_url.rstrip('/')}/app/{tenant_id}/settings?billing=cancelled"
-    metadata = {"tenant_id": tenant_id, "plan": plan["id"], "interval": interval}
+    metadata = {"user_id": user_id, "plan": plan["id"], "interval": interval}
     period_label = "yearly" if interval == "year" else "monthly"
     product_name = f"Second Brain {plan['label']} ({period_label})"
     params: dict[str, Any] = {
         "mode": "subscription",
-        "client_reference_id": tenant_id,
+        "client_reference_id": user_id,
         "line_items": [
             {
                 "price_data": {
@@ -138,6 +139,7 @@ def checkout_params(
 async def create_checkout_session(
     settings: Settings,
     *,
+    user_id: str,
     tenant_id: str,
     email: str,
     plan: dict[str, Any],
@@ -147,6 +149,7 @@ async def create_checkout_session(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
     params = checkout_params(
+        user_id=user_id,
         tenant_id=tenant_id,
         email=email,
         plan=plan,

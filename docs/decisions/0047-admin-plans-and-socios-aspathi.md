@@ -1,6 +1,6 @@
 # 0047 — Admin-assigned non-paid plans and restricted plan access ("Socios ASPATHI")
 
-- Status: Accepted; implemented (migration `0017_plan_access`)
+- Status: Accepted; implemented (migration `0017_plan_access`); plan ownership later moved to users by [ADR 0053](0053-user-owned-plans.md)
 - Date: 2026-12-22
 - Deciders: repository owner (kerk1v)
 

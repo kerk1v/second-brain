@@ -142,7 +142,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0017_plan_access"
+    assert revision == "0018_user_plans"
 
 
 async def test_identity_schema_is_local_only(admin_engine) -> None:
@@ -176,13 +176,36 @@ async def test_identity_schema_is_local_only(admin_engine) -> None:
         "slug",
         "name",
         "settings",
-        "stripe_customer_id",
-        "stripe_subscription_id",
-        "billing_interval",
-        "current_period_end",
         "created_at",
         "updated_at",
         "deleted_at",
+    }
+
+
+async def test_user_billing_table_columns(admin_engine) -> None:
+    async with admin_engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "select column_name from information_schema.columns "
+                    "where table_schema = 'public' and table_name = 'user_billing'"
+                )
+            )
+        ).scalars().all()
+    assert set(rows) == {
+        "user_id",
+        "plan",
+        "subscription_status",
+        "plan_source",
+        "billing_interval",
+        "stripe_customer_id",
+        "stripe_subscription_id",
+        "current_period_end",
+        "trial_ends_at",
+        "trial_used",
+        "feature_overrides",
+        "created_at",
+        "updated_at",
     }
 
 

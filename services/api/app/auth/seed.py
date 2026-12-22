@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.billing.plans import ensure_user_billing
 from app.config import Settings
 from app.ids import new_uuid7
 from app.models import documents, memberships, tenants, users
@@ -56,6 +57,7 @@ async def seed_dev_data(engine: AsyncEngine, settings: Settings) -> None:
             )
         else:
             user_id = row[0]
+        await ensure_user_billing(conn, user_id)
 
         for slug, name, doc_title in (
             ("demo-personal", "Personal", "Welcome to your Personal workspace"),

@@ -144,7 +144,7 @@ async def test_upload_confirm_list_preview_delete_flow(client, admin_engine, app
 
 async def test_presign_validation_and_quota(client, admin_engine, app) -> None:
     app.state.s3_storage = FakeStorage()
-    _, tenant_id, headers, _ = await _setup(client, admin_engine)
+    quota_user_id, tenant_id, headers, _ = await _setup(client, admin_engine)
     base = f"/v1/workspaces/{tenant_id}/attachments"
 
     archive = await client.post(
@@ -166,11 +166,18 @@ async def test_presign_validation_and_quota(client, admin_engine, app) -> None:
     )
     assert too_big.status_code == 413
 
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    from app.models import user_billing
+
     async with admin_engine.begin() as conn:
         await conn.execute(
-            tenants.update()
-            .where(tenants.c.id == tenant_id)
-            .values(settings={"storage_quota_bytes": 10})
+            pg_insert(user_billing)
+            .values(user_id=quota_user_id, feature_overrides={"storage_bytes": 10})
+            .on_conflict_do_update(
+                index_elements=["user_id"],
+                set_={"feature_overrides": {"storage_bytes": 10}},
+            )
         )
     quota = await client.post(
         base + "/presign",

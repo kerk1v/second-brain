@@ -37,6 +37,7 @@ export function AdminConsole() {
   const [grantTenantId, setGrantTenantId] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
+  const [ownerFilter, setOwnerFilter] = useState("");
 
   const tenantsQuery = useQuery({
     queryKey: ["admin-tenants"],
@@ -105,6 +106,23 @@ export function AdminConsole() {
   });
 
   const tenants = tenantsQuery.data?.items ?? [];
+  const owners = Array.from(
+    new Map(
+      tenants
+        .filter((tenant) => tenant.owner_id)
+        .map((tenant) => [
+          tenant.owner_id as string,
+          {
+            id: tenant.owner_id as string,
+            name: tenant.owner_name || tenant.owner_email || (tenant.owner_id as string),
+            email: tenant.owner_email ?? "",
+          },
+        ]),
+    ).values(),
+  ).sort((a, b) => a.name.localeCompare(b.name));
+  const visibleTenants = ownerFilter
+    ? tenants.filter((tenant) => tenant.owner_id === ownerFilter)
+    : tenants;
   const users = usersQuery.data?.items ?? [];
   const usersTotal =
     usersQuery.data?.total ??
@@ -180,8 +198,27 @@ export function AdminConsole() {
               {t("admin.loadFailed")}
             </p>
           ) : null}
+          <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>{t("admin.ownerFilter")}</span>
+            <select
+              aria-label={t("admin.ownerFilter")}
+              value={ownerFilter}
+              onChange={(event) => setOwnerFilter(event.target.value)}
+              className="h-8 rounded-md border border-border bg-card px-2 text-sm"
+            >
+              <option value="">{t("admin.allOwners")}</option>
+              {owners.map((owner) => (
+                <option key={owner.id} value={owner.id}>
+                  {owner.email ? `${owner.name} · ${owner.email}` : owner.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {visibleTenants.length === 0 && tenants.length > 0 ? (
+            <p className="text-sm text-muted-foreground">{t("admin.noWorkspacesForOwner")}</p>
+          ) : null}
           <ul className="flex flex-col divide-y divide-border">
-            {tenants.map((tenant) => (
+            {visibleTenants.map((tenant) => (
               <li key={tenant.id} className="flex flex-col py-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="flex min-w-0 flex-col">
@@ -189,7 +226,14 @@ export function AdminConsole() {
                     <span className="text-xs text-muted-foreground">
                       {tenant.slug}
                       {tenant.owner_name
-                        ? ` · ${t("admin.ownerName", { name: tenant.owner_name })}`
+                        ? ` · ${
+                            tenant.owner_email
+                              ? t("admin.ownerWithEmail", {
+                                  name: tenant.owner_name,
+                                  email: tenant.owner_email,
+                                })
+                              : t("admin.ownerName", { name: tenant.owner_name })
+                          }`
                         : ""}{" "}
                       · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
                       {tenant.subscription_status} ·{" "}
