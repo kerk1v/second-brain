@@ -92,6 +92,24 @@ describe("QuickCapture", () => {
     expect(body.text).toBe("Offline idea");
   });
 
+  it("sends a source URL with the capture", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json({ id: "doc-3" }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderCapture();
+    await user.type(screen.getByLabelText("Quick capture"), "Saved article");
+    await user.type(screen.getByLabelText("Source URL (optional)"), "https://example.com/article");
+    await user.click(screen.getByRole("button", { name: "Save capture" }));
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find((entry) =>
+        String(entry[0]).endsWith("/capture"),
+      );
+      expect(call).toBeTruthy();
+      const body = JSON.parse((call?.[1] as RequestInit).body as string);
+      expect(body.source_url).toBe("https://example.com/article");
+    });
+  });
+
   it("has no serious accessibility violations", async () => {
     const { container } = renderCapture();
     const results = await axe(container);

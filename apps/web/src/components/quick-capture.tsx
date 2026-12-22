@@ -2,11 +2,12 @@
 import { Help } from "@/components/help";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { workspaceEndpoint } from "@/lib/documents";
 import {
   enqueueCapture,
   flushQueue,
@@ -15,7 +16,7 @@ import {
   type QueuedCapture,
 } from "@/lib/offline-queue";
 import { useI18n } from "@/lib/i18n";
-import type { DocumentDetail } from "@/lib/types";
+import type { DocumentDetail, Space } from "@/lib/types";
 
 interface QuickCaptureProps {
   workspaceId: string;
@@ -40,11 +41,22 @@ export function QuickCapture({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(variant === "panel");
   const [text, setText] = useState(initialText);
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [spaceId, setSpaceId] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queuedMessage, setQueuedMessage] = useState(false);
   const [queue, setQueue] = useState<QueuedCapture[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const spacesQuery = useQuery({
+    queryKey: ["capture-spaces", workspaceId],
+    queryFn: () => apiFetch<Space[]>(`${workspaceEndpoint(workspaceId)}/spaces`),
+    enabled: open && variant === "button" && typeof navigator === "undefined"
+      ? true
+      : open && variant === "button" && navigator.onLine !== false,
+  });
+  const spaces = Array.isArray(spacesQuery.data) ? spacesQuery.data : [];
 
   const refreshQueue = useCallback(() => {
     setQueue(readQueue().filter((item) => item.workspaceId === workspaceId));
@@ -68,6 +80,8 @@ export function QuickCapture({
             text: item.text,
             title: item.title,
             tag_names: item.tagNames ?? [],
+            source_url: item.sourceUrl || undefined,
+            space_id: item.spaceId || undefined,
           }),
         },
       );
@@ -118,7 +132,8 @@ export function QuickCapture({
 
   async function submit() {
     const value = text.trim();
-    if (!value) {
+    const cleanUrl = sourceUrl.trim();
+    if (!value && !cleanUrl) {
       setError(t("capture.empty"));
       return;
     }
@@ -132,10 +147,16 @@ export function QuickCapture({
         `/v1/workspaces/${workspaceId}/capture`,
         {
           method: "POST",
-          body: JSON.stringify({ text }),
+          body: JSON.stringify({
+            text: value,
+            source_url: cleanUrl || undefined,
+            space_id: spaceId || undefined,
+          }),
         },
       );
       setText("");
+      setSourceUrl("");
+      setSpaceId("");
       setQueuedMessage(false);
       if (variant === "button") setOpen(false);
       await queryClient.invalidateQueries({
@@ -154,8 +175,12 @@ export function QuickCapture({
           workspaceId,
           userId,
           text: value,
+          sourceUrl: cleanUrl || undefined,
+          spaceId: spaceId || null,
         });
         setText("");
+        setSourceUrl("");
+        setSpaceId("");
         setQueuedMessage(true);
         onQueued?.();
       } else {
@@ -183,6 +208,33 @@ export function QuickCapture({
         placeholder={t("capture.placeholder")}
         rows={variant === "panel" ? 3 : 5}
       />
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="capture-source-url" className="sr-only">
+          {t("capture.sourceUrlLabel")}
+        </label>
+        <input
+          id="capture-source-url"
+          type="url"
+          value={sourceUrl}
+          onChange={(event) => setSourceUrl(event.target.value)}
+          placeholder={t("capture.sourceUrlPlaceholder")}
+          aria-label={t("capture.sourceUrlLabel")}
+          className="h-9 min-w-[12rem] flex-1 rounded-md border border-border bg-card px-2 text-sm"
+        />
+        <select
+          aria-label={t("editor.spaceLabel")}
+          value={spaceId}
+          onChange={(event) => setSpaceId(event.target.value)}
+          className="h-9 rounded-md border border-border bg-card px-2 text-sm"
+        >
+          <option value="">{t("editor.inboxOption")}</option>
+          {spaces.map((space) => (
+            <option key={space.id} value={space.id}>
+              {space.name}
+            </option>
+          ))}
+        </select>
+      </div>
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

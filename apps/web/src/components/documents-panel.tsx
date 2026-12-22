@@ -26,6 +26,8 @@ import type {
   DocumentDetail,
   DocumentListResponse,
   DocumentSummary,
+  SpaceKind,
+  SpaceStatus,
   Workspace,
 } from "@/lib/types";
 
@@ -38,6 +40,10 @@ interface DocumentsPanelProps {
   subtitleKey?: "docs.subtitle" | "inbox.subtitle";
   emptyKey?: "docs.empty" | "inbox.empty";
   showCreate?: boolean;
+  archived?: "exclude" | "include" | "only";
+  hasSummary?: boolean | null;
+  spaceKind?: SpaceKind | null;
+  spaceStatus?: SpaceStatus | null;
 }
 
 function formatTime(value: string, locale: string): string {
@@ -62,6 +68,10 @@ export function DocumentsPanel({
   subtitleKey = "docs.subtitle",
   emptyKey = "docs.empty",
   showCreate = true,
+  archived = "exclude",
+  hasSummary = null,
+  spaceKind = null,
+  spaceStatus = null,
 }: DocumentsPanelProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -78,6 +88,11 @@ export function DocumentsPanel({
   const params = new URLSearchParams();
   if (scope === "inbox") params.set("scope", "inbox");
   if (spaceId) params.set("space_id", spaceId);
+  if (archived !== "exclude") params.set("archived", archived);
+  if (hasSummary === true) params.set("has_summary", "true");
+  if (hasSummary === false) params.set("has_summary", "false");
+  if (spaceKind) params.set("space_kind", spaceKind);
+  if (spaceStatus) params.set("space_status", spaceStatus);
   const queryString = params.toString();
   const endpoint = `${documentsEndpoint(workspace.id)}${queryString ? `?${queryString}` : ""}`;
 
@@ -355,7 +370,24 @@ export function DocumentsPanel({
                       href={`/app/${workspace.id}/doc/${doc.id}`}
                       className="flex min-w-0 flex-1 flex-col gap-1 rounded-sm px-2 py-1 hover:bg-muted focus-visible:bg-muted"
                     >
-                      <span className="font-medium">{title}</span>
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        <span>{title}</span>
+                        {doc.archived_at ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+                            {t("docs.archivedBadge")}
+                          </span>
+                        ) : null}
+                        {doc.summary && doc.summary.trim() ? (
+                          <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-normal text-accent-foreground">
+                            {t("editor.summaryTitle")}
+                          </span>
+                        ) : null}
+                      </span>
+                      {doc.summary && doc.summary.trim() ? (
+                        <span className="line-clamp-2 text-xs text-muted-foreground">
+                          {doc.summary}
+                        </span>
+                      ) : null}
                       <span className="text-xs text-muted-foreground">
                         {t("docs.updated", {
                           when: formatTime(doc.updated_at, locale),

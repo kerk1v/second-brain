@@ -5,6 +5,8 @@ export interface QueuedCapture {
   text: string;
   title?: string;
   tagNames?: string[];
+  sourceUrl?: string;
+  spaceId?: string | null;
   createdAt: string;
 }
 

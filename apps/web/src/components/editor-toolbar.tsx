@@ -62,6 +62,7 @@ export function EditorToolbar({
       underline: current.isActive("underline"),
       strike: current.isActive("strike"),
       code: current.isActive("code"),
+      highlight: current.isActive("highlight"),
       h1: current.isActive("heading", { level: 1 }),
       h2: current.isActive("heading", { level: 2 }),
       h3: current.isActive("heading", { level: 3 }),
@@ -132,6 +133,13 @@ export function EditorToolbar({
         onClick={() => editor.chain().focus().toggleStrike().run()}
       >
         <s>S</s>
+      </ToolbarButton>
+      <ToolbarButton
+        label={t("editor.highlight")}
+        pressed={state?.highlight}
+        onClick={() => editor.chain().focus().toggleHighlight().run()}
+      >
+        <mark className="rounded-sm bg-accent px-0.5 text-current">H</mark>
       </ToolbarButton>
       <ToolbarButton
         label={t("editor.inlineCode")}

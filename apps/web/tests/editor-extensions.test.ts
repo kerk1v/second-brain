@@ -145,6 +145,27 @@ describe("editor extensions", () => {
     expect(unsupported.content?.[0]?.attrs?.textAlign ?? null).toBeNull();
   });
 
+  it("renders and parses highlight marks", () => {
+    const html = generateHTML(
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "key point", marks: [{ type: "highlight" }] },
+            ],
+          },
+        ],
+      },
+      extensions,
+    );
+    expect(html).toContain("<mark>key point</mark>");
+    const parsed = generateJSON("<p><mark>distilled</mark></p>", extensions);
+    const marks = parsed.content?.[0]?.content?.[0]?.marks ?? [];
+    expect(marks.some((mark: { type?: string }) => mark.type === "highlight")).toBe(true);
+  });
+
   it("supports task lists, headings, marks and links", () => {
     const html = generateHTML(
       {

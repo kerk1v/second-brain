@@ -1,4 +1,5 @@
 import { getSchema, Node, type Extensions } from "@tiptap/core";
+import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import TextAlign from "@tiptap/extension-text-align";
@@ -39,6 +40,7 @@ export const editorExtensions: Extensions = [
   TaskItem.configure({ nested: true }),
   ServerAttachmentImage.configure({ inline: true, allowBase64: false }),
   ServerWikiLink,
+  Highlight,
   TextAlign.configure({
     types: ["heading", "paragraph", "blockquote"],
     alignments: ["left", "center", "right"],

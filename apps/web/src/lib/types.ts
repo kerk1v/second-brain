@@ -47,7 +47,13 @@ export interface DocumentSummary {
   updated_at: string;
   space_id: string | null;
   inbox: boolean;
+  archived_at?: string | null;
+  summary?: string | null;
+  source_url?: string | null;
 }
+
+export type SpaceKind = "project" | "area" | "resource" | "archive";
+export type SpaceStatus = "active" | "paused" | "completed";
 
 export interface Tag {
   id: string;
@@ -113,7 +119,35 @@ export interface Space {
   name: string;
   icon?: string | null;
   position: number;
+  kind?: SpaceKind;
+  outcome?: string | null;
+  status?: SpaceStatus;
+  due_date?: string | null;
+  archived_at?: string | null;
   created_at: string;
+}
+
+export interface SmartListItem {
+  id: "inbox" | "projects" | "areas" | "resources" | "distilled" | "archive" | string;
+  count: number;
+}
+
+export interface ShareLink {
+  id: string;
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  token?: string | null;
+  path?: string | null;
+}
+
+export interface SharedDocument {
+  title: string;
+  content: DocumentContent;
+  plaintext: string;
+  summary: string | null;
+  source_url: string | null;
+  updated_at: string;
 }
 
 export interface NowResponse {

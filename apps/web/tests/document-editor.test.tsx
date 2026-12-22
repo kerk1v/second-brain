@@ -169,6 +169,7 @@ function makeFetch(handler: Handler) {
     if (url.includes("/attachments")) return jsonResponse([]);
     if (url.includes("/versions")) return jsonResponse({ items: [] });
     if (url.includes("/backlinks")) return jsonResponse({ items: [] });
+    if (url.includes("/share-links")) return jsonResponse({ items: [] });
     if (url.includes("/documents?") || url.endsWith("/documents")) {
       return jsonResponse({ items: [], next_cursor: null });
     }
@@ -485,6 +486,48 @@ describe("DocumentEditor", () => {
     expect(body).not.toHaveProperty("content");
   });
 
+  it("saves summary, source URL and archive state from the editor", async () => {
+    const fetchMock = makeFetch((method, url, init) => {
+      if (url.endsWith("/documents/doc-1") && method === "PATCH") {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        return jsonResponse({
+          ...baseDocument,
+          title: body.title,
+          content: body.content,
+          summary: body.summary,
+          source_url: body.source_url,
+          archived_at: body.archived ? "2026-12-22T10:00:00Z" : null,
+          version: 2,
+          tags: [],
+        });
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.type(await screen.findByLabelText("Summary / key points"), "Key points");
+    await user.type(screen.getByLabelText("Source URL"), "https://example.com/x");
+    await user.click(screen.getByRole("button", { name: "Archive note" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(
+        (call) =>
+          String(call[0]).endsWith("/documents/doc-1") &&
+          (call[1] as RequestInit | undefined)?.method === "PATCH",
+      );
+      expect(patch).toBeTruthy();
+      const body = JSON.parse((patch?.[1] as RequestInit).body as string);
+      expect(body.summary).toBe("Key points");
+      expect(body.source_url).toBe("https://example.com/x");
+      expect(body.archived).toBe(true);
+    });
+    expect(screen.getByRole("button", { name: "Unarchive note" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export Markdown" })).toBeInTheDocument();
+    expect(screen.getByText("Share link")).toBeInTheDocument();
+  });
+
   it("renders read-only for viewers", async () => {
     const fetchMock = makeFetch(() => undefined);
     vi.stubGlobal("fetch", fetchMock);
@@ -495,6 +538,8 @@ describe("DocumentEditor", () => {
     expect(screen.queryByRole("button", { name: "Delete note" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pin to Now" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suggest tags" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive note" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create read-only link" })).not.toBeInTheDocument();
   });
 
   it("uses the collaborative surface when a realtime token is issued and saves metadata without content", async () => {

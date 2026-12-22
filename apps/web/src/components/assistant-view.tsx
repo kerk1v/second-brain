@@ -178,6 +178,8 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [summarySavedId, setSummarySavedId] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: queryKeys.aiSettings(userId, workspace.id),
@@ -374,6 +376,24 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
     onSettled: () => setActionBusyId(null),
   });
 
+  const saveSummaryMutation = useMutation({
+    mutationFn: ({ messageId, content }: { messageId: string; content: string }) =>
+      apiFetch(`${base}/documents/${encodeURIComponent(documentId)}/summary`, {
+        method: "POST",
+        body: JSON.stringify({ summary: content }),
+      }).then(() => messageId),
+    onSuccess: async (messageId) => {
+      setSummarySavedId(messageId);
+      setSummaryError(null);
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.document(userId, workspace.id, documentId),
+      });
+    },
+    onError: (err) => {
+      setSummaryError(errorDetail(err, t("assistant.summarySaveFailed")));
+    },
+  });
+
   async function send() {
     const trimmed = question.trim();
     if ((mode === "ask" || mode === "chat") && !trimmed) {
@@ -554,6 +574,11 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
       {actionError ? (
         <p role="alert" className="text-sm text-destructive">
           {actionError}
+        </p>
+      ) : null}
+      {summaryError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {summaryError}
         </p>
       ) : null}
 
@@ -768,6 +793,31 @@ export function AssistantView({ userId, workspace }: AssistantViewProps) {
                           [{citation.index}] {citation.title || t("docs.untitled")}
                         </Link>
                       ))}
+                    </div>
+                  ) : null}
+                  {message.role === "assistant" &&
+                  message.mode === "summarize" &&
+                  documentId &&
+                  workspace.role !== "viewer" ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          saveSummaryMutation.mutate({
+                            messageId: message.id,
+                            content: message.content,
+                          })
+                        }
+                        disabled={saveSummaryMutation.isPending}
+                      >
+                        {t("assistant.saveAsSummary")}
+                      </Button>
+                      {summarySavedId === message.id ? (
+                        <span role="status" className="text-xs text-muted-foreground">
+                          {t("assistant.summarySaved")}
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
                   {message.role === "assistant" && message.provider && message.model ? (

@@ -32,6 +32,7 @@
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-collaboration": "3.35.3",
     "@tiptap/extension-collaboration-caret": "3.35.3",
+    "@tiptap/extension-highlight": "3.35.3",
     "@tiptap/extension-image": "3.35.3",
     "@tiptap/extension-link": "3.35.3",
     "@tiptap/extension-list": "3.35.3",

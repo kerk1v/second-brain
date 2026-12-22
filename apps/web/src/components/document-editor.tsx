@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AttachmentsPanel } from "@/components/attachments-panel";
 import { Help } from "@/components/help";
+import { ShareLinksPanel } from "@/components/share-links-panel";
 import { TagSuggestions } from "@/components/tag-suggestions";
 import { BacklinksPanel } from "@/components/backlinks-panel";
 import { VersionsPanel } from "@/components/versions-panel";
@@ -14,6 +15,7 @@ import { useFocusMode } from "@/components/workspace-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { uploadImageAttachment } from "@/lib/attachments";
 import {
@@ -92,6 +94,10 @@ export function DocumentEditor({
   const [doc, setDoc] = useState<EditorDoc>(emptyEditorDoc);
   const [tagsText, setTagsText] = useState("");
   const [spaceId, setSpaceId] = useState("");
+  const [summary, setSummary] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [archived, setArchived] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [version, setVersion] = useState(1);
   const [saveState, setSaveState] = useState<SaveState>("clean");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -120,6 +126,9 @@ export function DocumentEditor({
     doc,
     tagsText,
     spaceId,
+    summary,
+    sourceUrl,
+    archived,
     version,
     saveState,
     documentId,
@@ -130,17 +139,23 @@ export function DocumentEditor({
       doc,
       tagsText,
       spaceId,
+      summary,
+      sourceUrl,
+      archived,
       version,
       saveState,
       documentId,
     };
-  }, [title, doc, tagsText, spaceId, version, saveState, documentId]);
+  }, [title, doc, tagsText, spaceId, summary, sourceUrl, archived, version, saveState, documentId]);
 
   const hydrate = useCallback((doc: DocumentDetail) => {
     setTitle(doc.title);
     setDoc(normalizeEditorDoc(doc.content?.doc));
     setTagsText(doc.tags.map((tag) => tag.name).join(", "));
     setSpaceId(doc.space_id ?? "");
+    setSummary(doc.summary ?? "");
+    setSourceUrl(doc.source_url ?? "");
+    setArchived(Boolean(doc.archived_at));
     setVersion(doc.version);
     setSaveState("clean");
     setErrorMessage(null);
@@ -178,6 +193,9 @@ export function DocumentEditor({
             expected_version: snapshot.version,
             tag_names: tagNames,
             space_id: snapshot.spaceId || null,
+            summary: snapshot.summary || null,
+            source_url: snapshot.sourceUrl.trim() || null,
+            archived: snapshot.archived,
             save_source: source,
           }),
         });
@@ -226,6 +244,9 @@ export function DocumentEditor({
         title: snapshot.title,
         tag_names: tagNames,
         space_id: snapshot.spaceId || null,
+        summary: snapshot.summary || null,
+        source_url: snapshot.sourceUrl.trim() || null,
+        archived: snapshot.archived,
         expected_version: snapshot.version,
       };
       let updated: DocumentDetail;
@@ -300,7 +321,7 @@ export function DocumentEditor({
       void runSaveRef.current("autosave");
     }, 800);
     return () => clearTimeout(timer);
-  }, [title, doc, tagsText, spaceId, saveState, canWrite, isCollaborative]);
+  }, [title, doc, tagsText, spaceId, summary, sourceUrl, archived, saveState, canWrite, isCollaborative]);
 
   useEffect(() => {
     const flush = () => {
@@ -373,6 +394,29 @@ export function DocumentEditor({
     if (current.some((tag) => tag.toLowerCase() === cleaned.toLowerCase())) return;
     setTagsText([...current, cleaned].join(", "));
     markDirty();
+  }
+
+  async function downloadMarkdown() {
+    setExporting(true);
+    try {
+      const response = await fetch(
+        `/api/backend/v1/workspaces/${encodeURIComponent(workspace.id)}/documents/${encodeURIComponent(documentId)}/export/markdown`,
+      );
+      if (!response.ok) throw new Error("export failed");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${(title.trim() || "note").slice(0, 60)}.md`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setErrorMessage(t("editor.shareLinkFailed"));
+    } finally {
+      setExporting(false);
+    }
   }
 
   function reloadLatest() {
@@ -711,6 +755,71 @@ export function DocumentEditor({
                 ) : null}
               </div>
             </div>
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <div className="flex items-center gap-1">
+                <label htmlFor="doc-summary" className="text-sm font-medium">
+                  {t("editor.summaryLabel")}
+                </label>
+                <Help helpKey="help.noteSummary" />
+              </div>
+              <Textarea
+                id="doc-summary"
+                value={summary}
+                readOnly={!canWrite}
+                rows={3}
+                onChange={(event) => {
+                  setSummary(event.target.value);
+                  markDirty();
+                }}
+                placeholder={t("editor.summaryPlaceholder")}
+              />
+            </div>
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex min-w-[16rem] flex-1 flex-col gap-1">
+                <label htmlFor="doc-source-url" className="text-sm font-medium">
+                  {t("editor.sourceUrlLabel")}
+                </label>
+                <Input
+                  id="doc-source-url"
+                  value={sourceUrl}
+                  readOnly={!canWrite}
+                  inputMode="url"
+                  onChange={(event) => {
+                    setSourceUrl(event.target.value);
+                    markDirty();
+                  }}
+                  placeholder={t("editor.sourceUrlPlaceholder")}
+                />
+              </div>
+              {canWrite ? (
+                <span className="inline-flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={archived}
+                    onClick={() => {
+                      setArchived((value) => !value);
+                      markDirty();
+                    }}
+                  >
+                    {archived ? t("editor.unarchive") : t("editor.archive")}
+                  </Button>
+                  <Help helpKey="help.archive" />
+                </span>
+              ) : archived ? (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  {t("editor.archivedBadge")}
+                </span>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={exporting}
+                onClick={() => void downloadMarkdown()}
+              >
+                {t("editor.exportMarkdown")}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -730,6 +839,11 @@ export function DocumentEditor({
             onRestored={onRestored}
           />
           <BacklinksPanel
+            userId={userId}
+            workspace={workspace}
+            documentId={documentId}
+          />
+          <ShareLinksPanel
             userId={userId}
             workspace={workspace}
             documentId={documentId}

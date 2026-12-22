@@ -1,4 +1,5 @@
 import type { Extensions } from "@tiptap/core";
+import Highlight from "@tiptap/extension-highlight";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -27,6 +28,7 @@ export function buildEditorExtensions({
         HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
       },
     }),
+    Highlight,
     TaskList,
     TaskItem.configure({ nested: true }),
     AttachmentImage.configure({ inline: true, allowBase64: false, tenantId }),
