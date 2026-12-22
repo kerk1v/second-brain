@@ -906,6 +906,13 @@ export const en = {
   "billing.activateFailed": "Could not activate the plan. Try again.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "Invitation-only plan for designated ASPATHI members.",
+  "editor.insertExistingAttachment": "Insert from this note",
+  "editor.attachmentPickerTitle": "Attachments in this note",
+  "editor.attachmentPickerLoading": "Loading attachments…",
+  "editor.attachmentPickerFailed": "Could not load attachments.",
+  "editor.attachmentPickerEmpty": "No attachments in this note yet.",
+  "editor.attachmentPickerInsertNamed": "Insert {name}",
+  "editor.attachmentPickerClose": "Close",
 } as const;
 
 export type MessageKey = keyof typeof en;

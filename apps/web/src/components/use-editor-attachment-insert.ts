@@ -2,7 +2,7 @@
 
 import type { Editor } from "@tiptap/react";
 import { useState } from "react";
-import { EDITOR_IMAGE_TYPES, resolveAttachmentContentType } from "@/lib/attachments";
+import { attachmentEditorNode, resolveAttachmentContentType } from "@/lib/attachments";
 
 export interface InsertedAttachment {
   attachmentId: string;
@@ -32,35 +32,18 @@ export function useEditorAttachmentInsert(
           uploaded.contentType ??
           resolveAttachmentContentType(file) ??
           "application/octet-stream";
-        if (EDITOR_IMAGE_TYPES.has(contentType)) {
-          editor
-            .chain()
-            .focus()
-            .insertContent({
-              type: "image",
-              attrs: {
-                attachmentId: uploaded.attachmentId,
-                src: null,
-                alt: uploaded.filename,
-                title: uploaded.filename,
-              },
-            })
-            .run();
-        } else {
-          editor
-            .chain()
-            .focus()
-            .insertContent({
-              type: "fileAttachment",
-              attrs: {
-                attachmentId: uploaded.attachmentId,
-                filename: uploaded.filename,
-                contentType,
-                sizeBytes: uploaded.sizeBytes ?? file.size,
-              },
-            })
-            .run();
-        }
+        editor
+          .chain()
+          .focus()
+          .insertContent(
+            attachmentEditorNode({
+              attachmentId: uploaded.attachmentId,
+              filename: uploaded.filename,
+              contentType,
+              sizeBytes: uploaded.sizeBytes ?? file.size,
+            }),
+          )
+          .run();
       } catch {
         setError(true);
       }

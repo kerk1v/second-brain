@@ -908,4 +908,11 @@ export const fr: Record<MessageKey, string> = {
   "billing.activateFailed": "Impossible d’activer le plan. Réessayez.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "Plan sur invitation uniquement pour les membres désignés d’ASPATHI.",
+  "editor.insertExistingAttachment": "Insérer depuis cette note",
+  "editor.attachmentPickerTitle": "Pièces jointes de cette note",
+  "editor.attachmentPickerLoading": "Chargement des pièces jointes…",
+  "editor.attachmentPickerFailed": "Impossible de charger les pièces jointes.",
+  "editor.attachmentPickerEmpty": "Cette note n’a pas encore de pièces jointes.",
+  "editor.attachmentPickerInsertNamed": "Insérer {name}",
+  "editor.attachmentPickerClose": "Fermer",
 };

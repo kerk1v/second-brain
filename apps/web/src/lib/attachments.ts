@@ -316,6 +316,37 @@ export async function uploadImageAttachment(
   return { attachmentId, filename };
 }
 
+export interface AttachmentNodeInput {
+  attachmentId: string;
+  filename: string;
+  contentType: string;
+  sizeBytes?: number;
+}
+
+/** Build the editor node for an attachment: inline image or file card. */
+export function attachmentEditorNode(input: AttachmentNodeInput): Record<string, unknown> {
+  if (EDITOR_IMAGE_TYPES.has((input.contentType || "").toLowerCase())) {
+    return {
+      type: "image",
+      attrs: {
+        attachmentId: input.attachmentId,
+        src: null,
+        alt: input.filename,
+        title: input.filename,
+      },
+    };
+  }
+  return {
+    type: "fileAttachment",
+    attrs: {
+      attachmentId: input.attachmentId,
+      filename: input.filename,
+      contentType: input.contentType,
+      sizeBytes: input.sizeBytes ?? 0,
+    },
+  };
+}
+
 /** Extract every allowed attachment from a drop or paste transfer. */
 export function attachmentFilesFrom(data: DataTransfer | null): File[] {
   if (!data) return [];

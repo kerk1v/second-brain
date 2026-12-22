@@ -14,6 +14,7 @@ interface EditorToolbarProps {
   uploading: boolean;
   onFiles: (files: File[]) => void;
   onPickNote: () => void;
+  onPickAttachment: () => void;
 }
 
 function ToolbarButton({
@@ -52,6 +53,7 @@ export function EditorToolbar({
   uploading,
   onFiles,
   onPickNote,
+  onPickAttachment,
 }: EditorToolbarProps) {
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -270,6 +272,12 @@ export function EditorToolbar({
         aria-label={t("editor.chooseFile")}
         onChange={onFileChange}
       />
+      <ToolbarButton
+        label={t("editor.insertExistingAttachment")}
+        onClick={onPickAttachment}
+      >
+        {t("editor.insertExistingAttachment")}
+      </ToolbarButton>
       <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <ToolbarButton
         label={t("editor.undo")}

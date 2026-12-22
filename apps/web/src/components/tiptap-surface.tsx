@@ -3,13 +3,14 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { EditorToolbar } from "@/components/editor-toolbar";
+import { AttachmentPicker } from "@/components/attachment-picker";
 import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
   useEditorAttachmentInsert,
   type InsertedAttachment,
 } from "@/components/use-editor-attachment-insert";
-import { attachmentFilesFrom } from "@/lib/attachments";
+import { attachmentEditorNode, attachmentFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 import type { EditorDoc } from "@/lib/types";
 
@@ -61,6 +62,7 @@ export default function TiptapSurface({
 }: TiptapSurfaceProps) {
   const { t } = useI18n();
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [attachmentPickerOpen, setAttachmentPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
   const uploadRef = useRef(uploadAttachment);
   const initializingRef = useRef(true);
@@ -138,6 +140,7 @@ export default function TiptapSurface({
             void insertFiles(files);
           }}
           onPickNote={() => setLinkPickerOpen(true)}
+          onPickAttachment={() => setAttachmentPickerOpen(true)}
         />
       ) : null}
       {linkPickerOpen && editor ? (
@@ -152,6 +155,28 @@ export default function TiptapSurface({
               .insertWikiLink({ documentId: doc.id, title: doc.title.trim() || "Untitled" })
               .run();
             setLinkPickerOpen(false);
+          }}
+        />
+      ) : null}
+      {attachmentPickerOpen && editor ? (
+        <AttachmentPicker
+          workspaceId={tenantId}
+          documentId={documentId}
+          onClose={() => setAttachmentPickerOpen(false)}
+          onSelect={(attachment) => {
+            editor
+              .chain()
+              .focus()
+              .insertContent(
+                attachmentEditorNode({
+                  attachmentId: attachment.id,
+                  filename: attachment.filename,
+                  contentType: attachment.content_type,
+                  sizeBytes: attachment.size_bytes,
+                }),
+              )
+              .run();
+            setAttachmentPickerOpen(false);
           }}
         />
       ) : null}

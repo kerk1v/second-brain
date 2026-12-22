@@ -10,13 +10,14 @@ import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { defaultSelectionBuilder } from "@tiptap/y-tiptap";
 import { EditorToolbar } from "@/components/editor-toolbar";
+import { AttachmentPicker } from "@/components/attachment-picker";
 import { NoteLinkPicker } from "@/components/note-link-picker";
 import { buildEditorExtensions } from "@/components/editor-extensions";
 import {
   useEditorAttachmentInsert,
   type InsertedAttachment,
 } from "@/components/use-editor-attachment-insert";
-import { attachmentFilesFrom } from "@/lib/attachments";
+import { attachmentEditorNode, attachmentFilesFrom } from "@/lib/attachments";
 import { useI18n } from "@/lib/i18n";
 import type { EditorDoc } from "@/lib/types";
 import { recordRecentNote } from "@/lib/offline-cache";
@@ -315,6 +316,7 @@ function CollaborativeEditor({
 }) {
   const { t } = useI18n();
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
+  const [attachmentPickerOpen, setAttachmentPickerOpen] = useState(false);
   const onChangeRef = useRef(onChange);
   const uploadRef = useRef(uploadAttachment);
   useEffect(() => {
@@ -429,6 +431,7 @@ function CollaborativeEditor({
             void insertFiles(files);
           }}
           onPickNote={() => setLinkPickerOpen(true)}
+          onPickAttachment={() => setAttachmentPickerOpen(true)}
         />
       ) : null}
       {linkPickerOpen && editor ? (
@@ -443,6 +446,28 @@ function CollaborativeEditor({
               .insertWikiLink({ documentId: doc.id, title: doc.title.trim() || "Untitled" })
               .run();
             setLinkPickerOpen(false);
+          }}
+        />
+      ) : null}
+      {attachmentPickerOpen && editor ? (
+        <AttachmentPicker
+          workspaceId={tenantId}
+          documentId={documentId}
+          onClose={() => setAttachmentPickerOpen(false)}
+          onSelect={(attachment) => {
+            editor
+              .chain()
+              .focus()
+              .insertContent(
+                attachmentEditorNode({
+                  attachmentId: attachment.id,
+                  filename: attachment.filename,
+                  contentType: attachment.content_type,
+                  sizeBytes: attachment.size_bytes,
+                }),
+              )
+              .run();
+            setAttachmentPickerOpen(false);
           }}
         />
       ) : null}

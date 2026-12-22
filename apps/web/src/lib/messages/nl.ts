@@ -908,4 +908,11 @@ export const nl: Record<MessageKey, string> = {
   "billing.activateFailed": "Kon het plan niet activeren. Probeer het opnieuw.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "Plan op uitnodiging voor aangewezen ASPATHI-leden.",
+  "editor.insertExistingAttachment": "Uit deze notitie invoegen",
+  "editor.attachmentPickerTitle": "Bijlagen in deze notitie",
+  "editor.attachmentPickerLoading": "Bijlagen laden…",
+  "editor.attachmentPickerFailed": "Kon de bijlagen niet laden.",
+  "editor.attachmentPickerEmpty": "Deze notitie heeft nog geen bijlagen.",
+  "editor.attachmentPickerInsertNamed": "{name} invoegen",
+  "editor.attachmentPickerClose": "Sluiten",
 };

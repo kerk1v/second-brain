@@ -908,4 +908,11 @@ export const de: Record<MessageKey, string> = {
   "billing.activateFailed": "Plan konnte nicht aktiviert werden. Versuche es erneut.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "Nur-auf-Einladung-Plan für freigegebene ASPATHI-Mitglieder.",
+  "editor.insertExistingAttachment": "Aus dieser Notiz einfügen",
+  "editor.attachmentPickerTitle": "Anhänge dieser Notiz",
+  "editor.attachmentPickerLoading": "Anhänge werden geladen…",
+  "editor.attachmentPickerFailed": "Anhänge konnten nicht geladen werden.",
+  "editor.attachmentPickerEmpty": "Diese Notiz hat noch keine Anhänge.",
+  "editor.attachmentPickerInsertNamed": "{name} einfügen",
+  "editor.attachmentPickerClose": "Schließen",
 };

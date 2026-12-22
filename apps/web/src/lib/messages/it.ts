@@ -908,4 +908,11 @@ export const it: Record<MessageKey, string> = {
   "billing.activateFailed": "Impossibile attivare il piano. Riprova.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "Piano solo su invito per i membri designati di ASPATHI.",
+  "editor.insertExistingAttachment": "Inserisci da questa nota",
+  "editor.attachmentPickerTitle": "Allegati di questa nota",
+  "editor.attachmentPickerLoading": "Caricamento allegati…",
+  "editor.attachmentPickerFailed": "Impossibile caricare gli allegati.",
+  "editor.attachmentPickerEmpty": "Questa nota non ha ancora allegati.",
+  "editor.attachmentPickerInsertNamed": "Inserisci {name}",
+  "editor.attachmentPickerClose": "Chiudi",
 };

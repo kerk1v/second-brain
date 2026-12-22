@@ -908,4 +908,11 @@ export const ru: Record<MessageKey, string> = {
   "billing.activateFailed": "Не удалось активировать план. Попробуйте ещё раз.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "План только по приглашению для назначенных участников ASPATHI.",
+  "editor.insertExistingAttachment": "Вставить из этой заметки",
+  "editor.attachmentPickerTitle": "Вложения этой заметки",
+  "editor.attachmentPickerLoading": "Загрузка вложений…",
+  "editor.attachmentPickerFailed": "Не удалось загрузить вложения.",
+  "editor.attachmentPickerEmpty": "У этой заметки пока нет вложений.",
+  "editor.attachmentPickerInsertNamed": "Вставить {name}",
+  "editor.attachmentPickerClose": "Закрыть",
 };

@@ -118,7 +118,11 @@ never shown as a blocking modal.
   create rows or increment `version`. Periodic time-based snapshots are not
   used.
 - Version history lists time, author and source (`autosave`, `manual`,
-  `restore`, `import`).
+  `restore`, `import`) in a compact, height-capped scrollable list (fixed
+  maximum height with its own scrollbar and keyboard-focusable region) so the
+  panel stays short regardless of how many versions exist. Each row shows the
+  version, truncated title, time and source with a small Restore action (hidden
+  for viewers and the current version).
 - Restoring an old version creates a **new** version with the old content;
   history is never rewritten.
 - Retention: retained indefinitely while the workspace exists; no automatic
@@ -226,6 +230,15 @@ never shown as a blocking modal.
   `attachment_summary`), stored on the attachment and shown in the panel with
   a **Regenerate summary** action for members. The **Help** icon beside the
   action explains that AI must be configured and that usage is counted.
+- **Reuse existing attachments:** the editor toolbar has **Insert from this
+  note**, which opens a picker listing ready attachments already uploaded to
+  the current note (filename, size, thumbnail or file-type icon; pending and
+  failed uploads are excluded). Choosing one inserts it at the cursor without
+  uploading again: inline-renderable images become `image` nodes and other
+  files become `fileAttachment` cards using the same node rules as drag-and-drop
+  (ADR [0050](decisions/0050-drag-drop-attachments-file-cards.md)). Escape or
+  the Close button dismisses the picker. It is available in both the
+  single-user and collaborative editors.
 - Failed image uploads show an inline error; the document is unchanged.
 
 ## Tag suggestions

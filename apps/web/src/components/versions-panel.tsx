@@ -73,13 +73,13 @@ export function VersionsPanel({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+      <CardHeader className="pb-2 pt-4">
+        <CardTitle className="flex items-center gap-2 text-base">
           {t("editor.versionHistory")}
           <Help helpKey="help.editorVersions" />
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-2 px-4 pb-4 pt-0">
         {versionsQuery.isLoading ? (
           <p role="status" className="text-sm text-muted-foreground">
             {t("common.loading")}
@@ -93,14 +93,22 @@ export function VersionsPanel({
             {error}
           </p>
         ) : null}
-        <ul className="flex flex-col divide-y divide-border">
+        <ul
+          tabIndex={0}
+          aria-label={t("editor.versionHistory")}
+          className="flex max-h-48 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border"
+        >
           {(versionsQuery.data?.items ?? []).map((version) => (
-            <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium">
+            <li
+              key={version.id}
+              data-testid={`version-row-${version.version}`}
+              className="flex shrink-0 items-center justify-between gap-2 px-2 py-1.5"
+            >
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-xs font-medium">
                   v{version.version} · {version.title || t("docs.untitled")}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="truncate text-[11px] text-muted-foreground">
                   {formatTime(version.created_at)} · {version.source}
                 </span>
               </div>
@@ -108,6 +116,7 @@ export function VersionsPanel({
                 <Button
                   variant="outline"
                   size="sm"
+                  className="h-7 shrink-0 px-2 text-xs"
                   onClick={() => restoreMutation.mutate(version.version)}
                   disabled={restoreMutation.isPending}
                 >

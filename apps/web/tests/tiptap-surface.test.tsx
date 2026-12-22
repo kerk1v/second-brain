@@ -216,6 +216,123 @@ describe("TiptapSurface", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("inserts existing attachments from this note as an image or a file card", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/attachments?document_id=")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: "att-existing-img",
+              document_id: "doc-1",
+              filename: "photo.png",
+              content_type: "image/png",
+              size_bytes: 2048,
+              status: "ready",
+              created_at: "2026-12-22T10:00:00Z",
+              download_url: null,
+              preview_url: null,
+            },
+            {
+              id: "att-existing-pdf",
+              document_id: "doc-1",
+              filename: "report.pdf",
+              content_type: "application/pdf",
+              size_bytes: 4096,
+              status: "ready",
+              created_at: "2026-12-22T10:00:00Z",
+              download_url: null,
+              preview_url: null,
+            },
+            {
+              id: "att-pending",
+              document_id: "doc-1",
+              filename: "pending.pdf",
+              content_type: "application/pdf",
+              size_bytes: 10,
+              status: "pending",
+              created_at: "2026-12-22T10:00:00Z",
+              download_url: null,
+              preview_url: null,
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { onChange } = renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Insert from this note" }));
+    const dialog = await screen.findByRole("dialog", { name: "Attachments in this note" });
+    expect(dialog).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Insert photo.png" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Insert pending.pdf" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Insert photo.png" }));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"type":"image"') &&
+            JSON.stringify(doc).includes('"attachmentId":"att-existing-img"'),
+        ),
+      ).toBe(true);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Attachments in this note" })).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Insert from this note" }));
+    await screen.findByRole("dialog", { name: "Attachments in this note" });
+    await user.click(await screen.findByRole("button", { name: "Insert report.pdf" }));
+    await waitFor(() => {
+      const docs = onChange.mock.calls.map((call) => call[0] as EditorDoc);
+      expect(
+        docs.some(
+          (doc) =>
+            JSON.stringify(doc).includes('"type":"fileAttachment"') &&
+            JSON.stringify(doc).includes('"attachmentId":"att-existing-pdf"') &&
+            JSON.stringify(doc).includes('"filename":"report.pdf"'),
+        ),
+      ).toBe(true);
+    });
+    expect(
+      screen.getByRole("link", { name: "Download report.pdf" }),
+    ).toHaveAttribute(
+      "href",
+      "/api/backend/v1/workspaces/ws-1/attachments/att-existing-pdf/download",
+    );
+  });
+
+  it("closes the attachment picker with Escape and shows an empty state", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/attachments?document_id=")) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "not mocked" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderSurface();
+    await screen.findByRole("textbox", { name: "Content" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Insert from this note" }));
+    expect(
+      await screen.findByText("No attachments in this note yet."),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Attachments in this note" })).not.toBeInTheDocument(),
+    );
+  });
+
   it("shows a read-only caption without resize or caption controls", async () => {
     const docWithCaption: EditorDoc = {
       type: "doc",

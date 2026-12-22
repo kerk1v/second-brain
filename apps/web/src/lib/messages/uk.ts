@@ -908,4 +908,11 @@ export const uk: Record<MessageKey, string> = {
   "billing.activateFailed": "Не вдалося активувати план. Спробуйте ще раз.",
   "plan.socios-aspathi.label": "Socios ASPATHI",
   "plan.socios-aspathi.description": "План лише за запрошенням для призначених членів ASPATHI.",
+  "editor.insertExistingAttachment": "Вставити з цієї нотатки",
+  "editor.attachmentPickerTitle": "Вкладення цієї нотатки",
+  "editor.attachmentPickerLoading": "Завантаження вкладень…",
+  "editor.attachmentPickerFailed": "Не вдалося завантажити вкладення.",
+  "editor.attachmentPickerEmpty": "У цієї нотатки ще немає вкладень.",
+  "editor.attachmentPickerInsertNamed": "Вставити {name}",
+  "editor.attachmentPickerClose": "Закрити",
 };
