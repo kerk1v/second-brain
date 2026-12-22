@@ -1,6 +1,6 @@
 # 0046 — Local tag suggestions using existing embeddings
 
-- Status: Accepted; implementation in progress
+- Status: Accepted; implemented
 - Date: 2026-12-22
 - Deciders: repository owner (kerk1v)
 

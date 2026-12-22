@@ -104,4 +104,4 @@ operational checks).
 - [0043 — Cross-space links between notes](0043-cross-space-links.md) — Accepted; implemented
 - [0044 — Resizable images with captions and document summaries](0044-resizable-images-captions-document-summaries.md) — Accepted; implemented
 - [0045 — Text alignment (left, center, right) in the WYSIWYG editor](0045-text-alignment.md) — Accepted; implemented
-- [0046 — Local tag suggestions using existing embeddings](0046-local-tag-suggestions.md) — Accepted; implementation in progress
+- [0046 — Local tag suggestions using existing embeddings](0046-local-tag-suggestions.md) — Accepted; implemented

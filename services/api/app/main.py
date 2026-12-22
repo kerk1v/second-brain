@@ -45,6 +45,7 @@ from app.spaces.router import router as spaces_router
 from app.support.router import admin_router as support_admin_router
 from app.support.router import router as support_router
 from app.tags.router import router as tags_router
+from app.tags.suggestions import router as tag_suggestions_router
 from app.webhooks.clerk import router as webhooks_router
 from app.workspaces.onboarding import router as onboarding_router
 from app.workspaces.router import router as workspaces_router
@@ -134,6 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(realtime_service_router)
     app.include_router(spaces_router)
     app.include_router(tags_router)
+    app.include_router(tag_suggestions_router)
     app.include_router(now_router)
     app.include_router(ai_router)
     app.include_router(ai_assistant_router)

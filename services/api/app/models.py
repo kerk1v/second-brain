@@ -260,6 +260,25 @@ document_tags = Table(
     UniqueConstraint("tenant_id", "document_id", "tag_id", name="document_tags_pkey"),
 )
 
+tag_embeddings = Table(
+    "tag_embeddings",
+    metadata,
+    Column("tenant_id", UUID(as_uuid=True), primary_key=True),
+    Column("tag_id", UUID(as_uuid=True), primary_key=True),
+    Column("model", Text, primary_key=True),
+    Column("dimensions", Integer, nullable=False, server_default="384"),
+    Column("embedding", Vector(384), nullable=False),
+    Column("source_hash", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(
+        ["tenant_id", "tag_id"],
+        ["tags.tenant_id", "tags.id"],
+        ondelete="CASCADE",
+        name="tag_embeddings_tag_fk",
+    ),
+)
+
 document_links = Table(
     "document_links",
     metadata,
