@@ -3,7 +3,9 @@
 **Status:** Phase 2 upload, preview and Silo storage implemented (ADR
 [0016](decisions/0016-attachments-silo-limits-scanning.md)); document
 summaries and editor image resizing/captions added in ADR
-[0044](decisions/0044-resizable-images-captions-document-summaries.md).
+[0044](decisions/0044-resizable-images-captions-document-summaries.md);
+expanded allowlist, drag-and-drop and inline file cards added in ADR
+[0050](decisions/0050-drag-drop-attachments-file-cards.md).
 
 Attachments will be stored in a **new S3 bucket in the existing Silo deployment**.
 PostgreSQL stores metadata only. The Silo S3 endpoint, region and access-key
@@ -62,6 +64,14 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
 
 - Downloads use short-lived presigned GET URLs issued after tenant and role
   checks; the API returns `Content-Disposition` with a safe filename.
+- Inline file cards in the editor download through the authenticated proxy
+  `GET /v1/workspaces/{tenant}/attachments/{id}/download` (the Next.js BFF
+  forwards `content-disposition`, `x-content-type-options` and
+  `content-security-policy`). It serves any ready attachment with
+  `Content-Disposition: attachment`; active types (SVG, HTML) are forced to
+  `application/octet-stream` and sent with `Content-Security-Policy: sandbox`.
+- `GET .../attachments/{id}/content` remains the inline proxy and serves only
+  safe inline types (PNG, JPEG, GIF, WebP, AVIF, BMP and PDF).
 - Images are rendered through resized previews, not original bytes, in the
   editor where possible.
 - User-uploaded SVG/HTML must never be served inline in the app origin with
@@ -106,7 +116,7 @@ Decided defaults (ADR 0016), configurable per tenant by operators:
 | Limit | Default |
 | --- | --- |
 | Max single attachment | 100 MB (lower for certain types where justified) |
-| Allowed types | Explicit allowlist: common images (`image/png`, `image/jpeg`, `image/gif`, `image/webp`), PDF, text/markdown/plain text, Office documents (docx, xlsx, pptx, odt, ods, odp); no executables, archives or HTML |
+| Allowed types | Explicit allowlist (ADR [0050](decisions/0050-drag-drop-attachments-file-cards.md)): inline images PNG/JPEG/GIF/WebP/AVIF/BMP; file-card images HEIC/HEIF/TIFF; PDF, TXT, Markdown, DOCX, XLSX, PPTX, ODT, ODS, ODP, CSV, JSON, XML, RTF, EPUB, Pages, Numbers, Keynote; audio MP3/M4A/WAV/OGG/FLAC; video MP4/WebM/MOV; source code PY/TS/JS/GO/RS/JAVA/C/H/SQL/YML/YAML/TOML/SH/CSS (stored as `text/plain`); SVG and HTML accepted as downloadable-only. No executables, archives, calendars, contacts or e-mail files |
 | Workspace storage quota | Configurable per plan/tenant |
 | Presigned URL TTL | 5–15 minutes |
 | Upload rate limit | Per user and per tenant |
@@ -114,6 +124,12 @@ Decided defaults (ADR 0016), configurable per tenant by operators:
 Limits are enforced server-side before issuing the URL and on confirm.
 Exceeding a quota returns a clear error with current usage. Multipart part
 sizes and concurrency are capped.
+
+Presign resolves the canonical content type from the filename extension when
+the client sends an empty type or `application/octet-stream` (browsers do
+this for code files and several document formats). Unknown extensions and
+types outside the allowlist return `415`. The web client applies the same
+extension fallback before presigning.
 
 ## Lifecycle and deletion
 
@@ -133,6 +149,10 @@ sizes and concurrency are capped.
 - Least-privilege S3 credentials for the API and workers; separate roles for
   read/write where practical. The web app never holds bucket credentials.
 - Presigned URLs are scoped to one object and short TTL; no wildcard keys.
+- SVG and HTML are accepted only as downloads: never via `/content` inline,
+  and `/download` forces `application/octet-stream`, `Content-Disposition:
+  attachment`, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: sandbox`.
 - **Virus scanning is deferred in Phase 2** (ADR 0016): uploads are confirmed
   as `ready` without a scan. Compensating controls are strict MIME allowlist,
   content inspection, sandboxed/attachment delivery for active types and

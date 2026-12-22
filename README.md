@@ -18,7 +18,7 @@ Test deployment: **https://sb-test.kerkhoff.es** (Kubernetes namespace
 | Phase 4 — Hybrid search (Meilisearch + FTS + local embeddings), local reranking, graph | Implemented, deployed to test |
 | Phase 5 — BYO AI assistant, usage ledger, budgets, rate limits | Implemented, deployed to test |
 | Phase 6 — Account layer, members, operator console, plans/quotas, Stripe Billing (test mode), legal pages/cookie consent, support inbox, break-glass, ten languages, onboarding, inline help | Implemented, deployed to test |
-| Post-launch features — TipTap editor, wiki links, Trash, four themes, graph polish, cross-space links, resizable images + captions, document summaries, text alignment, local tag suggestions, PARA/CODE workflow (ADRs 0031–0046, 0048–0049) | Implemented, deployed to test |
+| Post-launch features — TipTap editor, wiki links, Trash, four themes, graph polish, cross-space links, resizable images + captions, document summaries, text alignment, local tag suggestions, PARA/CODE workflow, drag-and-drop attachments and inline file cards (ADRs 0031–0046, 0048–0050) | Implemented, deployed to test |
 | ADR 0047 — Plan access policies (`admin_only` plans, "Socios ASPATHI" grants) | Documented, **not implemented** |
 | Phase 6 hardening and operations | **Partially done** — see [Pending work](#pending-work) |
 | Post-launch daily social dashboard | **Not implemented** (design only) |
@@ -30,8 +30,9 @@ Detailed phase checklists and exit criteria are in
 ## Features
 
 - **Capture:** global quick capture (Alt+C, PWA share target), Inbox landing,
-  optional source URL and target space, offline capture queue, image
-  paste/drop, attachments (Silo S3, presigned uploads, 100 MB limit).
+  optional source URL and target space, offline capture queue, paste/drop
+  for images and allowed files, attachments (Silo S3, presigned uploads,
+  100 MB limit, drag-and-drop panel, inline file cards with file-type icons).
 - **Editor:** TipTap 3 (ProseMirror) with headings, marks (including
   highlight), lists/tasks, quotes, code, dividers, text alignment
   (`Mod-Shift-L/E/R`), inline images (resizable, Confluence-style captions),

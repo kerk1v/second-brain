@@ -53,6 +53,7 @@ Hocuspocus server ([realtime.md](realtime.md)).
 | Link, bold, italic, underline, strike, code | Inline marks. |
 | Image (inline) | Attachment-backed image inserted at the cursor; rendered from the attachment content proxy, resizable (Small/Medium/Large/Original and drag) with an optional Confluence-style caption below. |
 | wikiLink (inline) | Link to another note (`documentId`, `title`), inserted from the note picker or `[[Title]]` input rule; stored in `document_links` and shown in the graph. |
+| fileAttachment (inline) | Non-image attachment card (`attachmentId`, `filename`, `contentType`, `sizeBytes`); rendered as a file-type icon with the filename below and an authenticated download link (ADR [0050](decisions/0050-drag-drop-attachments-file-cards.md)). |
 
 Future custom nodes (callouts, AI suggestions) are additive and must degrade
 to readable text for older clients.
@@ -204,10 +205,21 @@ never shown as a blocking modal.
 
 - Images render inline (`alt`/`title` from the filename or caption) through
   the authenticated content proxy; the attachment is linked to the document.
-- Allowed image types are PNG, JPEG, GIF and WebP (SVG is rejected); files
-  over the attachment limit fail with a visible error. Pasted/dropped images
+- Allowed inline image types are PNG, JPEG, GIF, WebP, AVIF and BMP; files
+  over the attachment limit fail with a visible error. Pasted/dropped files
   are uploaded as attachments, never stored as base64 in JSONB.
-- Other files (PDF, Office, text) use the Attachments panel. Document
+- **Drag-and-drop and paste accept every allowed attachment type** (ADR
+  [0050](decisions/0050-drag-drop-attachments-file-cards.md)). Inline images
+  become `image` nodes. Other allowed files — HEIC/TIFF images, SVG/HTML
+  (downloadable only), documents, audio, video and source code — become a
+  `fileAttachment` card showing a file-type icon and the filename below;
+  clicking the filename downloads the file through the authenticated
+  `/attachments/{id}/download` proxy. The toolbar picker accepts the same
+  set. The Attachments panel also accepts drag-and-drop with a highlighted
+  drop zone. Unsupported files are rejected before upload with a visible
+  message.
+- Other files (PDF, Office, text) can also be added from the Attachments
+  panel. Document
   attachments (PDF, text, Markdown, DOCX, PPTX, ODT) have a **Summarize
   document** action in that panel; the summary is generated on explicit
   request through the workspace's BYO AI provider (usage recorded as
