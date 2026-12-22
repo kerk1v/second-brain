@@ -50,7 +50,7 @@ describe("SpacesPanel PARA controls", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
-      if (url.includes("/spaces/para") && method === "POST") {
+      if (url.includes("/spaces/para?locale=en") && method === "POST") {
         return json([
           {
             ...projectSpace,
@@ -107,7 +107,9 @@ describe("SpacesPanel PARA controls", () => {
     await user.click(screen.getByRole("button", { name: "Add PARA spaces" }));
     await waitFor(() =>
       expect(
-        fetchMock.mock.calls.some((call) => String(call[0]).includes("/spaces/para")),
+        fetchMock.mock.calls.some((call) =>
+          String(call[0]).includes("/spaces/para?locale=en"),
+        ),
       ).toBe(true),
     );
 

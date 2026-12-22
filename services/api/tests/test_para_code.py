@@ -143,6 +143,49 @@ async def test_para_starter_spaces_are_idempotent(client, admin_engine) -> None:
     assert len(listed.json()) == 4
 
 
+async def test_para_starter_spaces_use_localized_names(client, admin_engine) -> None:
+    env = await _setup(client, admin_engine)
+    response = await client.post(
+        f"{env['base']}/spaces/para", params={"locale": "de"}, headers=env["headers"]
+    )
+    assert response.status_code == 201, response.text
+    assert [(s["name"], s["kind"]) for s in response.json()] == [
+        ("Projekte", "project"),
+        ("Bereiche", "area"),
+        ("Ressourcen", "resource"),
+        ("Archiv", "archive"),
+    ]
+    # Existing kinds are not duplicated or renamed on a second localized call.
+    again = await client.post(
+        f"{env['base']}/spaces/para", params={"locale": "fr"}, headers=env["headers"]
+    )
+    assert again.status_code == 201
+    assert again.json() == []
+
+    invalid = await client.post(
+        f"{env['base']}/spaces/para", params={"locale": "xx"}, headers=env["headers"]
+    )
+    assert invalid.status_code == 422
+
+
+async def test_para_starter_spaces_fall_back_to_saved_locale(client, admin_engine) -> None:
+    env = await _setup(client, admin_engine)
+    saved = await client.put(
+        f"{env['base']}/preferences",
+        json={"locale": "uk"},
+        headers=env["headers"],
+    )
+    assert saved.status_code == 200, saved.text
+    response = await client.post(f"{env['base']}/spaces/para", headers=env["headers"])
+    assert response.status_code == 201, response.text
+    assert [s["name"] for s in response.json()] == [
+        "Проєкти",
+        "Сфери",
+        "Ресурси",
+        "Архів",
+    ]
+
+
 async def test_document_archive_summary_source_and_smart_lists(client, admin_engine) -> None:
     env = await _setup(client, admin_engine)
     project = await _space(client, env, "Project", kind="project", status="active")

@@ -13,6 +13,7 @@ from app.auth.principal import Principal
 from app.errors import ProblemException
 from app.ids import new_uuid7
 from app.models import documents, spaces
+from app.preferences.router import SUPPORTED_LOCALES, load_preferences
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}/spaces", tags=["spaces"])
@@ -70,12 +71,31 @@ SPACE_COLUMNS = (
 )
 
 
-PARA_TEMPLATE = (
-    ("Projects", "project", 0),
-    ("Areas", "area", 1),
-    ("Resources", "resource", 2),
-    ("Archive", "archive", 3),
-)
+PARA_KINDS = ("project", "area", "resource", "archive")
+PARA_POSITIONS = {"project": 0, "area": 1, "resource": 2, "archive": 3}
+
+# Localized names for the PARA starter spaces, in kind order
+# (project, area, resource, archive).
+PARA_NAMES: dict[str, tuple[str, str, str, str]] = {
+    "en": ("Projects", "Areas", "Resources", "Archive"),
+    "es": ("Proyectos", "Áreas", "Recursos", "Archivo"),
+    "de": ("Projekte", "Bereiche", "Ressourcen", "Archiv"),
+    "fr": ("Projets", "Domaines", "Ressources", "Archives"),
+    "it": ("Progetti", "Aree", "Risorse", "Archivio"),
+    "pt": ("Projetos", "Áreas", "Recursos", "Arquivo"),
+    "nl": ("Projecten", "Gebieden", "Bronnen", "Archief"),
+    "uk": ("Проєкти", "Сфери", "Ресурси", "Архів"),
+    "pl": ("Projekty", "Obszary", "Zasoby", "Archiwum"),
+    "ru": ("Проекты", "Области", "Ресурсы", "Архив"),
+}
+
+
+def para_template(locale: str) -> tuple[tuple[str, str, int], ...]:
+    names = PARA_NAMES.get(locale, PARA_NAMES["en"])
+    return tuple(
+        (name, kind, PARA_POSITIONS[kind])
+        for name, kind in zip(names, PARA_KINDS, strict=True)
+    )
 
 
 @router.get("", response_model=list[SpaceOut])
@@ -152,12 +172,23 @@ async def create_para_spaces(
     tenant_id: uuid.UUID,
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
+    locale: str | None = None,
 ) -> list[SpaceOut]:
-    """Create the PARA starter spaces that do not exist yet (idempotent)."""
+    """Create the PARA starter spaces that do not exist yet (idempotent).
+
+    Names are localized to the requested locale (or the user's saved language
+    preference, falling back to English). Existing spaces are never renamed.
+    """
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
+    if locale is not None and locale not in SUPPORTED_LOCALES:
+        raise ProblemException(422, "validation-error", "Unsupported locale")
     created: list[dict] = []
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        if locale is None:
+            prefs = await load_preferences(conn, tenant_id, principal.user_id)
+            locale = prefs.locale or "en"
+        template = para_template(locale)
         existing = (
             (
                 await conn.execute(
@@ -172,7 +203,7 @@ async def create_para_spaces(
         )
         existing_names = {str(row["name"]).lower() for row in existing}
         existing_kinds = {row["kind"] for row in existing}
-        for name, kind, position in PARA_TEMPLATE:
+        for name, kind, position in template:
             if name.lower() in existing_names or kind in existing_kinds:
                 continue
             row = (

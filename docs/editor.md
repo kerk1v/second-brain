@@ -247,8 +247,10 @@ never shown as a blocking modal.
   (`active`, `paused`, `completed`), `due_date` and `archived_at`. The Spaces
   panel can create projects with outcome/due date, shows kind/status badges,
   archives/unarchives spaces and offers **Add PARA spaces** (idempotent
-  Projects/Areas/Resources/Archive starter spaces). `GET /spaces` hides
-  archived spaces unless `include_archived=true`.
+  Projects/Areas/Resources/Archive starter spaces created with names
+  localized to the caller's language via `?locale=<code>`, falling back to
+  the saved preference then English). `GET /spaces` hides archived spaces
+  unless `include_archived=true`.
 - Notes have a non-destructive `archived_at` (editor **Archive note** /
   **Unarchive note**), excluded from default document lists, search and the
   workspace graph; list filters accept `archived=include|only`,

@@ -42,7 +42,7 @@ export function SpacesPanel({
   allowCreate = true,
   showArchived = false,
 }: SpacesPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const canWrite = workspace.role !== "viewer";
   const [name, setName] = useState("");
@@ -94,7 +94,9 @@ export function SpacesPanel({
 
   const paraMutation = useMutation({
     mutationFn: () =>
-      apiFetch<Space[]>(`${endpoint}/para`, { method: "POST" }),
+      apiFetch<Space[]>(`${endpoint}/para?locale=${encodeURIComponent(locale)}`, {
+        method: "POST",
+      }),
     onSuccess: refresh,
   });
 
