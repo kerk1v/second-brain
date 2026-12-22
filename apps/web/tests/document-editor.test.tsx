@@ -381,6 +381,56 @@ describe("DocumentEditor", () => {
     expect(del?.[0]).toBe("/api/backend/v1/workspaces/ws-1/documents/doc-1");
   });
 
+  it("suggests tags and saves an accepted suggestion without removing manual tags", async () => {
+    const fetchMock = makeFetch((method, url, init) => {
+      if (url.endsWith("/documents/doc-1/tag-suggestions") && method === "GET") {
+        return jsonResponse({
+          items: [
+            { id: "tag-1", name: "project", score: 0.91, source: "centroid" },
+          ],
+          degraded: false,
+          degraded_reason: null,
+          model: "intfloat/multilingual-e5-small",
+        });
+      }
+      if (url.endsWith("/documents/doc-1") && method === "PATCH") {
+        const body = JSON.parse((init?.body as string) ?? "{}");
+        return jsonResponse({
+          ...baseDocument,
+          title: body.title,
+          version: 2,
+          tags: (body.tag_names as string[]).map((name: string, index: number) => ({
+            id: `t-${index}`,
+            name,
+          })),
+        });
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderEditor();
+
+    const tags = await screen.findByLabelText("Tags");
+    await user.type(tags, "manual");
+    await user.click(await screen.findByRole("button", { name: "Suggest tags" }));
+    await user.click(await screen.findByRole("button", { name: "Add tag project" }));
+    expect(tags).toHaveValue("manual, project");
+    expect(
+      screen.queryByRole("button", { name: "Add tag project" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(
+        (call) => (call[1] as RequestInit | undefined)?.method === "PATCH",
+      );
+      expect(patch).toBeTruthy();
+      const body = JSON.parse((patch?.[1] as RequestInit).body as string);
+      expect(body.tag_names).toEqual(["manual", "project"]);
+    });
+  });
+
   it("renders read-only for viewers", async () => {
     const fetchMock = makeFetch(() => undefined);
     vi.stubGlobal("fetch", fetchMock);
@@ -390,6 +440,7 @@ describe("DocumentEditor", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete note" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pin to Now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suggest tags" })).not.toBeInTheDocument();
   });
 
   it("uses the collaborative surface when a realtime token is issued and saves metadata without content", async () => {

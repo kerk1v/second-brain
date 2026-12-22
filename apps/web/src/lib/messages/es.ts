@@ -807,4 +807,13 @@ export const es: Record<MessageKey, string> = {
   "editor.alignLeft": "Alinear a la izquierda",
   "editor.alignCenter": "Centrar",
   "editor.alignRight": "Alinear a la derecha",
+  "editor.suggestTags": "Sugerir etiquetas",
+  "editor.suggestingTags": "Sugiriendo...",
+  "editor.tagSuggestions": "Etiquetas sugeridas",
+  "editor.tagSuggestionAdd": "Añadir etiqueta {name}",
+  "editor.tagSuggestionDismiss": "Descartar sugerencia {name}",
+  "editor.noTagSuggestions": "Ninguna etiqueta existente parece relacionada con esta nota.",
+  "editor.tagSuggestionsFailed": "No se pudieron sugerir etiquetas. Inténtalo de nuevo.",
+  "editor.tagSuggestionsUnavailable": "Las sugerencias de etiquetas no están disponibles en este momento.",
+  "help.tagSuggestions": "Sugiere etiquetas existentes del espacio de trabajo mediante embeddings locales en la CPU. No se usa IA externa y nada cambia hasta que aceptas una sugerencia y guardas.",
 };

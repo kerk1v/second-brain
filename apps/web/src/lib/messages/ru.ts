@@ -807,4 +807,13 @@ export const ru: Record<MessageKey, string> = {
   "editor.alignLeft": "Выровнять по левому краю",
   "editor.alignCenter": "Выровнять по центру",
   "editor.alignRight": "Выровнять по правому краю",
+  "editor.suggestTags": "Предложить теги",
+  "editor.suggestingTags": "Подбор...",
+  "editor.tagSuggestions": "Предложенные теги",
+  "editor.tagSuggestionAdd": "Добавить тег {name}",
+  "editor.tagSuggestionDismiss": "Отклонить предложение {name}",
+  "editor.noTagSuggestions": "Ни один существующий тег не выглядит связанным с этой заметкой.",
+  "editor.tagSuggestionsFailed": "Не удалось предложить теги. Попробуйте снова.",
+  "editor.tagSuggestionsUnavailable": "Предложения тегов сейчас недоступны.",
+  "help.tagSuggestions": "Предлагает существующие теги рабочего пространства с помощью локальных эмбеддингов на CPU. Внешний ИИ не используется, и ничего не меняется, пока вы не примете предложение и не сохраните.",
 };

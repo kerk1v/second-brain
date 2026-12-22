@@ -807,4 +807,13 @@ export const nl: Record<MessageKey, string> = {
   "editor.alignLeft": "Links uitlijnen",
   "editor.alignCenter": "Centreren",
   "editor.alignRight": "Rechts uitlijnen",
+  "editor.suggestTags": "Tags voorstellen",
+  "editor.suggestingTags": "Voorstellen...",
+  "editor.tagSuggestions": "Voorgestelde tags",
+  "editor.tagSuggestionAdd": "Tag {name} toevoegen",
+  "editor.tagSuggestionDismiss": "Voorstel {name} negeren",
+  "editor.noTagSuggestions": "Geen bestaande tags lijken bij deze notitie te passen.",
+  "editor.tagSuggestionsFailed": "Tags konden niet worden voorgesteld. Probeer het opnieuw.",
+  "editor.tagSuggestionsUnavailable": "Tagsuggesties zijn nu niet beschikbaar.",
+  "help.tagSuggestions": "Stelt bestaande tags in de werkruimte voor met lokale CPU-embeddings. Er wordt geen externe AI gebruikt en er verandert niets tot je een suggestie accepteert en opslaat.",
 };

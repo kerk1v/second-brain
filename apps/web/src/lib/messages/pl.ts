@@ -807,4 +807,13 @@ export const pl: Record<MessageKey, string> = {
   "editor.alignLeft": "Wyrównaj do lewej",
   "editor.alignCenter": "Wyśrodkuj",
   "editor.alignRight": "Wyrównaj do prawej",
+  "editor.suggestTags": "Zaproponuj tagi",
+  "editor.suggestingTags": "Proponowanie...",
+  "editor.tagSuggestions": "Proponowane tagi",
+  "editor.tagSuggestionAdd": "Dodaj tag {name}",
+  "editor.tagSuggestionDismiss": "Odrzuć propozycję {name}",
+  "editor.noTagSuggestions": "Żaden istniejący tag nie wydaje się pasować do tej notatki.",
+  "editor.tagSuggestionsFailed": "Nie udało się zaproponować tagów. Spróbuj ponownie.",
+  "editor.tagSuggestionsUnavailable": "Propozycje tagów są obecnie niedostępne.",
+  "help.tagSuggestions": "Proponuje istniejące tagi przestrzeni roboczej za pomocą lokalnych osadzeń na CPU. Zewnętrzna AI nie jest używana i nic się nie zmienia, dopóki nie zaakceptujesz propozycji i nie zapiszesz.",
 };

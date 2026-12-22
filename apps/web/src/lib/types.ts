@@ -56,6 +56,20 @@ export interface Tag {
   created_at?: string;
 }
 
+export interface TagSuggestion {
+  id: string;
+  name: string;
+  score: number;
+  source: "centroid" | "name";
+}
+
+export interface TagSuggestionsResponse {
+  items: TagSuggestion[];
+  degraded: boolean;
+  degraded_reason: string | null;
+  model: string | null;
+}
+
 export interface DocumentDetail extends DocumentSummary {
   content: DocumentContent;
   plaintext: string;

@@ -807,4 +807,13 @@ export const de: Record<MessageKey, string> = {
   "editor.alignLeft": "Linksbündig",
   "editor.alignCenter": "Zentriert",
   "editor.alignRight": "Rechtsbündig",
+  "editor.suggestTags": "Tags vorschlagen",
+  "editor.suggestingTags": "Wird vorgeschlagen...",
+  "editor.tagSuggestions": "Vorgeschlagene Tags",
+  "editor.tagSuggestionAdd": "Tag {name} hinzufügen",
+  "editor.tagSuggestionDismiss": "Vorschlag {name} verwerfen",
+  "editor.noTagSuggestions": "Keine vorhandenen Tags passen zu dieser Notiz.",
+  "editor.tagSuggestionsFailed": "Tags konnten nicht vorgeschlagen werden. Versuche es erneut.",
+  "editor.tagSuggestionsUnavailable": "Tag-Vorschläge sind derzeit nicht verfügbar.",
+  "help.tagSuggestions": "Schlägt vorhandene Tags im Arbeitsbereich mithilfe lokaler CPU-Embeddings vor. Es wird keine externe KI verwendet; nichts ändert sich, bis du einen Vorschlag annimmst und speicherst.",
 };

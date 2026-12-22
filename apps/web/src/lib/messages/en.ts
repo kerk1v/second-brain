@@ -805,6 +805,15 @@ export const en = {
   "editor.alignLeft": "Align left",
   "editor.alignCenter": "Align center",
   "editor.alignRight": "Align right",
+  "editor.suggestTags": "Suggest tags",
+  "editor.suggestingTags": "Suggesting...",
+  "editor.tagSuggestions": "Suggested tags",
+  "editor.tagSuggestionAdd": "Add tag {name}",
+  "editor.tagSuggestionDismiss": "Dismiss suggestion {name}",
+  "editor.noTagSuggestions": "No existing tags look related to this note.",
+  "editor.tagSuggestionsFailed": "Could not suggest tags. Try again.",
+  "editor.tagSuggestionsUnavailable": "Tag suggestions are unavailable right now.",
+  "help.tagSuggestions": "Suggests existing workspace tags using local CPU embeddings. No external AI is used, and nothing changes until you accept a suggestion and save.",
 } as const;
 
 export type MessageKey = keyof typeof en;

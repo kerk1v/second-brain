@@ -807,4 +807,13 @@ export const it: Record<MessageKey, string> = {
   "editor.alignLeft": "Allinea a sinistra",
   "editor.alignCenter": "Centra",
   "editor.alignRight": "Allinea a destra",
+  "editor.suggestTags": "Suggerisci tag",
+  "editor.suggestingTags": "Suggerimento...",
+  "editor.tagSuggestions": "Tag suggeriti",
+  "editor.tagSuggestionAdd": "Aggiungi tag {name}",
+  "editor.tagSuggestionDismiss": "Ignora suggerimento {name}",
+  "editor.noTagSuggestions": "Nessun tag esistente sembra correlato a questa nota.",
+  "editor.tagSuggestionsFailed": "Impossibile suggerire tag. Riprova.",
+  "editor.tagSuggestionsUnavailable": "I suggerimenti di tag non sono disponibili in questo momento.",
+  "help.tagSuggestions": "Suggerisce tag esistenti dello spazio di lavoro usando embeddings locali sulla CPU. Non viene usata IA esterna e nulla cambia finché non accetti un suggerimento e salvi.",
 };

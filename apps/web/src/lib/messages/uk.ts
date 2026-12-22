@@ -807,4 +807,13 @@ export const uk: Record<MessageKey, string> = {
   "editor.alignLeft": "Вирівняти ліворуч",
   "editor.alignCenter": "Вирівняти по центру",
   "editor.alignRight": "Вирівняти праворуч",
+  "editor.suggestTags": "Запропонувати теги",
+  "editor.suggestingTags": "Пропонування...",
+  "editor.tagSuggestions": "Запропоновані теги",
+  "editor.tagSuggestionAdd": "Додати тег {name}",
+  "editor.tagSuggestionDismiss": "Відхилити пропозицію {name}",
+  "editor.noTagSuggestions": "Жоден наявний тег не виглядає пов’язаним із цією нотаткою.",
+  "editor.tagSuggestionsFailed": "Не вдалося запропонувати теги. Спробуйте ще раз.",
+  "editor.tagSuggestionsUnavailable": "Пропозиції тегів зараз недоступні.",
+  "help.tagSuggestions": "Пропонує наявні теги робочого простору за допомогою локальних ембеддінгів на ЦП. Зовнішній ШІ не використовується, і нічого не змінюється, доки ви не приймете пропозицію й не збережете.",
 };

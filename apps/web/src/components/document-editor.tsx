@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AttachmentsPanel } from "@/components/attachments-panel";
 import { Help } from "@/components/help";
+import { TagSuggestions } from "@/components/tag-suggestions";
 import { BacklinksPanel } from "@/components/backlinks-panel";
 import { VersionsPanel } from "@/components/versions-panel";
 import { useFocusMode } from "@/components/workspace-shell";
@@ -358,6 +359,18 @@ export function DocumentEditor({
     setSaveState("unsaved");
   }
 
+  function addSuggestedTag(name: string) {
+    const cleaned = name.trim();
+    if (!cleaned) return;
+    const current = tagsText
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (current.some((tag) => tag.toLowerCase() === cleaned.toLowerCase())) return;
+    setTagsText([...current, cleaned].join(", "));
+    markDirty();
+  }
+
   function reloadLatest() {
     hydrated.current = false;
     setConflict(false);
@@ -683,6 +696,15 @@ export function DocumentEditor({
                   }}
                   placeholder={t("editor.tagsPlaceholder")}
                 />
+                {canWrite ? (
+                  <TagSuggestions
+                    key={documentId}
+                    workspaceId={workspace.id}
+                    documentId={documentId}
+                    existingTags={tagsText.split(",")}
+                    onAccept={addSuggestedTag}
+                  />
+                ) : null}
               </div>
             </div>
           </CardContent>
