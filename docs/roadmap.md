@@ -398,6 +398,14 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
 Exit criteria: readiness checklist signed off; launch requires explicit user
 approval.
 
+## Planned: plan access policies (ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
+
+Not implemented. Planned additions to the operator plan catalog: plan
+`access_policy` (`public`, `admin_only`, `granted`), admin-only non-paid plans
+assigned only by operators, per-user `plan_grants` designations, and the
+granted plan "Socios ASPATHI" (`socios-aspathi`) visible/subscribable only to
+designated users.
+
 ## Post-launch improvements
 
 Recorded after launch, not part of Phases 1–6 and not implemented. See

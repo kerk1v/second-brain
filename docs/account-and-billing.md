@@ -125,14 +125,15 @@ workspaces on that plan; quota enforcement covers documents, attachments and
 members; the Free fallback plan cannot be deactivated or deleted and plans in
 use cannot be deleted. Tenant `plan`, `subscription_status`, `trial_ends_at`
 and `feature_overrides` live in `tenants.settings`; operator changes are
-audited. **Not yet implemented:** Stripe Checkout, Customer Portal,
-`/webhooks/stripe`, trial automation and receipts; prices in the catalog are
-not yet tied to Stripe price ids.
+audited. Stripe Checkout, Customer Portal, `/webhooks/stripe` and trial
+automation are implemented (ADR 0041); prices are sent as inline `price_data`
+from the plan catalog rather than Stripe price ids.
 
 - Tiers: **Free** (small limits, local features only), **Pro** (individual),
   **Team** (shared workspaces, member management, larger limits). Monthly with
   optional yearly; **14-day Pro trial without a card**. Prices and numeric
   limits are held in a versioned config file, finalized before launch.
+
 - `tenants` gain subscription fields (`subscription_tier`,
   `subscription_status`, `trial_ends_at`, `stripe_customer_id`,
   `stripe_subscription_id`); the entitlement service derives limits (storage
@@ -165,6 +166,36 @@ not yet tied to Stripe price ids.
   `secondbrain-test`; live mode needs the owner's live key and live webhook
   endpoint.
 
+### Plan access policies (planned, ADR [0047](decisions/0047-admin-plans-and-socios-aspathi.md))
+
+- `plan_catalog` gains an `access_policy` column: **`public`** (visible and
+  self-selectable — existing Free/Pro/Team), **`admin_only`** (non-paid plans
+  for potential signups that only an operator can assign; never listed or
+  purchasable by users) and **`granted`** (visible/usable only for users
+  designated by an operator). The Free fallback plan must stay `public`;
+  operators create separate admin-only plans instead of hiding Free.
+- Operator-only assignments of `admin_only` plans apply without Stripe and are
+  audited; plan assignment from `/admin` can use any policy.
+- Per-user designations live in `plan_grants` (`plan_id`, `user_id`,
+  `granted_by`, `reason`, `created_at`, `revoked_at`, `expires_at`) with
+  operator-only `GET/POST/DELETE /v1/admin/plans/{plan_id}/grants` endpoints
+  and audit events. A workspace is eligible for a granted plan when the
+  owner/admin initiating the change holds an active grant.
+- **"Socios ASPATHI"** is seeded as plan id `socios-aspathi`, label
+  `Socios ASPATHI`, `access_policy = granted`; limits and prices are
+  operator-configurable (0-price granted plans activate without Stripe via
+  `POST /v1/workspaces/{tenant}/billing/activate`; priced ones use Checkout
+  after the grant check). Non-designated users do not see it and direct API
+  calls fail with `plan-grant-required`.
+- Public plan list and billing status expose policy/eligibility for the caller
+  (public plans plus granted plans the user has an active grant for; never
+  `admin_only`). Revoking a grant blocks new activations/checkouts and hides
+  the plan; existing workspaces on the plan are not silently downgraded.
+- Test case for implementation: migration `0015_plan_access`, updated Free
+  fallback guard, filtered public plans, checkout/activate denials, grant
+  CRUD and audit rows, admin policy selector and grant list UI, localized
+  strings.
+
 ## Data model additions (planned)
 
 - `tenants`: `subscription_tier`, `subscription_status`, `trial_ends_at`,
@@ -176,6 +207,11 @@ not yet tied to Stripe price ids.
   created_at, revoked_at.
 - `plan_catalog.json` (repo config): tier limits and Stripe price ids per
   environment.
+- `plan_catalog.access_policy` (`public`/`admin_only`/`granted`) and
+  `plan_grants` (`id`, `plan_id`, `user_id`, `granted_by`, `reason`,
+  `created_at`, `revoked_at`, `expires_at`; partial unique active grant per
+  plan+user) — ADR 0047. `plan_grants` is global operator data, not
+  tenant-owned; no tenant RLS change.
 - No new tenant-scoped tables with RLS impact beyond `audit_events`; existing
   RLS tests must still pass.
 
