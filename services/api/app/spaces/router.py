@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
@@ -18,11 +18,20 @@ from app.tenancy import tenant_transaction
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}/spaces", tags=["spaces"])
 
 
+SpaceKind = Literal["project", "area", "resource", "archive"]
+SpaceStatus = Literal["active", "paused", "completed"]
+
+
 class SpaceOut(BaseModel):
     id: uuid.UUID
     name: str
     icon: str | None = None
     position: int
+    kind: str = "resource"
+    outcome: str | None = None
+    status: str = "active"
+    due_date: date | None = None
+    archived_at: datetime | None = None
     created_at: datetime
 
 
@@ -30,12 +39,43 @@ class SpaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=40)
     position: int = Field(default=0, ge=0, le=10000)
+    kind: SpaceKind = "resource"
+    outcome: str | None = Field(default=None, max_length=500)
+    status: SpaceStatus = "active"
+    due_date: date | None = None
 
 
 class SpaceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     icon: str | None = Field(default=None, max_length=40)
     position: int | None = Field(default=None, ge=0, le=10000)
+    kind: SpaceKind | None = None
+    outcome: str | None = Field(default=None, max_length=500)
+    status: SpaceStatus | None = None
+    due_date: date | None = None
+    archived: bool | None = None
+
+
+SPACE_COLUMNS = (
+    spaces.c.id,
+    spaces.c.name,
+    spaces.c.icon,
+    spaces.c.position,
+    spaces.c.kind,
+    spaces.c.outcome,
+    spaces.c.status,
+    spaces.c.due_date,
+    spaces.c.archived_at,
+    spaces.c.created_at,
+)
+
+
+PARA_TEMPLATE = (
+    ("Projects", "project", 0),
+    ("Areas", "area", 1),
+    ("Resources", "resource", 2),
+    ("Archive", "archive", 3),
+)
 
 
 @router.get("", response_model=list[SpaceOut])
@@ -43,25 +83,27 @@ async def list_spaces(
     tenant_id: uuid.UUID,
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
+    include_archived: bool = False,
+    kind: SpaceKind | None = None,
+    status: SpaceStatus | None = None,
 ) -> list[SpaceOut]:
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "viewer")
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        stmt = select(*SPACE_COLUMNS).where(
+            spaces.c.tenant_id == tenant_id,
+            spaces.c.deleted_at.is_(None),
+        )
+        if not include_archived:
+            stmt = stmt.where(spaces.c.archived_at.is_(None))
+        if kind is not None:
+            stmt = stmt.where(spaces.c.kind == kind)
+        if status is not None:
+            stmt = stmt.where(spaces.c.status == status)
         rows = (
             (
                 await conn.execute(
-                    select(
-                        spaces.c.id,
-                        spaces.c.name,
-                        spaces.c.icon,
-                        spaces.c.position,
-                        spaces.c.created_at,
-                    )
-                    .where(
-                        spaces.c.tenant_id == tenant_id,
-                        spaces.c.deleted_at.is_(None),
-                    )
-                    .order_by(spaces.c.position, spaces.c.created_at)
+                    stmt.order_by(spaces.c.position, spaces.c.created_at, spaces.c.id)
                 )
             )
             .mappings()
@@ -91,6 +133,10 @@ async def create_space(
                         name=payload.name.strip(),
                         icon=payload.icon,
                         position=payload.position,
+                        kind=payload.kind,
+                        outcome=payload.outcome,
+                        status=payload.status,
+                        due_date=payload.due_date,
                     )
                     .returning(spaces)
                 )
@@ -99,6 +145,57 @@ async def create_space(
             .one()
         )
     return SpaceOut.model_validate(dict(row))
+
+
+@router.post("/para", response_model=list[SpaceOut], status_code=201)
+async def create_para_spaces(
+    tenant_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> list[SpaceOut]:
+    """Create the PARA starter spaces that do not exist yet (idempotent)."""
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    created: list[dict] = []
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        existing = (
+            (
+                await conn.execute(
+                    select(spaces.c.name, spaces.c.kind).where(
+                        spaces.c.tenant_id == tenant_id,
+                        spaces.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .all()
+        )
+        existing_names = {str(row["name"]).lower() for row in existing}
+        existing_kinds = {row["kind"] for row in existing}
+        for name, kind, position in PARA_TEMPLATE:
+            if name.lower() in existing_names or kind in existing_kinds:
+                continue
+            row = (
+                (
+                    await conn.execute(
+                        insert(spaces)
+                        .values(
+                            id=new_uuid7(),
+                            tenant_id=tenant_id,
+                            name=name,
+                            icon=None,
+                            position=position,
+                            kind=kind,
+                            status="active",
+                        )
+                        .returning(spaces)
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            created.append(dict(row))
+    return [SpaceOut.model_validate(row) for row in created]
 
 
 @router.patch("/{space_id}", response_model=SpaceOut)
@@ -118,6 +215,23 @@ async def update_space(
         values["icon"] = payload.icon
     if payload.position is not None:
         values["position"] = payload.position
+    if payload.kind is not None:
+        values["kind"] = payload.kind
+    if payload.outcome is not None:
+        values["outcome"] = payload.outcome.strip() or None
+    elif "outcome" in payload.model_fields_set:
+        values["outcome"] = None
+    if payload.status is not None:
+        values["status"] = payload.status
+    if payload.due_date is not None:
+        values["due_date"] = payload.due_date
+    elif "due_date" in payload.model_fields_set:
+        values["due_date"] = None
+    if payload.archived is not None:
+        if payload.archived:
+            values["archived_at"] = func.now()
+        else:
+            values["archived_at"] = None
     if not values:
         raise ProblemException(422, "validation-error", "No changes provided")
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:

@@ -18,6 +18,7 @@ from app.documents.content import (
     derive_title,
     normalize_content,
 )
+from app.documents.markdown import document_to_markdown
 from app.documents.plaintext import extract_plaintext
 from app.documents.schemas import (
     BacklinkListResponse,
@@ -27,6 +28,7 @@ from app.documents.schemas import (
     DocumentDetail,
     DocumentListResponse,
     DocumentSummary,
+    DocumentSummaryUpdate,
     DocumentUpdate,
     RestoreRequest,
     TrashItem,
@@ -55,6 +57,7 @@ from app.models import (
     notifications,
     pins,
     reminders,
+    spaces,
 )
 from app.tenancy import tenant_transaction
 
@@ -107,6 +110,12 @@ async def list_documents(
     scope: Annotated[Literal["all", "inbox"], Query()] = "all",
     space_id: Annotated[uuid.UUID | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
+    archived: Annotated[Literal["exclude", "include", "only"], Query()] = "exclude",
+    has_summary: Annotated[bool | None, Query()] = None,
+    space_kind: Annotated[
+        Literal["project", "area", "resource", "archive"] | None, Query()
+    ] = None,
+    space_status: Annotated[Literal["active", "paused", "completed"] | None, Query()] = None,
 ) -> DocumentListResponse:
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "viewer")
@@ -118,14 +127,39 @@ async def list_documents(
         documents.c.updated_at,
         documents.c.space_id,
         documents.c.inbox,
+        documents.c.archived_at,
+        documents.c.summary,
+        documents.c.source_url,
     ).where(
         documents.c.tenant_id == tenant_id,
         documents.c.deleted_at.is_(None),
     )
+    if archived == "exclude":
+        stmt = stmt.where(documents.c.archived_at.is_(None))
+    elif archived == "only":
+        stmt = stmt.where(documents.c.archived_at.is_not(None))
     if scope == "inbox":
         stmt = stmt.where(documents.c.inbox.is_(True))
     if space_id is not None:
         stmt = stmt.where(documents.c.space_id == space_id)
+    if space_kind is not None or space_status is not None:
+        stmt = stmt.join(
+            spaces,
+            (spaces.c.id == documents.c.space_id)
+            & (spaces.c.tenant_id == documents.c.tenant_id),
+        )
+        if space_kind is not None:
+            stmt = stmt.where(spaces.c.kind == space_kind)
+        if space_status is not None:
+            stmt = stmt.where(spaces.c.status == space_status)
+    if has_summary is True:
+        stmt = stmt.where(
+            documents.c.summary.is_not(None), func.length(func.trim(documents.c.summary)) > 0
+        )
+    elif has_summary is False:
+        stmt = stmt.where(
+            or_(documents.c.summary.is_(None), func.length(func.trim(documents.c.summary)) == 0)
+        )
     if q is not None and q.strip():
         stmt = stmt.where(documents.c.title.ilike(f"%{q.strip()}%"))
     if cursor:
@@ -186,6 +220,8 @@ async def create_document(
                         content=content,
                         plaintext=plaintext,
                         content_hash=digest,
+                        summary=(payload.summary or "").strip() or None,
+                        source_url=payload.source_url,
                         version=1,
                         created_by=principal.user_id,
                         updated_by=principal.user_id,
@@ -246,25 +282,37 @@ async def quick_capture(
     engine = get_engine(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
     text = payload.text.strip()
-    if not text:
+    source_url = payload.source_url
+    if not text and not source_url:
         raise ProblemException(422, "validation-error", "Capture text cannot be empty")
+    if not text and source_url:
+        text = source_url
     title = derive_title(text, payload.title)
+    if not title and source_url:
+        from urllib.parse import urlsplit
+
+        title = urlsplit(source_url).netloc[:120]
     content = content_from_plaintext(text)
     plaintext = extract_plaintext(content)
     digest = content_hash(title, content)
     doc_id = new_uuid7()
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         await ensure_can_add_document(conn, tenant_id)
+        if payload.space_id is not None and not await ensure_space_exists(
+            conn, tenant_id, payload.space_id
+        ):
+            raise ProblemException(404, "space-not-found", "Space not found")
         await conn.execute(
             insert(documents).values(
                 id=doc_id,
                 tenant_id=tenant_id,
-                space_id=None,
-                inbox=True,
+                space_id=payload.space_id,
+                inbox=payload.space_id is None,
                 title=title,
                 content=content,
                 plaintext=plaintext,
                 content_hash=digest,
+                source_url=source_url,
                 version=1,
                 created_by=principal.user_id,
                 updated_by=principal.user_id,
@@ -578,6 +626,12 @@ async def update_document(
         if "space_id" in payload.model_fields_set:
             values["space_id"] = payload.space_id
             values["inbox"] = payload.space_id is None
+        if "summary" in payload.model_fields_set:
+            values["summary"] = (payload.summary or "").strip() or None
+        if "source_url" in payload.model_fields_set:
+            values["source_url"] = payload.source_url
+        if payload.archived is not None:
+            values["archived_at"] = func.now() if payload.archived else None
 
         await conn.execute(
             update(documents)
@@ -633,6 +687,71 @@ async def update_document(
         )
         detail = await document_detail_dict(conn, tenant_id, document_id)
     assert detail is not None
+    return _detail(detail)
+
+
+@router.get("/documents/{document_id}/export/markdown")
+async def export_document_markdown(
+    tenant_id: uuid.UUID,
+    document_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "viewer")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        detail = await document_detail_dict(conn, tenant_id, document_id)
+    if detail is None:
+        raise _not_found()
+    markdown = document_to_markdown(
+        title=str(detail.get("title") or ""),
+        content=normalize_content(detail.get("content")),
+        summary=detail.get("summary"),
+        source_url=detail.get("source_url"),
+    )
+    raw_title = str(detail.get("title") or "note")
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in raw_title)[:60]
+    filename = f"{(safe or 'note').strip('-') or 'note'}.md"
+    return Response(
+        content=markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/documents/{document_id}/summary", response_model=DocumentDetail)
+async def update_document_summary(
+    tenant_id: uuid.UUID,
+    document_id: uuid.UUID,
+    payload: DocumentSummaryUpdate,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> DocumentDetail:
+    """Set or clear the note's distillation summary/key-points without a version conflict."""
+    engine = get_engine(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        updated = (
+            await conn.execute(
+                update(documents)
+                .where(
+                    documents.c.id == document_id,
+                    documents.c.tenant_id == tenant_id,
+                    documents.c.deleted_at.is_(None),
+                )
+                .values(
+                    summary=payload.summary.strip() or None,
+                    updated_by=principal.user_id,
+                    updated_at=func.now(),
+                )
+                .returning(documents.c.id)
+            )
+        ).first()
+        if updated is None:
+            raise _not_found()
+        detail = await document_detail_dict(conn, tenant_id, document_id)
+    if detail is None:
+        raise _not_found()
     return _detail(detail)
 
 

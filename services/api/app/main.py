@@ -26,6 +26,9 @@ from app.billing.router import router as billing_router
 from app.config import Settings, get_settings
 from app.db import create_db_engine
 from app.documents.router import router as documents_router
+from app.documents.share import public_router as share_public_router
+from app.documents.share import router as share_router
+from app.documents.smart_lists import router as smart_lists_router
 from app.email.sender import build_email_sender
 from app.errors import RequestIdMiddleware, install_exception_handlers
 from app.exports.router import router as exports_router
@@ -131,6 +134,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(members_router)
     app.include_router(workspaces_router)
     app.include_router(documents_router)
+    app.include_router(share_router)
+    app.include_router(share_public_router)
+    app.include_router(smart_lists_router)
     app.include_router(realtime_user_router)
     app.include_router(realtime_service_router)
     app.include_router(spaces_router)

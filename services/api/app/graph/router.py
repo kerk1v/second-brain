@@ -215,7 +215,11 @@ async def _workspace_graph(
             await conn.execute(
                 select(func.count())
                 .select_from(documents)
-                .where(documents.c.tenant_id == tenant_id, documents.c.deleted_at.is_(None))
+                .where(
+                    documents.c.tenant_id == tenant_id,
+                    documents.c.deleted_at.is_(None),
+                    documents.c.archived_at.is_(None),
+                )
             )
         ).scalar_one()
     )
@@ -228,6 +232,7 @@ async def _workspace_graph(
                 .where(
                     documents.c.tenant_id == tenant_id,
                     documents.c.deleted_at.is_(None),
+                    documents.c.archived_at.is_(None),
                 )
                 .order_by(documents.c.updated_at.desc(), documents.c.id.desc())
                 .limit(cap)

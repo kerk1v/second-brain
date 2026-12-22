@@ -73,8 +73,11 @@ def _attribute_filters(
     updated_after: datetime | None,
     updated_before: datetime | None,
     has_attachment: bool | None,
+    include_archived: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
     clauses = ["d.tenant_id = :tid", "d.deleted_at IS NULL"]
+    if not include_archived:
+        clauses.append("d.archived_at IS NULL")
     params: dict[str, Any] = {"tid": tenant_id}
     if tag:
         clauses.append(
@@ -168,6 +171,7 @@ async def _hydrate_documents(
                     documents.c.space_id,
                     documents.c.inbox,
                     documents.c.plaintext,
+                    documents.c.archived_at,
                 ).where(
                     documents.c.tenant_id == tenant_id,
                     documents.c.deleted_at.is_(None),
@@ -357,10 +361,11 @@ async def _keyword_search(
     limit: int,
     offset: int,
     with_total: bool,
+    include_archived: bool = False,
 ) -> tuple[list[dict[str, Any]], int | None, str | None]:
     """Return keyword candidates and an optional degraded reason."""
     meili = getattr(request.app.state, "meili_client", None)
-    if meili is not None and meili.enabled:
+    if meili is not None and meili.enabled and not include_archived:
         try:
             result = await meili.search(
                 str(tenant_id),
@@ -393,7 +398,7 @@ async def _keyword_search(
             items = []
             for doc_id in ids:
                 row = hydrated.get(doc_id)
-                if row is None:
+                if row is None or (not include_archived and row.get("archived_at") is not None):
                     continue
                 row["snippet"] = snippet_map.get(doc_id) or (row["plaintext"] or "")[:SNIPPET_LIMIT]
                 row["rank"] = rank_map.get(doc_id, 0.0)
@@ -409,6 +414,7 @@ async def _keyword_search(
         updated_after=updated_after,
         updated_before=updated_before,
         has_attachment=has_attachment,
+        include_archived=include_archived,
     )
     async with tenant_transaction(engine, tenant_id, uuid.UUID(int=0)) as conn:
         items, total = await _fts_rows(
@@ -451,6 +457,7 @@ async def search_documents(
     updated_after: Annotated[datetime | None, Query()] = None,
     updated_before: Annotated[datetime | None, Query()] = None,
     has_attachment: Annotated[bool | None, Query()] = None,
+    include_archived: bool = False,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0, le=10000)] = 0,
 ) -> SearchResponse:
@@ -480,6 +487,7 @@ async def search_documents(
             limit=fetch_limit,
             offset=fetch_offset,
             with_total=True,
+            include_archived=include_archived,
         )
         reranked = False
         if rerank_enabled and items:
@@ -547,6 +555,7 @@ async def search_documents(
         limit=KEYWORD_CANDIDATES,
         offset=0,
         with_total=False,
+        include_archived=include_archived,
     )
     if keyword_degraded and degraded_reason is None:
         degraded_reason = keyword_degraded
@@ -562,6 +571,7 @@ async def search_documents(
             updated_after=updated_after,
             updated_before=updated_before,
             has_attachment=has_attachment,
+            include_archived=include_archived,
         )
         async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
             vector_ids = await _vector_candidates(

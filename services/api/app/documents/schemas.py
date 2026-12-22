@@ -3,8 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class DocumentContent(BaseModel):
@@ -62,11 +63,32 @@ class TagOut(BaseModel):
     color: str | None = None
 
 
+def _clean_source_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("source_url must be an http(s) URL")
+    if len(cleaned) > 2000:
+        raise ValueError("source_url is too long")
+    return cleaned
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(default="", max_length=500)
     content: DocumentContent | None = None
     space_id: uuid.UUID | None = None
     tag_names: list[str] = Field(default_factory=list)
+    summary: str | None = Field(default=None, max_length=20_000)
+    source_url: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("source_url")
+    @classmethod
+    def _validate_source_url(cls, value: str | None) -> str | None:
+        return _clean_source_url(value)
 
 
 class DocumentUpdate(BaseModel):
@@ -74,8 +96,16 @@ class DocumentUpdate(BaseModel):
     content: DocumentContent | None = None
     space_id: uuid.UUID | None = None
     tag_names: list[str] | None = None
+    summary: str | None = Field(default=None, max_length=20_000)
+    source_url: str | None = Field(default=None, max_length=2000)
+    archived: bool | None = None
     save_source: Literal["autosave", "manual", "session_end", "import"] = "autosave"
     expected_version: int = Field(ge=1)
+
+    @field_validator("source_url")
+    @classmethod
+    def _validate_source_url(cls, value: str | None) -> str | None:
+        return _clean_source_url(value)
 
     @model_validator(mode="after")
     def _at_least_one_change(self) -> DocumentUpdate:
@@ -84,6 +114,9 @@ class DocumentUpdate(BaseModel):
             and self.content is None
             and "space_id" not in self.model_fields_set
             and self.tag_names is None
+            and "summary" not in self.model_fields_set
+            and "source_url" not in self.model_fields_set
+            and self.archived is None
         ):
             raise ValueError("At least one change must be provided")
         return self
@@ -97,6 +130,9 @@ class DocumentSummary(BaseModel):
     updated_at: datetime
     space_id: uuid.UUID | None = None
     inbox: bool = True
+    archived_at: datetime | None = None
+    summary: str | None = None
+    source_url: str | None = None
 
 
 class DocumentDetail(DocumentSummary):
@@ -146,9 +182,26 @@ class RestoreRequest(BaseModel):
 
 
 class CaptureRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=200_000)
+    text: str = Field(default="", max_length=200_000)
     title: str | None = Field(default=None, max_length=500)
     tag_names: list[str] = Field(default_factory=list)
+    source_url: str | None = Field(default=None, max_length=2000)
+    space_id: uuid.UUID | None = None
+
+    @field_validator("source_url")
+    @classmethod
+    def _validate_source_url(cls, value: str | None) -> str | None:
+        return _clean_source_url(value)
+
+    @model_validator(mode="after")
+    def _has_content(self) -> CaptureRequest:
+        if not self.text.strip() and not self.source_url:
+            raise ValueError("Capture text or source_url is required")
+        return self
+
+
+class DocumentSummaryUpdate(BaseModel):
+    summary: str = Field(default="", max_length=20_000)
 
 
 class BacklinkListResponse(BaseModel):

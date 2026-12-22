@@ -4,6 +4,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Column,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Integer,
@@ -208,6 +209,9 @@ documents = Table(
     Column("content", JSONB, nullable=False),
     Column("plaintext", Text, nullable=False, server_default=""),
     Column("language", Text, nullable=False, server_default="simple"),
+    Column("archived_at", DateTime(timezone=True), nullable=True),
+    Column("summary", Text, nullable=True),
+    Column("source_url", Text, nullable=True),
     Column("content_hash", Text, nullable=False, server_default=""),
     Column("version", Integer, nullable=False, server_default="1"),
     Column("created_by", UUID(as_uuid=True), nullable=False),
@@ -234,9 +238,34 @@ spaces = Table(
     Column("name", Text, nullable=False),
     Column("icon", Text, nullable=True),
     Column("position", Integer, nullable=False, server_default="0"),
+    Column("kind", Text, nullable=False, server_default="resource"),
+    Column("outcome", Text, nullable=True),
+    Column("status", Text, nullable=False, server_default="active"),
+    Column("due_date", Date, nullable=True),
+    Column("archived_at", DateTime(timezone=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
     UniqueConstraint("tenant_id", "id", name="spaces_tenant_id_id_key"),
+)
+
+document_share_links = Table(
+    "document_share_links",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("document_id", UUID(as_uuid=True), nullable=False),
+    Column("token_hash", Text, nullable=False),
+    Column("created_by", UUID(as_uuid=True), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("expires_at", DateTime(timezone=True), nullable=True),
+    Column("revoked_at", DateTime(timezone=True), nullable=True),
+    UniqueConstraint("tenant_id", "id", name="document_share_links_tenant_id_id_key"),
+    ForeignKeyConstraint(
+        ["tenant_id", "document_id"],
+        ["documents.tenant_id", "documents.id"],
+        ondelete="CASCADE",
+        name="document_share_links_document_fk",
+    ),
 )
 
 tags = Table(
