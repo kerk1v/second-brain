@@ -524,6 +524,7 @@ export const uk: Record<MessageKey, string> = {
   "nav.admin": "Адмін",
   "members.title": "Учасники",
   "members.subtitle": "Люди з доступом до цього робочого простору.",
+  "members.planLimitReached": "Досягнуто ліміту учасників вашого тарифу. Покращте тариф, щоб запросити більше людей.",
   "members.loadFailed": "Не вдалося завантажити учасників.",
   "members.roleNamed": "Роль {name}",
   "members.remove": "Вилучити",

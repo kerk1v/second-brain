@@ -210,6 +210,9 @@ function PlanEditor({
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["admin-plans"] });
     await queryClient.invalidateQueries({ queryKey: ["admin-tenants"] });
+    await queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    await queryClient.invalidateQueries({ queryKey: ["billing-status"] });
+    await queryClient.invalidateQueries({ queryKey: ["billing-plans"] });
   }
 
   const saveMutation = useMutation({

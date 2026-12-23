@@ -15,7 +15,41 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function setup(role: Workspace["role"] = "owner") {
+function billingStatus(canAddMembers: boolean) {
+  return {
+    plan: "team",
+    plan_label: "Team",
+    access_policy: "public",
+    plan_source: "operator",
+    owner_id: "u-1",
+    owner_name: "Owner",
+    owner_email: "owner@example.test",
+    owned_workspaces: 1,
+    usage: {
+      members: canAddMembers ? 2 : 25,
+      pending_invitations: 1,
+      documents: 3,
+      storage_bytes: 1024,
+    },
+    subscription_status: "active",
+    billing_interval: null,
+    trial_ends_at: null,
+    current_period_end: null,
+    trial_used: false,
+    has_stripe_customer: false,
+    has_stripe_subscription: false,
+    billing_configured: false,
+    monthly_price_usd: 0,
+    yearly_price_usd: 0,
+    max_members: 25,
+    max_documents: 50_000,
+    storage_bytes: 50 * 1024 * 1024 * 1024,
+    can_manage: true,
+    can_add_members: canAddMembers,
+  };
+}
+
+function setup(role: Workspace["role"] = "owner", canAddMembers = true) {
   let members = [
     {
       user_id: "u-1",
@@ -49,6 +83,9 @@ function setup(role: Workspace["role"] = "owner") {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     calls.push({ url, method, body: init?.body as string | undefined });
+    if (url.endsWith("/ws-1/billing") && method === "GET") {
+      return json(billingStatus(canAddMembers));
+    }
     if (url.endsWith("/members") && method === "GET") return json(members);
     if (url.endsWith("/invitations") && method === "GET") return json({ items: invitations });
     if (url.endsWith("/invitations") && method === "POST") {
@@ -143,12 +180,28 @@ describe("MembersPanel", () => {
     expect(await screen.findByText("Invitation revoked.")).toBeInTheDocument();
   });
 
+  it("hides the invite option when the plan member limit is reached", async () => {
+    const { calls } = setup("owner", false);
+    await screen.findByText("member@example.test");
+    expect(await screen.findByText(/Member limit reached for your plan/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Invite by email")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send invitation" })).not.toBeInTheDocument();
+    expect(
+      calls.some((c) => c.method === "POST" && c.url.endsWith("/invitations")),
+    ).toBe(false);
+    // Existing pending invitations stay visible so they can be revoked.
+    expect(screen.getByText("pending@example.test")).toBeInTheDocument();
+  });
+
   it("shows a plan-limit error from the API", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
+        if (url.endsWith("/ws-1/billing") && method === "GET") {
+          return json(billingStatus(true));
+        }
         if (url.endsWith("/members") && method === "GET") {
           return json([
             { user_id: "u-1", email: "owner@example.test", display_name: "Owner", role: "owner", status: "active", created_at: "2026-12-21T10:00:00Z" },

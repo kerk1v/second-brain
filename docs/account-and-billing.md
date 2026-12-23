@@ -92,9 +92,14 @@ $20/month or $200/year, 14-day trial). **Since ADR
 [0053](decisions/0053-user-owned-plans.md) a plan belongs to the user (the
 workspace's primary owner), not to an individual workspace**, and applies to
 the sum of all workspaces whose primary owner is that user. Plan changes
-apply immediately to every owned workspace; quota enforcement sums documents
-and attachments and counts distinct members/pending invitation emails across
-those workspaces (owning many workspaces alone never consumes member seats);
+(including editing a plan's `max_members`, `max_documents` or `storage_bytes`
+in the admin catalog) apply immediately to every user on that plan and every
+workspace they own — entitlements are resolved from `plan_catalog` on each
+request, not copied onto user or workspace rows (explicit per-user
+`feature_overrides` are the only exception and remain layered over the plan).
+Quota enforcement sums documents and attachments and counts distinct members
+and pending invitation emails across those workspaces (owning many
+workspaces alone never consumes member seats);
 the Free fallback plan cannot be deactivated or deleted and plans in use
 cannot be deleted. Plan, subscription, trial and override state live on the
 user's `user_billing` row; operator changes are audited. Stripe Checkout, Customer
@@ -122,10 +127,14 @@ Stripe price ids.
   [0004](decisions/0004-unlimited-data-retention.md)).
 - Billing routes stay workspace-scoped for UI context but operate on the
   owner's `user_billing` row: `GET /v1/workspaces/{tenant}/billing` returns
-  the plan owner, number of owned workspaces and summed usage with
-  `can_manage` true only for that owner; checkout, activate and portal require
-  the primary owner (`workspace-owner-required` otherwise). Stripe metadata
-  and `client_reference_id` carry the user id.
+  the plan owner, number of owned workspaces and summed usage (including
+  `pending_invitations`) with `can_manage` true only for that owner and
+  `can_add_members` true while `members + pending_invitations < max_members`;
+  checkout, activate and portal require the primary owner
+  (`workspace-owner-required` otherwise). Stripe metadata and
+  `client_reference_id` carry the user id. The Members panel only shows the
+  invite form when `can_add_members` is true and otherwise explains the plan
+  limit (ADR [0060](decisions/0060-plan-quota-propagation-and-invite-visibility.md)).
 - **Stripe Billing (implemented, ADR
   [0041](decisions/0041-stripe-billing-integration.md)):** Checkout Sessions
   with inline `price_data` from the plan catalog monthly/yearly prices (no

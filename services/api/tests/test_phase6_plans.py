@@ -5,6 +5,8 @@ from sqlalchemy import select
 from app.models import plan_catalog, user_billing
 from tests.test_phase6_accounts import local_client, register
 
+ADMIN_PASSWORD = 'root-admin-password-1'
+
 
 async def _operator(local):
     login = await local.post(
@@ -291,3 +293,242 @@ async def test_plan_deletion_and_rename_do_not_break_unknown_tenant_plans(
         row = next(item for item in tenants_list.json()["items"] if item["id"] == workspace_id)
         assert row["plan"] == "free"
         assert row["plan_label"] == "Free"
+
+
+async def test_plan_quota_changes_apply_to_every_user_on_the_plan(
+    client, admin_engine
+) -> None:
+    from tests.test_phase6_accounts import bearer, register
+
+    async with local_client(
+        bootstrap_admin_email="volker@kerkhoff.es",
+        bootstrap_admin_password=ADMIN_PASSWORD,
+    ) as (app, local):
+        from tests.helpers import FakeStorage, api_upload
+
+        app.state.s3_storage = FakeStorage()
+        operator = await _operator(local)
+        regular_a = await register(local, "quota-a@example.test")
+        regular_b = await register(local, "quota-b@example.test")
+        headers_a = bearer(regular_a.json()["access_token"])
+        headers_b = bearer(regular_b.json()["access_token"])
+        user_a = regular_a.json()["user"]["id"]
+        user_b = regular_b.json()["user"]["id"]
+        ws_a = (await local.get("/v1/me", headers=headers_a)).json()["workspaces"][0]["id"]
+        ws_b = (await local.get("/v1/me", headers=headers_b)).json()["workspaces"][0]["id"]
+
+        created = await local.post(
+            "/v1/admin/plans",
+            json={
+                "id": "scale",
+                "label": "Scale",
+                "max_members": 2,
+                "max_documents": 2,
+                "storage_bytes": 100,
+                "monthly_price_usd": 0,
+                "yearly_price_usd": 0,
+            },
+            headers=operator,
+        )
+        assert created.status_code == 201, created.text
+
+        for ws in (ws_a, ws_b):
+            assigned = await local.patch(
+                f"/v1/admin/tenants/{ws}",
+                json={"plan": "scale"},
+                headers=operator,
+            )
+            assert assigned.status_code == 200, assigned.text
+
+        def entitlements_for_users(users_payload):
+            return {
+                item["email"]: item["entitlements"]
+                for item in users_payload["items"]
+                if item["email"] in {"quota-a@example.test", "quota-b@example.test"}
+            }
+
+        before = entitlements_for_users(
+            (await local.get("/v1/admin/users?limit=50", headers=operator)).json()
+        )
+        for email in ("quota-a@example.test", "quota-b@example.test"):
+            assert before[email]["max_members"] == 2
+            assert before[email]["max_documents"] == 2
+            assert before[email]["storage_bytes"] == 100
+
+        for headers, ws in ((headers_a, ws_a), (headers_b, ws_b)):
+            status = (await local.get(f"/v1/workspaces/{ws}/billing", headers=headers)).json()
+            assert status["max_members"] == 2
+            assert status["max_documents"] == 2
+            assert status["storage_bytes"] == 100
+            assert status["usage"]["pending_invitations"] == 0
+            assert status["can_add_members"] is True
+
+        # Each user can invite one person, then the shared plan limit is full.
+        invited_a = await local.post(
+            f"/v1/workspaces/{ws_a}/invitations",
+            json={"email": "seat-a@example.test", "role": "member"},
+            headers=headers_a,
+        )
+        assert invited_a.status_code == 201, invited_a.text
+        full_a = (await local.get(f"/v1/workspaces/{ws_a}/billing", headers=headers_a)).json()
+        assert full_a["usage"]["pending_invitations"] == 1
+        assert full_a["can_add_members"] is False
+        blocked_a = await local.post(
+            f"/v1/workspaces/{ws_a}/invitations",
+            json={"email": "seat-a2@example.test", "role": "member"},
+            headers=headers_a,
+        )
+        assert blocked_a.status_code == 403
+        assert blocked_a.json()["type"].endswith("plan-limit-reached")
+        invited_b = await local.post(
+            f"/v1/workspaces/{ws_b}/invitations",
+            json={"email": "seat-b@example.test", "role": "member"},
+            headers=headers_b,
+        )
+        assert invited_b.status_code == 201, invited_b.text
+        blocked_b = await local.post(
+            f"/v1/workspaces/{ws_b}/invitations",
+            json={"email": "seat-b2@example.test", "role": "member"},
+            headers=headers_b,
+        )
+        assert blocked_b.status_code == 403
+        assert blocked_b.json()["type"].endswith("plan-limit-reached")
+
+        # Editing the plan quota updates every user on the plan immediately.
+        updated = await local.patch(
+            "/v1/admin/plans/scale",
+            json={
+                "max_members": 5,
+                "max_documents": 7,
+                "storage_bytes": 500,
+            },
+            headers=operator,
+        )
+        assert updated.status_code == 200, updated.text
+
+        after = entitlements_for_users(
+            (await local.get("/v1/admin/users?limit=50", headers=operator)).json()
+        )
+        for email in ("quota-a@example.test", "quota-b@example.test"):
+            assert after[email]["max_members"] == 5
+            assert after[email]["max_documents"] == 7
+            assert after[email]["storage_bytes"] == 500
+
+        for headers, ws in ((headers_a, ws_a), (headers_b, ws_b)):
+            status = (await local.get(f"/v1/workspaces/{ws}/billing", headers=headers)).json()
+            assert status["max_members"] == 5
+            assert status["max_documents"] == 7
+            assert status["storage_bytes"] == 500
+
+        # The raised limit immediately allows new invitations and uploads.
+        allowed_a = await local.post(
+            f"/v1/workspaces/{ws_a}/invitations",
+            json={"email": "seat-a2@example.test", "role": "member"},
+            headers=headers_a,
+        )
+        assert allowed_a.status_code == 201, allowed_a.text
+        allowed_b = await local.post(
+            f"/v1/workspaces/{ws_b}/invitations",
+            json={"email": "seat-b@example.test", "role": "member"},
+            headers=headers_b,
+        )
+        assert allowed_b.status_code == 201, allowed_b.text
+        upload_b = await api_upload(
+            local,
+            f"/v1/workspaces/{ws_b}/attachments",
+            headers_b,
+            filename="quota.txt",
+            data=b"x" * 500,
+            content_type="text/plain",
+        )
+        assert upload_b.status_code == 201, upload_b.text
+        over_b = await api_upload(
+            local,
+            f"/v1/workspaces/{ws_b}/attachments",
+            headers_b,
+            filename="over.txt",
+            data=b"y",
+            content_type="text/plain",
+        )
+        assert over_b.status_code == 409
+        assert over_b.json()["type"].endswith("storage-quota-exceeded")
+
+        # A lower quota is enforced right away for every user on the plan too.
+        lowered = await local.patch(
+            "/v1/admin/plans/scale",
+            json={"max_members": 1, "max_documents": 0},
+            headers=operator,
+        )
+        assert lowered.status_code == 200
+        for headers, ws in ((headers_a, ws_a), (headers_b, ws_b)):
+            status = (await local.get(f"/v1/workspaces/{ws}/billing", headers=headers)).json()
+            assert status["max_members"] == 1
+            assert status["can_add_members"] is False
+            doc = await local.post(
+                f"/v1/workspaces/{ws}/documents",
+                json={"title": "Over quota"},
+                headers=headers,
+            )
+            assert doc.status_code == 403
+            assert doc.json()["type"].endswith("plan-limit-reached")
+        # Cleanup: move both users back to the fallback plan and delete the test plan.
+        for ws in (ws_a, ws_b):
+            moved = await local.patch(
+                f"/v1/admin/tenants/{ws}",
+                json={"plan": "free"},
+                headers=operator,
+            )
+            assert moved.status_code == 200, moved.text
+        removed = await local.delete("/v1/admin/plans/scale", headers=operator)
+        assert removed.status_code == 204, removed.text
+        _ = (user_a, user_b, admin_engine, client)
+
+
+async def test_billing_status_exposes_member_invite_allowance(client, admin_engine) -> None:
+    from tests.test_phase6_accounts import bearer, register
+
+    async with local_client(
+        bootstrap_admin_email="volker@kerkhoff.es",
+        bootstrap_admin_password=ADMIN_PASSWORD,
+    ) as (app, local):
+        operator = await _operator(local)
+        owner = await register(local, "invite-allowance@example.test")
+        headers = bearer(owner.json()["access_token"])
+        workspace = (await local.get("/v1/me", headers=headers)).json()["workspaces"][0]["id"]
+
+        status = await local.get(f"/v1/workspaces/{workspace}/billing", headers=headers)
+        assert status.status_code == 200, status.text
+        body = status.json()
+        # Free allows one member: the owner already fills that seat.
+        assert body["max_members"] == 1
+        assert body["usage"]["members"] == 1
+        assert body["usage"]["pending_invitations"] == 0
+        assert body["can_add_members"] is False
+        blocked = await local.post(
+            f"/v1/workspaces/{workspace}/invitations",
+            json={"email": "first@example.test", "role": "member"},
+            headers=headers,
+        )
+        assert blocked.status_code == 403
+
+        assigned = await local.patch(
+            f"/v1/admin/tenants/{workspace}",
+            json={"plan": "team"},
+            headers=operator,
+        )
+        assert assigned.status_code == 200, assigned.text
+        allowed_status = (
+            await local.get(f"/v1/workspaces/{workspace}/billing", headers=headers)
+        ).json()
+        assert allowed_status["max_members"] == 25
+        assert allowed_status["can_add_members"] is True
+        sent = await local.post(
+            f"/v1/workspaces/{workspace}/invitations",
+            json={"email": "first@example.test", "role": "member"},
+            headers=headers,
+        )
+        assert sent.status_code == 201, sent.text
+        after = (await local.get(f"/v1/workspaces/{workspace}/billing", headers=headers)).json()
+        assert after["usage"]["pending_invitations"] == 1
+        assert after["can_add_members"] is True
+        _ = (app, admin_engine, client)

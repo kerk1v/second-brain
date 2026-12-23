@@ -61,6 +61,7 @@ class PlanPublicList(BaseModel):
 
 class BillingUsageOut(BaseModel):
     members: int = 0
+    pending_invitations: int = 0
     documents: int = 0
     storage_bytes: int = 0
 
@@ -89,6 +90,7 @@ class BillingStatusOut(BaseModel):
     max_documents: int = 0
     storage_bytes: int = 0
     can_manage: bool = False
+    can_add_members: bool = False
 
 
 class CheckoutRequest(BaseModel):
@@ -227,6 +229,7 @@ async def get_billing_status(
         owned_workspaces=int(usage.get("workspaces") or 0),
         usage=BillingUsageOut(
             members=int(usage.get("members") or 0),
+            pending_invitations=int(usage.get("pending_invitations") or 0),
             documents=int(usage.get("documents") or 0),
             storage_bytes=int(usage.get("storage_bytes") or 0),
         ),
@@ -244,6 +247,11 @@ async def get_billing_status(
         max_documents=int(entitlements.get("max_documents") or 0),
         storage_bytes=int(entitlements.get("storage_bytes") or 0),
         can_manage=bool(owner is not None and principal.user_id == owner["user_id"]),
+        can_add_members=(
+            int(usage.get("members") or 0)
+            + int(usage.get("pending_invitations") or 0)
+            < int(entitlements.get("max_members") or 0)
+        ),
     )
 
 

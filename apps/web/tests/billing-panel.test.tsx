@@ -24,7 +24,12 @@ const baseStatus: BillingStatus = {
   owner_name: "volker",
   owner_email: "volker@kerkhoff.es",
   owned_workspaces: 2,
-  usage: { members: 1, documents: 12, storage_bytes: 1024 * 1024 },
+  usage: {
+    members: 1,
+    pending_invitations: 0,
+    documents: 12,
+    storage_bytes: 1024 * 1024,
+  },
   subscription_status: "active",
   billing_interval: null,
   trial_ends_at: null,
@@ -39,6 +44,7 @@ const baseStatus: BillingStatus = {
   max_documents: 500,
   storage_bytes: 100 * 1024 * 1024,
   can_manage: true,
+  can_add_members: false,
 };
 
 const plans: PublicPlan[] = [

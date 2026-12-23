@@ -522,6 +522,7 @@ export const en = {
   "nav.admin": "Admin",
   "members.title": "Members",
   "members.subtitle": "People with access to this workspace.",
+  "members.planLimitReached": "Member limit reached for your plan. Upgrade your plan to invite more people.",
   "members.loadFailed": "Could not load members.",
   "members.roleNamed": "Role for {name}",
   "members.remove": "Remove",

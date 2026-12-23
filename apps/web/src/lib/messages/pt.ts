@@ -524,6 +524,7 @@ export const pt: Record<MessageKey, string> = {
   "nav.admin": "Administração",
   "members.title": "Membros",
   "members.subtitle": "Pessoas com acesso a este espaço de trabalho.",
+  "members.planLimitReached": "O limite de membros do seu plano foi atingido. Faça upgrade do plano para convidar mais pessoas.",
   "members.loadFailed": "Não foi possível carregar os membros.",
   "members.roleNamed": "Função de {name}",
   "members.remove": "Remover",

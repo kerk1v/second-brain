@@ -546,7 +546,12 @@ export interface BillingStatus {
   owner_name: string | null;
   owner_email: string | null;
   owned_workspaces: number;
-  usage: { members: number; documents: number; storage_bytes: number };
+  usage: {
+    members: number;
+    pending_invitations: number;
+    documents: number;
+    storage_bytes: number;
+  };
   subscription_status: string;
   billing_interval: "month" | "year" | null;
   trial_ends_at: string | null;
@@ -561,4 +566,5 @@ export interface BillingStatus {
   max_documents: number;
   storage_bytes: number;
   can_manage: boolean;
+  can_add_members: boolean;
 }

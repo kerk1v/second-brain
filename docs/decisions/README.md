@@ -118,3 +118,4 @@ operational checks).
 - [0057 — Authenticated upload fallback and bucket CORS for attachments](0057-attachment-upload-fallback-and-cors.md) — Accepted; superseded by [0058](0058-attachments-via-api-only.md)
 - [0058 — Attachment uploads and downloads go through the API only](0058-attachments-via-api-only.md) — Accepted; implemented
 - [0059 — Attachment thumbnails generated at upload and displayed at their aspect ratio](0059-attachment-thumbnails-at-upload.md) — Accepted; implemented
+- [0060 — Plan quota edits propagate to all users and invite UI follows the plan limit](0060-plan-quota-propagation-and-invite-visibility.md) — Accepted; implemented

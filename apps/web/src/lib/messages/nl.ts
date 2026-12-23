@@ -524,6 +524,7 @@ export const nl: Record<MessageKey, string> = {
   "nav.admin": "Beheer",
   "members.title": "Leden",
   "members.subtitle": "Mensen met toegang tot deze werkruimte.",
+  "members.planLimitReached": "De ledenlimiet van je plan is bereikt. Upgrade je plan om meer mensen uit te nodigen.",
   "members.loadFailed": "Leden konden niet worden geladen.",
   "members.roleNamed": "Rol van {name}",
   "members.remove": "Verwijderen",

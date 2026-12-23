@@ -9,7 +9,12 @@ import { Help } from "@/components/help";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
-import type { Workspace, WorkspaceInvitation, WorkspaceMember } from "@/lib/types";
+import type {
+  BillingStatus,
+  Workspace,
+  WorkspaceInvitation,
+  WorkspaceMember,
+} from "@/lib/types";
 
 interface MembersPanelProps {
   userId: string;
@@ -43,11 +48,19 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
       apiFetch<{ items: WorkspaceInvitation[] }>(`${base}/invitations`),
     enabled: canManage,
   });
+  const billingQuery = useQuery({
+    queryKey: ["billing-status", userId, workspace.id],
+    queryFn: () => apiFetch<BillingStatus>(`${base}/billing`),
+    enabled: canManage,
+  });
 
   async function invalidate() {
     await queryClient.invalidateQueries({ queryKey: ["members", userId, workspace.id] });
     await queryClient.invalidateQueries({
       queryKey: ["invitations", userId, workspace.id],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ["billing-status", userId, workspace.id],
     });
   }
 
@@ -66,6 +79,9 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
     onError: (err) => {
       setMessage(null);
       setError(errorDetail(err, t("members.inviteFailed")));
+      void queryClient.invalidateQueries({
+        queryKey: ["billing-status", userId, workspace.id],
+      });
     },
   });
 
@@ -125,6 +141,7 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
 
   const members = membersQuery.data ?? [];
   const invitations = invitationsQuery.data?.items ?? [];
+  const canInvite = Boolean(canManage && billingQuery.data?.can_add_members);
 
   return (
     <Card id="members">
@@ -236,6 +253,12 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
                 </ul>
               </div>
             ) : null}
+            {billingQuery.data && !billingQuery.data.can_add_members ? (
+              <p data-testid="member-limit-note" className="text-sm text-muted-foreground">
+                {t("members.planLimitReached")}
+              </p>
+            ) : null}
+            {canInvite ? (
             <form onSubmit={onInvite} className="flex flex-wrap items-end gap-3">
               <span className="inline-flex items-start gap-1">
 <label className="flex flex-col gap-1 text-sm">
@@ -274,6 +297,7 @@ export function MembersPanel({ userId, workspace }: MembersPanelProps) {
                 {inviteMutation.isPending ? t("common.loading") : t("members.sendInvite")}
               </Button>
             </form>
+            ) : null}
           </>
         ) : null}
         {message ? (
