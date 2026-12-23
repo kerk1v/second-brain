@@ -799,6 +799,8 @@ export const ru: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Обновить резюме",
   "editor.summarizing": "Суммирование...",
   "editor.summaryTitle": "Резюме документа",
+  "editor.showSummary": "Показать резюме",
+  "editor.hideSummary": "Скрыть резюме",
   "editor.summaryModel": "Создано {provider} · {model}",
   "editor.summaryFailed": "Не удалось суммировать этот документ. Попробуйте снова.",
   "help.attachmentSummary": "Резюме используют провайдера ИИ, настроенного в Настройки → ИИ, и учитываются в журнале использования. Текст документа отправляется только после нажатия «Суммировать».",

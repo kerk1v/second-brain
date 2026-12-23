@@ -50,6 +50,7 @@ export function AttachmentsPanel({
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<{ id: string; message: string } | null>(null);
+  const [expandedSummaries, setExpandedSummaries] = useState<Set<string>>(new Set());
 
   const attachmentsQuery = useQuery({
     queryKey: queryKeys.attachments(userId, workspace.id, documentId),
@@ -67,11 +68,22 @@ export function AttachmentsPanel({
     },
   });
 
+  function toggleSummary(attachmentId: string) {
+    setExpandedSummaries((current) => {
+      const next = new Set(current);
+      if (next.has(attachmentId)) next.delete(attachmentId);
+      else next.add(attachmentId);
+      return next;
+    });
+  }
+
   const summaryMutation = useMutation({
     mutationFn: (attachmentId: string) =>
       summarizeAttachment(workspace.id, attachmentId),
-    onSuccess: async () => {
+    onSuccess: async (_data, attachmentId) => {
       setSummaryError(null);
+      // A freshly generated summary expands automatically so it is visible.
+      setExpandedSummaries((current) => new Set(current).add(attachmentId));
       await queryClient.invalidateQueries({
         queryKey: queryKeys.attachments(userId, workspace.id, documentId),
       });
@@ -210,54 +222,85 @@ export function AttachmentsPanel({
                 />
               ) : null}
               {attachment.summarizable && attachment.status === "ready" ? (
-                <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 text-sm font-medium">
-                      {t("editor.summaryTitle")}
-                      <Help helpKey="help.attachmentSummary" />
-                    </span>
-                    {canWrite ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => summaryMutation.mutate(attachment.id)}
-                        disabled={
-                          summaryMutation.isPending &&
-                          summaryMutation.variables === attachment.id
-                        }
-                      >
-                        {summaryMutation.isPending &&
-                        summaryMutation.variables === attachment.id
-                          ? t("editor.summarizing")
-                          : attachment.summary
-                            ? t("editor.regenerateSummary")
-                            : t("editor.summarizeDocument")}
-                      </Button>
-                    ) : null}
-                  </div>
-                  {attachment.summary ? (
-                    <>
-                      <p className="whitespace-pre-line text-sm">{attachment.summary}</p>
-                      {attachment.summary_provider && attachment.summary_model ? (
-                        <p className="text-xs text-muted-foreground">
-                          {t("editor.summaryModel", {
-                            provider: attachment.summary_provider,
-                            model: attachment.summary_model,
-                          })}
+                (() => {
+                  const hasSummaryContent = Boolean(attachment.summary);
+                  const hasSummaryResult =
+                    hasSummaryContent || attachment.summary_status === "failed";
+                  const summaryExpanded = expandedSummaries.has(attachment.id);
+                  const summaryPanelId = `attachment-summary-${attachment.id}`;
+                  return (
+                    <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-1 text-sm font-medium">
+                          {t("editor.summaryTitle")}
+                          <Help helpKey="help.attachmentSummary" />
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {hasSummaryResult ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-expanded={summaryExpanded}
+                              aria-controls={summaryPanelId}
+                              onClick={() => toggleSummary(attachment.id)}
+                            >
+                              {summaryExpanded
+                                ? t("editor.hideSummary")
+                                : t("editor.showSummary")}
+                            </Button>
+                          ) : null}
+                          {canWrite ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => summaryMutation.mutate(attachment.id)}
+                              disabled={
+                                summaryMutation.isPending &&
+                                summaryMutation.variables === attachment.id
+                              }
+                            >
+                              {summaryMutation.isPending &&
+                              summaryMutation.variables === attachment.id
+                                ? t("editor.summarizing")
+                                : attachment.summary
+                                  ? t("editor.regenerateSummary")
+                                  : t("editor.summarizeDocument")}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                      {hasSummaryResult && summaryExpanded ? (
+                        <div id={summaryPanelId} className="flex flex-col gap-2">
+                          {hasSummaryContent ? (
+                            <>
+                              <p className="whitespace-pre-line text-sm">
+                                {attachment.summary}
+                              </p>
+                              {attachment.summary_provider &&
+                              attachment.summary_model ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {t("editor.summaryModel", {
+                                    provider: attachment.summary_provider,
+                                    model: attachment.summary_model,
+                                  })}
+                                </p>
+                              ) : null}
+                            </>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              {t("editor.summaryFailed")}
+                            </p>
+                          )}
+                        </div>
+                      ) : null}
+                      {summaryError?.id === attachment.id ? (
+                        <p role="alert" className="text-sm text-destructive">
+                          {summaryError.message}
                         </p>
                       ) : null}
-                    </>
-                  ) : attachment.summary_status === "failed" ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t("editor.summaryFailed")}
-                    </p>
-                  ) : null}
-                  {summaryError?.id === attachment.id ? (
-                    <p role="alert" className="text-sm text-destructive">
-                      {summaryError.message}
-                    </p>
-                  ) : null}
-                </div>
+                    </div>
+                  );
+                })()
               ) : null}
             </li>
           ))}

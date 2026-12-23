@@ -799,6 +799,8 @@ export const nl: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Samenvatting opnieuw genereren",
   "editor.summarizing": "Samenvatten...",
   "editor.summaryTitle": "Documentsamenvatting",
+  "editor.showSummary": "Samenvatting tonen",
+  "editor.hideSummary": "Samenvatting verbergen",
   "editor.summaryModel": "Gegenereerd door {provider} · {model}",
   "editor.summaryFailed": "Dit document kon niet worden samengevat. Probeer het opnieuw.",
   "help.attachmentSummary": "Samenvattingen gebruiken de AI-aanbieder die is geconfigureerd in Instellingen → AI en worden geteld in je gebruikslogboek. Documenttekst wordt alleen verzonden wanneer je op Samenvatten klikt.",

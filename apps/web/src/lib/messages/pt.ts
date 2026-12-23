@@ -799,6 +799,8 @@ export const pt: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Regenerar resumo",
   "editor.summarizing": "A resumir...",
   "editor.summaryTitle": "Resumo do documento",
+  "editor.showSummary": "Mostrar resumo",
+  "editor.hideSummary": "Ocultar resumo",
   "editor.summaryModel": "Gerado por {provider} · {model}",
   "editor.summaryFailed": "Não foi possível resumir este documento. Tente novamente.",
   "help.attachmentSummary": "Os resumos usam o fornecedor de IA configurado em Definições → IA e são contados no seu registo de utilização. O texto do documento só é enviado quando clica em Resumir.",

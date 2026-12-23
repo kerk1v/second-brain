@@ -799,6 +799,8 @@ export const fr: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Régénérer le résumé",
   "editor.summarizing": "Résumé en cours...",
   "editor.summaryTitle": "Résumé du document",
+  "editor.showSummary": "Afficher le résumé",
+  "editor.hideSummary": "Masquer le résumé",
   "editor.summaryModel": "Généré par {provider} · {model}",
   "editor.summaryFailed": "Impossible de résumer ce document. Réessayez.",
   "help.attachmentSummary": "Les résumés utilisent le fournisseur d’IA configuré dans Paramètres → IA et sont comptabilisés dans votre journal d’utilisation. Le texte du document n’est envoyé que lorsque vous cliquez sur Résumer.",

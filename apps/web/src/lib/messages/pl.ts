@@ -799,6 +799,8 @@ export const pl: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Wygeneruj podsumowanie ponownie",
   "editor.summarizing": "Podsumowywanie...",
   "editor.summaryTitle": "Podsumowanie dokumentu",
+  "editor.showSummary": "Pokaż podsumowanie",
+  "editor.hideSummary": "Ukryj podsumowanie",
   "editor.summaryModel": "Wygenerowano przez {provider} · {model}",
   "editor.summaryFailed": "Nie udało się podsumować tego dokumentu. Spróbuj ponownie.",
   "help.attachmentSummary": "Podsumowania korzystają z dostawcy AI skonfigurowanego w Ustawienia → AI i są liczone w dzienniku użycia. Tekst dokumentu jest wysyłany dopiero po kliknięciu Podsumuj.",

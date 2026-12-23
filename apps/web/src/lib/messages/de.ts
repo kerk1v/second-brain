@@ -799,6 +799,8 @@ export const de: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Zusammenfassung neu erstellen",
   "editor.summarizing": "Wird zusammengefasst...",
   "editor.summaryTitle": "Dokumentzusammenfassung",
+  "editor.showSummary": "Zusammenfassung anzeigen",
+  "editor.hideSummary": "Zusammenfassung ausblenden",
   "editor.summaryModel": "Erstellt von {provider} · {model}",
   "editor.summaryFailed": "Dieses Dokument konnte nicht zusammengefasst werden. Versuche es erneut.",
   "help.attachmentSummary": "Zusammenfassungen nutzen den in den Einstellungen → KI konfigurierten Anbieter und werden in deinem Nutzungsprotokoll erfasst. Dokumenttext wird nur gesendet, wenn du auf Zusammenfassen klickst.",

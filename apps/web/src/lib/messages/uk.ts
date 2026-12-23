@@ -799,6 +799,8 @@ export const uk: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Створити підсумок знову",
   "editor.summarizing": "Підсумовування...",
   "editor.summaryTitle": "Підсумок документа",
+  "editor.showSummary": "Показати підсумок",
+  "editor.hideSummary": "Приховати підсумок",
   "editor.summaryModel": "Створено {provider} · {model}",
   "editor.summaryFailed": "Не вдалося підсумувати цей документ. Спробуйте ще раз.",
   "help.attachmentSummary": "Підсумки використовують провайдера ШІ, налаштованого в Налаштування → ШІ, і враховуються в журналі використання. Текст документа надсилається лише після натискання «Підсумувати».",

@@ -125,6 +125,10 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
   output are sanitized to remove NUL/C0 control characters and invalid
   Unicode before being stored or sent, because PDF extraction can yield
   `\u0000` and PostgreSQL text/JSONB rejects it.
+- In the Attachments panel summaries start **collapsed** and expand on click
+  of the Show summary toggle (`aria-expanded`); a freshly generated summary
+  expands automatically. Viewers can expand existing summaries but get no
+  summarize or regenerate action.
 - Summaries are **explicit user actions** ("Summarize document" in the
   Attachments panel). They reuse the workspace AI assistant configuration:
   the assistant must be enabled, the user must not have opted out, a tenant or

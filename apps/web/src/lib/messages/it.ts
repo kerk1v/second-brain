@@ -799,6 +799,8 @@ export const it: Record<MessageKey, string> = {
   "editor.regenerateSummary": "Rigenera riepilogo",
   "editor.summarizing": "Riepilogo in corso...",
   "editor.summaryTitle": "Riepilogo del documento",
+  "editor.showSummary": "Mostra riepilogo",
+  "editor.hideSummary": "Nascondi riepilogo",
   "editor.summaryModel": "Generato da {provider} · {model}",
   "editor.summaryFailed": "Impossibile riepilogare questo documento. Riprova.",
   "help.attachmentSummary": "I riepiloghi usano il fornitore IA configurato in Impostazioni → IA e vengono conteggiati nel registro d’uso. Il testo del documento viene inviato solo quando fai clic su Riassumi.",
