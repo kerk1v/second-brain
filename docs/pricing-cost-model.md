@@ -35,6 +35,15 @@ changed by this analysis; the current catalog is recorded for comparison.
   bills storage in decimal TB, so 5 GiB = 0.0053687 TB and 50 GiB =
   0.0536871 TB per user.
 
+### Storage bottleneck check
+
+The cost model assumes Hetzner Object Storage is sized by storage and egress,
+not by request or bandwidth limits. The published limits and the headroom at
+these projections (750 req/s per bucket, 10 Gbit/s per bucket, 100 TB and 50M
+objects per bucket) are assessed in
+[object-storage-bottleneck.md](object-storage-bottleneck.md); at 50–100 users
+the storage, request and session limits are far from binding.
+
 ## Formula
 
 ```text

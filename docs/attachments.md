@@ -229,6 +229,17 @@ filenames or file contents in telemetry; attachment IDs are sufficient.
 - Lifecycle purge tests for deleted attachments and tenant purge.
 - Inline-rendering security test for SVG/HTML attachments.
 
+## Bottleneck assessment
+
+Hetzner Object Storage limits (750 requests/s per bucket and per source IP,
+256 parallel TCP sessions per source IP, 10 Gbit/s per bucket, 100 TB and
+50M objects per bucket) versus the application's proxy/buffering and boto3
+connection pool at 50–100 users are analysed in
+[object-storage-bottleneck.md](object-storage-bottleneck.md). At the
+projected scale object storage is not the bottleneck; the API/BFF memory
+buffering for large attachments and in-memory ZIP import/export are the first
+limits.
+
 ## Open decisions
 
 - Silo S3 endpoint, region, bucket policy and access-key provisioning
