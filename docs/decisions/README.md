@@ -113,3 +113,4 @@ operational checks).
 - [0052 — Google and Apple sign-in for local accounts (post-MVP)](0052-google-apple-sign-in.md) — Proposed; post-MVP; not implemented
 - [0053 — Plans belong to users and apply to all workspaces they own](0053-user-owned-plans.md) — Accepted; implemented (migrations `0018_user_plans`, `0019_usage_distinct_members`)
 - [0054 — Separate admin workspaces page and user-targeted break-glass access](0054-admin-workspaces-page-and-user-break-glass.md) — Accepted; implemented (migration `0020_break_glass_user_target`)
+- [0055 — Users can create, rename and delete workspaces](0055-workspace-create-rename-delete.md) — Accepted; implemented

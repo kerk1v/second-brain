@@ -3,6 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "@/components/settings-view";
+
+const push = vi.fn();
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh }),
+}));
 import { ThemeProvider } from "@/components/theme-context";
 import { I18nProvider } from "@/lib/i18n";
 import type { Workspace } from "@/lib/types";
@@ -32,6 +38,8 @@ function renderSettings() {
 afterEach(() => {
   vi.restoreAllMocks();
   window.localStorage.clear();
+  push.mockReset();
+  refresh.mockReset();
 });
 
 describe("SettingsView", () => {
@@ -141,5 +149,116 @@ describe("SettingsView", () => {
       expect(body.message).toBe("Call Alex");
       expect(new Date(body.remind_at).toString()).not.toBe("Invalid Date");
     });
+  });
+
+  it("renames and deletes the workspace for its owner", async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      calls.push({ url, method, body: init?.body as string | undefined });
+      if (url.endsWith("/preferences") && method === "GET") {
+        return json({
+          quiet_hours_enabled: true,
+          quiet_hours_start: "22:00",
+          quiet_hours_end: "08:00",
+          timezone: "UTC",
+        });
+      }
+      if (url.endsWith("/notifications") && method === "GET") {
+        return json({ unread_count: 0, items: [] });
+      }
+      if (url.endsWith("/reminders") && method === "GET") return json([]);
+      if (url.endsWith("/spaces") || url.endsWith("/tags")) return json([]);
+      if (url.endsWith("/api/backend/v1/workspaces/ws-1") && method === "PATCH") {
+        const body = JSON.parse(init?.body as string);
+        return json({ id: "ws-1", slug: "personal", name: body.name, role: "owner" });
+      }
+      if (url.endsWith("/api/backend/v1/workspaces/ws-1") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderSettings();
+
+    const heading = await screen.findByRole("heading", { name: "Workspace settings" });
+    expect(heading).toBeInTheDocument();
+    const nameInput = screen.getByLabelText("Workspace name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Home Base");
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) => call.method === "PATCH" && call.url.endsWith("/v1/workspaces/ws-1"),
+        ),
+      ).toBe(true),
+    );
+    const patch = calls.find(
+      (call) => call.method === "PATCH" && call.url.endsWith("/v1/workspaces/ws-1"),
+    );
+    expect(JSON.parse(patch?.body as string)).toEqual({ name: "Home Base" });
+    expect(await screen.findByText("Workspace renamed.")).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+
+    // Deleting needs an explicit confirmation before the request is sent.
+    await user.click(screen.getByRole("button", { name: "Delete workspace" }));
+    expect(
+      screen.getByText(/Delete “Personal” permanently\?/),
+    ).toBeInTheDocument();
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) => call.method === "DELETE" && call.url.endsWith("/v1/workspaces/ws-1"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/app"));
+  });
+
+  it("shows a clear error when the last workspace cannot be deleted", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/preferences") && method === "GET") {
+        return json({
+          quiet_hours_enabled: true,
+          quiet_hours_start: "22:00",
+          quiet_hours_end: "08:00",
+          timezone: "UTC",
+        });
+      }
+      if (url.endsWith("/notifications") && method === "GET") {
+        return json({ unread_count: 0, items: [] });
+      }
+      if (url.endsWith("/reminders") && method === "GET") return json([]);
+      if (url.endsWith("/spaces") || url.endsWith("/tags")) return json([]);
+      if (url.endsWith("/v1/workspaces/ws-1") && method === "DELETE") {
+        return json(
+          {
+            type: "urn:secondbrain:problem:last-workspace",
+            title: "Last workspace",
+            status: 409,
+            detail: "You cannot delete your only workspace",
+          },
+          409,
+        );
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderSettings();
+    await screen.findByRole("heading", { name: "Workspace settings" });
+    await user.click(screen.getByRole("button", { name: "Delete workspace" }));
+    await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(
+      await screen.findByText("You cannot delete your only workspace"),
+    ).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });

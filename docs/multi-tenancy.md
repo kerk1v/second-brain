@@ -12,6 +12,7 @@ workspace plus a shared one) and switches between them in the UI.
 
 - Each workspace has a stable `tenant_id` (UUID) and a human-readable slug.
 - A personal workspace is created for each new user.
+- Any authenticated user can create additional workspaces (`POST /v1/workspaces`); the creator becomes owner. The primary owner can rename (`PATCH /v1/workspaces/{id}`) and delete (`DELETE /v1/workspaces/{id}`, never the only workspace) a workspace (ADR [0055](decisions/0055-workspace-create-rename-delete.md)).
 - Workspaces and users are app-owned in Postgres; the built-in local account
   system is the only identity path. There is no external identity provider.
 - Users register with email and password; sessions are API-issued JWTs held
@@ -154,18 +155,20 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 ## Tenant lifecycle
 
 - **Provision:** registering a user creates a personal workspace and an owner
-  membership immediately. Members, invitations and roles are managed in the
-  app (ADR [0039](decisions/0039-account-layer-local-auth-implementation.md)).
-- **Rename/settings:** owner/admin only; audited.
+  membership immediately; any signed-in user can also create workspaces from
+  the workspace switcher (ADR [0055](decisions/0055-workspace-create-rename-delete.md)).
+  Members, invitations and roles are managed in the app (ADR [0039](decisions/0039-account-layer-local-auth-implementation.md)).
+- **Rename/settings:** primary owner only; audited.
 - **Suspend:** blocks API writes and realtime token issuance; reads may be
   restricted depending on the reason. Operator action, audited.
 - **Export:** asynchronous job produces a bundle (JSON/Markdown documents,
   metadata, attachment manifest + files, AI usage ledger) in a temporary S3
   location with expiry. Provider credentials are excluded.
-- **Delete:** owner-initiated with confirmation and grace period. Purge job
-  removes Postgres rows, S3 objects, search projection, chunks, realtime
-  documents, job data and caches; completion is audited. Until purge
-  completes, the workspace is inaccessible.
+- **Delete:** primary owner-initiated from Settings with explicit
+  confirmation; immediate hard delete of the workspace's tenant-owned rows
+  and best-effort S3 object removal, audited (ADR
+  [0055](decisions/0055-workspace-create-rename-delete.md)). The last
+  remaining workspace cannot be deleted.
 
 ## Testing requirements
 

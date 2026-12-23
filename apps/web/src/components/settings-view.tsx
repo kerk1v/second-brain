@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,6 +46,7 @@ function formatDateTime(value: string, locale: string): string {
 
 export function SettingsView({ userId, workspace }: SettingsViewProps) {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const base = workspaceEndpoint(workspace.id);
   const canWrite = workspace.role !== "viewer";
@@ -57,6 +59,52 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
   const [reminderMessage, setReminderMessage] = useState("");
   const [reminderWhen, setReminderWhen] = useState("");
   const [reminderMessageStatus, setReminderMessageStatus] = useState<string | null>(null);
+  const [workspaceName, setWorkspaceName] = useState(workspace.name);
+  const [workspaceMessage, setWorkspaceMessage] = useState<string | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+
+  async function renameWorkspace(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = workspaceName.trim();
+    if (!trimmed || trimmed === workspace.name) return;
+    setRenaming(true);
+    setWorkspaceMessage(null);
+    setWorkspaceError(null);
+    try {
+      const updated = await apiFetch<Workspace>(`/v1/workspaces/${workspace.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: trimmed }),
+      });
+      setWorkspaceName(updated.name);
+      setWorkspaceMessage(t("workspace.renamed"));
+      router.refresh();
+    } catch (err) {
+      setWorkspaceError(
+        err instanceof ApiError ? err.problem.detail : t("workspace.renameFailed"),
+      );
+    } finally {
+      setRenaming(false);
+    }
+  }
+
+  async function deleteWorkspace() {
+    setDeleting(true);
+    setWorkspaceError(null);
+    try {
+      await apiFetch<void>(`/v1/workspaces/${workspace.id}`, { method: "DELETE" });
+      router.push("/app");
+      router.refresh();
+    } catch (err) {
+      setWorkspaceError(
+        err instanceof ApiError ? err.problem.detail : t("workspace.deleteFailed"),
+      );
+      setConfirmDelete(false);
+      setDeleting(false);
+    }
+  }
 
   const prefsQuery = useQuery({
     queryKey: queryKeys.preferences(userId, workspace.id),
@@ -380,6 +428,90 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
           )}
         </CardContent>
       </Card>
+
+      {workspace.role === "owner" ? (
+        <Card id="workspace">
+          <CardHeader>
+            <CardTitle>{t("workspace.settingsTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5 text-sm">
+            <form onSubmit={renameWorkspace} className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
+                <span className="text-xs text-muted-foreground">
+                  {t("workspace.nameLabel")}
+                </span>
+                <Input
+                  value={workspaceName}
+                  maxLength={80}
+                  onChange={(event) => setWorkspaceName(event.target.value)}
+                  disabled={renaming || deleting}
+                />
+              </label>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={renaming || deleting || !workspaceName.trim() || workspaceName.trim() === workspace.name}
+              >
+                {t("workspace.rename")}
+              </Button>
+            </form>
+            <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
+              <p className="font-medium text-destructive">{t("workspace.dangerTitle")}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("workspace.dangerBody")}
+              </p>
+              {confirmDelete ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">
+                    {t("workspace.confirmDelete", { name: workspace.name })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => void deleteWorkspace()}
+                    disabled={deleting}
+                  >
+                    {deleting
+                      ? t("workspace.deleting")
+                      : t("workspace.deleteConfirmButton")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setConfirmDelete(false)}
+                    disabled={deleting}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    {t("workspace.delete")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {workspaceMessage ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {workspaceMessage}
+              </p>
+            ) : null}
+            {workspaceError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {workspaceError}
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <h2 className="text-xl font-semibold">{t("settings.manageSpaces")}</h2>
       <BillingPanel userId={userId} workspace={workspace} />
