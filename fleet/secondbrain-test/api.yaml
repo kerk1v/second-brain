@@ -76,7 +76,7 @@ spec:
             - { name: APP_BASE_URL, value: "https://sb-test.kerkhoff.es" }
             - { name: AUTH_MODE, value: local }
             - { name: LOCAL_ALLOW_SIGNUP, value: "true" }
-            - { name: DEV_SEED, value: "true" }
+            - { name: DEV_SEED, value: "false" }
             - { name: DEV_ALLOW_SIGNUP, value: "true" }
             - { name: DEV_DEMO_EMAIL, value: "demo@secondbrain.test" }
             - { name: OTEL_SERVICE_NAME, value: second-brain-api }

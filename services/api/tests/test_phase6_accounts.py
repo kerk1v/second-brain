@@ -525,6 +525,57 @@ async def test_operator_bootstrap_and_admin_console(client, admin_engine) -> Non
         assert "operator.user_updated" in actions
 
 
+async def test_bootstrap_admin_does_not_seed_duplicate_workspaces_on_restart(
+    client, admin_engine
+) -> None:
+    from sqlalchemy import func as sql_func
+
+    from app.accounts.bootstrap import ensure_bootstrap_admin
+    from app.models import audit_events, memberships, tenants
+
+    async with local_client(
+        bootstrap_admin_email="volker@kerkhoff.es",
+        bootstrap_admin_password="[redacted]",
+    ) as (app, local):
+        login = await local.post(
+            "/v1/auth/login",
+            json={"email": "volker@kerkhoff.es", "password": "[redacted]"},
+        )
+        assert login.status_code == 200, login.text
+        headers = bearer(login.json()["access_token"])
+        user_id = login.json()["user"]["id"]
+        first = (await local.get("/v1/me", headers=headers)).json()["workspaces"]
+        assert len(first) == 1
+
+        # Simulate API pod restarts: bootstrap runs at every startup.
+        await ensure_bootstrap_admin(app.state.engine, app.state.settings)
+        await ensure_bootstrap_admin(app.state.engine, app.state.settings)
+
+        after = (await local.get("/v1/me", headers=headers)).json()["workspaces"]
+        assert [w["id"] for w in after] == [first[0]["id"]]
+        async with admin_engine.connect() as conn:
+            owned = await conn.scalar(
+                select(sql_func.count())
+                .select_from(memberships)
+                .where(
+                    memberships.c.user_id == __import__("uuid").UUID(user_id),
+                    memberships.c.role == "owner",
+                    memberships.c.status == "active",
+                )
+            )
+            workspace_rows = await conn.scalar(
+                select(sql_func.count()).select_from(tenants)
+            )
+            bootstraps = await conn.scalar(
+                select(sql_func.count())
+                .select_from(audit_events)
+                .where(audit_events.c.action == "operator.bootstrapped")
+            )
+        assert owned == 1
+        assert workspace_rows == 1
+        assert bootstraps == 1
+
+
 async def test_plan_limits_for_documents_and_storage(client, admin_engine) -> None:
     async with local_client() as (app, local):
         app.state.s3_storage = FakeStorage()

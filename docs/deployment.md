@@ -169,7 +169,7 @@ Indicative groups:
 | Database | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
 | Auth | `AUTH_MODE` (`local` in the test deployment, `dev` test-only), `LOCAL_ALLOW_SIGNUP`, `PASSWORD_MIN_LENGTH`, `LOGIN_MAX_FAILED_ATTEMPTS`, `LOGIN_LOCKOUT_SECONDS`, `DEV_SESSION_SECRET` |
 | E-mail (SMTP) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_SSL`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` — test deployment uses mailcow `mail.spainip.es:587` with mailbox `secondbrain@conxtor.com` (sealed in `secondbrain-accounts`) |
-| Operator bootstrap | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` — creates/updates the verified operator account with a personal workspace at startup; sealed in `secondbrain-accounts` in the test deployment |
+| Operator bootstrap | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` — creates/updates the verified operator account at startup and creates a personal workspace only when the operator has none (idempotent across restarts, guarded by an advisory lock and the RLS self-membership lookup); sealed in `secondbrain-accounts` in the test deployment |
 | Billing (Stripe, ADR 0041) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (optional `secondbrain-stripe` Secret in `secondbrain-test`; omitted -> billing-not-configured), optional `STRIPE_API_BASE_URL`, `STRIPE_PORTAL_RETURN_URL`, `STRIPE_TIMEOUT_SECONDS`, `STRIPE_WEBHOOK_TOLERANCE_SECONDS`; webhook URL `https://sb-test.kerkhoff.es/api/webhooks/stripe` |
 | API auth | `API_JWT_AUDIENCE`, `INTERNAL_SERVICE_TOKEN` / mTLS settings |
 | S3 | `S3_ENDPOINT`, `S3_SIGNING_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (Silo values and secret placement: [silo-setup.md](silo-setup.md)) |
