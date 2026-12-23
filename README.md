@@ -198,8 +198,12 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 - [docs/open-questions.md](docs/open-questions.md) — decision log and remaining questions
 - [docs/decisions/README.md](docs/decisions/README.md) — ADR process and records 0001–0053
 - [docs/glossary.md](docs/glossary.md) — shared terminology
+- [READINESS-CHECKLIST.md](READINESS-CHECKLIST.md) — pending implementation and production launch checklist
 
 ## Pending work
+
+The consolidated pending-implementation and launch-readiness checklist lives in
+[READINESS-CHECKLIST.md](READINESS-CHECKLIST.md).
 
 **Phase 6 hardening and operations** (see
 [docs/roadmap.md](docs/roadmap.md#phase-6--hardening-mobile-and-operations)):

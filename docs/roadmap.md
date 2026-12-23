@@ -394,7 +394,7 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
 - Privacy policy, subprocessor list and support procedures before public
   onboarding.
 
-Exit criteria: readiness checklist signed off; launch requires explicit user
+Exit criteria: [READINESS-CHECKLIST.md](../READINESS-CHECKLIST.md) signed off; launch requires explicit user
 approval.
 
 
