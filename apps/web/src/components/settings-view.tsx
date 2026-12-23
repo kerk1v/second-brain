@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AISettings } from "@/components/ai-settings";
 import { PasswordPanel } from "@/components/password-panel";
+import { DataPanel } from "@/components/data-panel";
 import { ThemePicker } from "@/components/theme-picker";
 import { MembersPanel } from "@/components/members-panel";
 import { BillingPanel } from "@/components/billing-panel";
@@ -323,6 +324,7 @@ export function SettingsView({
       </Card>
 
       <PasswordPanel minPasswordLength={minPasswordLength} />
+      <DataPanel userId={userId} workspace={workspace} />
 
       <section id="notifications" className="flex flex-col gap-3">
         <Card>

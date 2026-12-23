@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
     attachment_max_bytes: int = 100 * 1024 * 1024
+    import_max_bytes: int = 500 * 1024 * 1024
+    import_max_uncompressed_bytes: int = 2 * 1024 * 1024 * 1024
     tenant_storage_quota_bytes: int = 1024 * 1024 * 1024
     temporal_target: str | None = None
     temporal_namespace: str = "default"

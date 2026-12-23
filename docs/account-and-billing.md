@@ -87,6 +87,22 @@ workspace (ADR [0055](decisions/0055-workspace-create-rename-delete.md)). Plan l
 to the sum of all workspaces owned by the user (ADR
 [0053](decisions/0053-user-owned-plans.md)).
 
+## Data export and import
+
+**Implemented (ADR [0062](decisions/0062-export-import-zip.md)):** Settings
+has an **Export and import** panel. `GET /v1/me/export.zip` downloads all of
+the user's exportable workspaces as one ZIP; `GET
+/v1/workspaces/{tenant}/export.zip` downloads the current workspace. Each
+workspace folder contains `manifest.json`, `Notes/` (one JSON note file with
+normalized ProseMirror content and metadata) and `Attachments/` (original
+bytes with the original filenames). Owners/admins export the whole workspace;
+members export only their own notes/attachments; viewers cannot export
+(ADR 0018). `POST /v1/import/zip` imports an export ZIP into an existing
+workspace (`?workspace_id=`) or creates a new workspace (`?name=`)
+including spaces, tags, links, summaries and attachments with rewritten ids;
+the import enforces plan document/storage limits and rejects invalid or
+unsafe archives. Export and import actions are audited.
+
 ## Plans, entitlements and billing (Stripe)
 
 **Implemented (ADR 0039 and ADR

@@ -4,13 +4,26 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.auth.dependencies import authorize_workspace, get_engine, get_principal
+from app.auth.dependencies import (
+    authorize_workspace,
+    get_engine,
+    get_principal,
+    get_settings,
+)
 from app.auth.principal import Principal
 from app.documents.content import normalize_content
 from app.documents.service import get_tags_for_documents
+from app.errors import ProblemException
+from app.exports.bundle import (
+    build_export_zip,
+    gather_workspace_export,
+    list_exportable_workspaces,
+)
+from app.exports.importer import import_archive
 from app.models import (
     ai_messages,
     ai_pending_actions,
@@ -22,6 +35,108 @@ from app.models import (
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}", tags=["exports"])
+me_router = APIRouter(prefix="/v1", tags=["exports"])
+
+
+class ZipImportResult(BaseModel):
+    workspace_id: str
+    workspace_name: str
+    created_workspace: bool
+    notes_imported: int
+    attachments_imported: int
+    spaces_created: int
+
+
+@router.get("/export.zip")
+async def export_workspace_zip(
+    tenant_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    engine = get_engine(request)
+    role = await authorize_workspace(engine, principal, tenant_id, "member")
+    storage = getattr(request.app.state, "s3_storage", None)
+    payload = await gather_workspace_export(
+        engine,
+        tenant_id,
+        principal.user_id,
+        workspace_scope=role in ("owner", "admin"),
+        storage=storage,
+    )
+    data = build_export_zip([payload])
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="secondbrain-workspace-export.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@me_router.get("/me/export.zip")
+async def export_user_data_zip(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    engine = get_engine(request)
+    storage = getattr(request.app.state, "s3_storage", None)
+    workspaces = await list_exportable_workspaces(engine, principal.user_id)
+    payloads = []
+    for workspace in workspaces:
+        if workspace["role"] == "viewer":
+            continue
+        payloads.append(
+            await gather_workspace_export(
+                engine,
+                workspace["id"],
+                principal.user_id,
+                workspace_scope=workspace["role"] in ("owner", "admin"),
+                storage=storage,
+            )
+        )
+    data = build_export_zip(payloads)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="secondbrain-export.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@me_router.post("/import/zip", response_model=ZipImportResult)
+async def import_zip(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: Annotated[uuid.UUID | None, Query()] = None,
+    name: Annotated[str | None, Query(max_length=80)] = None,
+) -> ZipImportResult:
+    settings = get_settings(request)
+    engine = get_engine(request)
+    if workspace_id is not None:
+        await authorize_workspace(engine, principal, workspace_id, "member")
+    data = await request.body()
+    if len(data) == 0:
+        raise ProblemException(422, "empty-file", "The uploaded file is empty")
+    if len(data) > settings.import_max_bytes:
+        raise ProblemException(
+            413,
+            "import-too-large",
+            f"Imports are limited to {settings.import_max_bytes} bytes",
+        )
+    storage = getattr(request.app.state, "s3_storage", None)
+    result = await import_archive(
+        engine,
+        storage,
+        principal,
+        data,
+        settings,
+        workspace_id=workspace_id,
+        name=name,
+    )
+    return ZipImportResult.model_validate(result)
 
 
 @router.get("/export")

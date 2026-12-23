@@ -115,6 +115,10 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
   same tenant prefix as the original (ADR 0059). The worker preview workflow
   remains as a backfill path for older rows and returns `exists` when the
   upload already stored the thumbnail.
+- ZIP export/import (ADR [0062](decisions/0062-export-import-zip.md)) places
+  attachment originals in each workspace folder's `Attachments/` directory
+  and restores them as new attachment rows with generated thumbnails; see
+  the export format in ADR 0062.
 
 ## Document summaries
 

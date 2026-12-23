@@ -33,8 +33,9 @@ Detailed phase checklists and exit criteria are in
 
 - **Capture:** global quick capture (Alt+C, PWA share target), Inbox landing,
   optional source URL and target space, offline capture queue, paste/drop
-  for images and allowed files, attachments (Silo S3, presigned uploads,
-  100 MB limit, drag-and-drop panel, inline file cards with file-type icons).
+  for images and allowed files, attachments (Silo S3, uploads/downloads via
+  the API, 100 MB limit, upload-time thumbnails, drag-and-drop panel, inline
+  file cards with file-type icons).
 - **Editor:** TipTap 3 (ProseMirror) with headings, marks (including
   highlight), lists/tasks, quotes, code, dividers, text alignment
   (`Mod-Shift-L/E/R`), inline images (resizable, Confluence-style captions),
@@ -67,7 +68,8 @@ Detailed phase checklists and exit criteria are in
   invitations, global operator console (`/admin`) with audit log, plan catalog
   with quotas, Stripe Checkout/Customer Portal/webhooks (active in Stripe test
   mode; live keys pending), break-glass read access with reason and expiry,
-  support inbox with operator replies.
+  support inbox with operator replies, and ZIP export/import of all workspaces,
+  notes and attachments into an existing or new workspace.
 - **Ten languages:** English, Spanish, German, French, Italian, Portuguese,
   Dutch, Ukrainian, Polish, Russian — UI, help texts and legal pages.
 - **Legal and privacy:** imprint, terms with disclaimer, privacy policy, cookie

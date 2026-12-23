@@ -30,6 +30,7 @@ from app.documents.share import router as share_router
 from app.documents.smart_lists import router as smart_lists_router
 from app.email.sender import build_email_sender
 from app.errors import RequestIdMiddleware, install_exception_handlers
+from app.exports.router import me_router as exports_me_router
 from app.exports.router import router as exports_router
 from app.graph.router import router as graph_router
 from app.health import router as health_router
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reminders_router)
     app.include_router(notifications_router)
     app.include_router(exports_router)
+    app.include_router(exports_me_router)
     app.include_router(billing_router)
     return app
 
