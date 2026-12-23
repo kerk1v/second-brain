@@ -44,11 +44,12 @@ owner.
 ## Global operator (cross-tenant)
 
 **Implemented (ADR 0039):** `users.is_operator`; `/v1/admin/tenants`,
-`/v1/admin/users`, `/v1/admin/audit`; `/admin` console (tenants with plan,
-status, entitlements and usage, and the primary owner's name and email next to
-the slug; plan/status/trial/override updates; a scrollable, searchable users
-list showing 10 users per page with disable/enable and operator toggles; and a
-separate `/admin/audit` page for the audit log). Operators cannot disable
+`/v1/admin/users`, `/v1/admin/audit`; `/admin` console (tenants with the
+owner's name/email, owner plan and per-workspace counts; the plan is assigned
+to the user, not the workspace, from the scrollable, searchable users list
+which shows each user's plan, owned workspaces and summed usage vs plan
+limits, with disable/enable and operator toggles; and a separate
+`/admin/audit` page for the audit log). Operators cannot disable
 or demote themselves; operator transactions use a transaction-local
 `app.operator` flag; the console shows metadata only. The operator account in
 the test deployment is `volker@kerkhoff.es`, bootstrapped from the sealed
@@ -71,11 +72,12 @@ $20/month or $200/year, 14-day trial). **Since ADR
 [0053](decisions/0053-user-owned-plans.md) a plan belongs to the user (the
 workspace's primary owner), not to an individual workspace**, and applies to
 the sum of all workspaces whose primary owner is that user. Plan changes
-apply immediately to every owned workspace; quota enforcement sums documents,
-attachments and active members across those workspaces; the Free fallback
-plan cannot be deactivated or deleted and plans in use cannot be deleted.
-Plan, subscription, trial and override state live on the user's
-`user_billing` row; operator changes are audited. Stripe Checkout, Customer
+apply immediately to every owned workspace; quota enforcement sums documents
+and attachments and counts distinct members/pending invitation emails across
+those workspaces (owning many workspaces alone never consumes member seats);
+the Free fallback plan cannot be deactivated or deleted and plans in use
+cannot be deleted. Plan, subscription, trial and override state live on the
+user's `user_billing` row; operator changes are audited. Stripe Checkout, Customer
 Portal, `/webhooks/stripe` and trial automation are implemented (ADR 0041);
 prices are sent as inline `price_data` from the plan catalog rather than
 Stripe price ids.
@@ -155,9 +157,10 @@ Stripe price ids.
   the plan; existing workspaces on the plan are not silently downgraded.
 - Implemented in migration `0017_plan_access`: the `/admin` plan editor sets
   `access_policy`, protects the Free fallback, and lists/designates/revokes
-  grants for granted plans; the tenant plan selector marks non-public plans;
-  the billing panel shows eligible invitation-only plans with a badge and
-  activates zero-price granted plans without Stripe.
+  grants for granted plans; the admin users list assigns plans to users (not
+  workspaces); the billing panel shows the account plan, its owner, owned
+  workspace count and summed usage/limits, eligible invitation-only plans with
+  a badge, and activates zero-price granted plans without Stripe.
 
 ## Data model additions
 

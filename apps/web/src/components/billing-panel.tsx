@@ -208,7 +208,7 @@ export function BillingPanel({ userId, workspace, onNavigate }: BillingPanelProp
               : ""}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t("billing.limitsLine", {
+            {t("billing.accountLimitsLine", {
               members: status.max_members,
               documents: status.max_documents,
               storage: formatBytes(status.storage_bytes),

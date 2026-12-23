@@ -111,4 +111,4 @@ operational checks).
 - [0050 — Drag-and-drop attachments and inline file cards](0050-drag-drop-attachments-file-cards.md) — Accepted; implemented
 - [0051 — Local accounts as the only identity system](0051-local-accounts-only.md) — Accepted; implemented
 - [0052 — Google and Apple sign-in for local accounts (post-MVP)](0052-google-apple-sign-in.md) — Proposed; post-MVP; not implemented
-- [0053 — Plans belong to users and apply to all workspaces they own](0053-user-owned-plans.md) — Accepted; implemented
+- [0053 — Plans belong to users and apply to all workspaces they own](0053-user-owned-plans.md) — Accepted; implemented (migrations `0018_user_plans`, `0019_usage_distinct_members`)

@@ -148,9 +148,11 @@ describe("BillingPanel", () => {
   it("shows the current plan, prices and starts monthly or yearly checkout", async () => {
     const { calls, onNavigate } = setup();
     const user = userEvent.setup();
-    expect(await screen.findByText("Current plan: Free")).toBeInTheDocument();
+    expect(await screen.findByText("Account plan: Free")).toBeInTheDocument();
     expect(screen.getByText("Status: active · Billing: none")).toBeInTheDocument();
-    expect(screen.getByText("1 members · 500 notes · 100 MB")).toBeInTheDocument();
+    expect(
+      screen.getByText("Account limits across owned workspaces: 1 members · 500 notes · 100 MB"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("billing-owner")).toHaveTextContent(
       "Plan owner: volker · volker@kerkhoff.es",
     );
@@ -190,7 +192,7 @@ describe("BillingPanel", () => {
       yearly_price_usd: 80,
     });
     const user = userEvent.setup();
-    expect(await screen.findByText("Current plan: Pro")).toBeInTheDocument();
+    expect(await screen.findByText("Account plan: Pro")).toBeInTheDocument();
     expect(screen.getByText("Status: active · Billing: monthly · $8.00/month or $80.00/year")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Manage subscription" }));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("https://billing.stripe.test/p/session/bps_1"));
@@ -199,7 +201,7 @@ describe("BillingPanel", () => {
 
   it("disables plan actions for members and when billing is not configured", async () => {
     const { onNavigate } = setup({ can_manage: false });
-    expect(await screen.findByText("Current plan: Free")).toBeInTheDocument();
+    expect(await screen.findByText("Account plan: Free")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Choose Pro monthly" })).toBeDisabled();
     expect(screen.getByText("Only the workspace owner can change the plan.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Manage subscription" })).not.toBeInTheDocument();
@@ -293,7 +295,7 @@ describe("BillingPanel", () => {
       access_policy: "granted",
       plan_source: "self_service",
     });
-    expect(await screen.findByText("Current plan: Socios ASPATHI")).toBeInTheDocument();
+    expect(await screen.findByText("Account plan: Socios ASPATHI")).toBeInTheDocument();
     expect(screen.getAllByText("Invitation only").length).toBeGreaterThan(0);
   });
 });

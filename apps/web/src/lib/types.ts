@@ -470,6 +470,18 @@ export interface AdminUser {
   is_operator: boolean;
   email_verified: boolean;
   workspaces: number;
+  owned_workspaces?: number;
+  plan?: string;
+  plan_label?: string;
+  plan_source?: string | null;
+  subscription_status?: string;
+  usage?: { members: number; documents: number; storage_bytes: number };
+  entitlements?: {
+    max_members?: number;
+    max_documents?: number;
+    storage_bytes?: number;
+    [key: string]: unknown;
+  };
   created_at: string;
   deleted_at: string | null;
 }

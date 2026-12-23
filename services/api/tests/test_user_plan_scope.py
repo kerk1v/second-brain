@@ -76,7 +76,8 @@ async def test_plan_applies_to_sum_of_all_owned_workspaces(client, admin_engine)
         body = status.json()
         assert body["plan"] == "free"
         assert body["owned_workspaces"] == 2
-        assert body["usage"]["members"] == 2
+        # Distinct people across both workspaces: only the owner so far.
+        assert body["usage"]["members"] == 1
         assert body["can_manage"] is True
         assert body["owner_email"] == "scope@example.test"
         assert body["owner_name"] == "Scope Owner"
@@ -112,14 +113,21 @@ async def test_plan_applies_to_sum_of_all_owned_workspaces(client, admin_engine)
         assert over_quota.status_code == 409
         assert over_quota.json()["type"].endswith("storage-quota-exceeded")
 
-        # Member limit counts active members across all owned workspaces.
+        # Member limit counts distinct people across all owned workspaces.
+        # One member (the owner) + one pending invitation reaches the limit of 2.
         invite = await local.post(
             f"/v1/workspaces/{second}/invitations",
             json={"email": "new-member@example.test", "role": "member"},
             headers=headers,
         )
-        assert invite.status_code == 403
-        assert invite.json()["type"].endswith("plan-limit-reached")
+        assert invite.status_code == 201, invite.text
+        second_invite = await local.post(
+            f"/v1/workspaces/{primary}/invitations",
+            json={"email": "another-member@example.test", "role": "member"},
+            headers=headers,
+        )
+        assert second_invite.status_code == 403
+        assert second_invite.json()["type"].endswith("plan-limit-reached")
 
         # Raising the plan through either workspace applies everywhere.
         upgraded = await local.patch(
@@ -228,3 +236,90 @@ async def test_only_the_workspace_owner_can_manage_the_user_plan(client, admin_e
             f"/v1/workspaces/{workspace}/billing", headers=owner_headers
         )
         assert after.json()["plan"] == "free"
+
+
+async def test_admin_assigns_plan_on_the_user_not_a_workspace(client, admin_engine) -> None:
+    async with local_client(
+        bootstrap_admin_email=ADMIN_EMAIL,
+        bootstrap_admin_password=ADMIN_PASSWORD,
+    ) as (_app, local):
+        operator = await _operator(local)
+        registered = await register(local, "plan-owner@example.test", name="Plan Owner")
+        headers = bearer(registered.json()["access_token"])
+        user_id = registered.json()["user"]["id"]
+        primary = (await local.get("/v1/me", headers=headers)).json()["workspaces"][0]["id"]
+        second = await _add_workspace(admin_engine, uuid.UUID(user_id), name="Second")
+
+        listed = await local.get(
+            "/v1/admin/users", params={"q": "plan-owner@example.test"}, headers=operator
+        )
+        assert listed.status_code == 200, listed.text
+        item = listed.json()["items"][0]
+        assert item["id"] == user_id
+        assert item["plan"] == "free"
+        assert item["plan_label"] == "Free"
+        assert item["owned_workspaces"] == 2
+        assert item["usage"]["members"] == 1
+        assert item["entitlements"]["max_documents"] == 500
+
+        # The operator assigns the plan to the user, not to an individual workspace.
+        updated = await local.patch(
+            f"/v1/admin/users/{user_id}",
+            json={"plan": "team", "reason": "Upgrade for owner"},
+            headers=operator,
+        )
+        assert updated.status_code == 200, updated.text
+        body = updated.json()
+        assert body["plan"] == "team"
+        assert body["plan_label"] == "Team"
+        assert body["plan_source"] == "operator"
+        assert body["owned_workspaces"] == 2
+        assert body["entitlements"]["max_documents"] == 50_000
+
+        # Both owned workspaces immediately reflect the user's plan.
+        for workspace in (primary, second):
+            billing = await local.get(
+                f"/v1/workspaces/{workspace}/billing", headers=headers
+            )
+            assert billing.status_code == 200, billing.text
+            assert billing.json()["plan"] == "team"
+            assert billing.json()["owner_id"] == user_id
+            assert billing.json()["owned_workspaces"] == 2
+            assert billing.json()["can_manage"] is True
+
+        tenants_list = await local.get("/v1/admin/tenants", headers=operator)
+        owned = [
+            tenant
+            for tenant in tenants_list.json()["items"]
+            if tenant["owner_id"] == user_id
+        ]
+        assert {tenant["id"] for tenant in owned} == {primary, second}
+        assert all(tenant["plan"] == "team" for tenant in owned)
+
+        audit = await local.get("/v1/admin/audit?limit=100", headers=operator)
+        assigned = [
+            event
+            for event in audit.json()["items"]
+            if event["action"] == "operator.plan_assigned"
+            and event["target_type"] == "user"
+            and event["target_id"] == user_id
+        ]
+        assert assigned
+        assert assigned[0]["metadata"]["plan"] == "team"
+        assert assigned[0]["metadata"]["reason"] == "Upgrade for owner"
+
+        invalid = await local.patch(
+            f"/v1/admin/users/{user_id}",
+            json={"plan": "does-not-exist"},
+            headers=operator,
+        )
+        assert invalid.status_code == 422
+        assert invalid.json()["type"].endswith("invalid-plan")
+
+        not_operator = await local.patch(
+            f"/v1/admin/users/{user_id}",
+            json={"plan": "free"},
+            headers=headers,
+        )
+        assert not_operator.status_code == 403
+        assert not_operator.json()["type"].endswith("operator-required")

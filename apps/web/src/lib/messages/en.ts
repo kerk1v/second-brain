@@ -587,7 +587,7 @@ export const en = {
   "admin.createPlan": "Create plan",
   "admin.planFieldDescription": "Description",
   "billing.title": "Plan and billing",
-  "billing.currentPlan": "Current plan: {plan}",
+  "billing.currentPlan": "Account plan: {plan}",
   "billing.statusLine": "Status: {status} · Billing: {interval}",
   "billing.intervalMonth": "monthly",
   "billing.intervalYear": "yearly",
@@ -928,6 +928,13 @@ export const en = {
   "billing.ownerLine": "Plan owner: {name} · {email}",
   "billing.scopeLine": "Applies to all {count} workspaces owned by this user.",
   "billing.usageLine": "Used across owned workspaces: {members} members · {documents} notes · {storage}",
+  "admin.workspacePlanLabel": "Owner plan: {plan}",
+  "admin.workspaceUsageLine": "{members} members · {documents} notes · {storage}",
+  "admin.ownedWorkspacesCount": "Owns {count} workspaces",
+  "admin.userUsageLine": "{members}/{maxMembers} members · {documents}/{maxDocuments} notes · {storage}/{maxStorage}",
+  "admin.userPlanNamed": "Plan for {email}",
+  "admin.userPlanUpdated": "User plan updated. It applies to all workspaces owned by this user.",
+  "billing.accountLimitsLine": "Account limits across owned workspaces: {members} members · {documents} notes · {storage}",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -29,6 +29,25 @@ function errorDetail(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.problem.detail || fallback : fallback;
 }
 
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function planOptionLabel(
+  plan: AdminPlan,
+  t: (key: "admin.planPolicyGranted" | "admin.planPolicyAdminOnly") => string,
+): string {
+  if (!plan.access_policy || plan.access_policy === "public") return plan.label;
+  const key =
+    plan.access_policy === "granted"
+      ? "admin.planPolicyGranted"
+      : "admin.planPolicyAdminOnly";
+  return `${plan.label} (${t(key)})`;
+}
+
 export function AdminConsole() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -65,38 +84,25 @@ export function AdminConsole() {
     await queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
   }
 
-  const tenantMutation = useMutation({
-    mutationFn: ({ id, plan }: { id: string; plan: string }) =>
-      apiFetch<AdminTenant>(`/v1/admin/tenants/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ plan }),
-      }),
-    onSuccess: async () => {
-      setError(null);
-      setMessage(t("admin.tenantUpdated"));
-      await refresh();
-    },
-    onError: (err) => {
-      setMessage(null);
-      setError(errorDetail(err, t("admin.updateFailed")));
-    },
-  });
-
   const userMutation = useMutation({
     mutationFn: ({
       id,
       changes,
     }: {
       id: string;
-      changes: { disabled?: boolean; is_operator?: boolean };
+      changes: { disabled?: boolean; is_operator?: boolean; plan?: string };
     }) =>
       apiFetch<AdminUser>(`/v1/admin/users/${id}`, {
         method: "PATCH",
         body: JSON.stringify(changes),
       }),
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
       setError(null);
-      setMessage(t("admin.userUpdated"));
+      setMessage(
+        variables.changes.plan !== undefined
+          ? t("admin.userPlanUpdated")
+          : t("admin.userUpdated"),
+      );
       await refresh();
     },
     onError: (err) => {
@@ -235,13 +241,15 @@ export function AdminConsole() {
                               : t("admin.ownerName", { name: tenant.owner_name })
                           }`
                         : ""}{" "}
-                      · {planLabel.get(tenant.plan) ?? tenant.plan_label} ·{" "}
-                      {tenant.subscription_status} ·{" "}
-                      {t("admin.usageLine", {
+                      ·{" "}
+                      {t("admin.workspacePlanLabel", {
+                        plan: planLabel.get(tenant.plan) ?? tenant.plan_label,
+                      })}{" "}
+                      · {tenant.subscription_status} ·{" "}
+                      {t("admin.workspaceUsageLine", {
                         members: tenant.usage.members,
-                        maxMembers: tenant.entitlements.max_members,
                         documents: tenant.usage.documents,
-                        maxDocuments: tenant.entitlements.max_documents,
+                        storage: formatBytes(tenant.usage.storage_bytes),
                       })}
                     </span>
                   </span>
@@ -259,34 +267,6 @@ export function AdminConsole() {
                     >
                       {t("breakglass.title")}
                     </Button>
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{t("admin.plan")}</span>
-                      <select
-                        aria-label={t("admin.planNamed", { name: tenant.name })}
-                        value={tenant.plan}
-                        disabled={tenantMutation.isPending}
-                        onChange={(event) =>
-                          tenantMutation.mutate({ id: tenant.id, plan: event.target.value })
-                        }
-                        className="h-8 rounded-md border border-border bg-card px-2 text-sm"
-                      >
-                        {!planOptions.some((plan) => plan.id === tenant.plan) ? (
-                          <option value={tenant.plan}>{tenant.plan}</option>
-                        ) : null}
-                        {planOptions.map((plan) => (
-                          <option key={plan.id} value={plan.id}>
-                            {plan.label}
-                            {plan.access_policy && plan.access_policy !== "public"
-                              ? ` (${t(
-                                  plan.access_policy === "granted"
-                                    ? "admin.planPolicyGranted"
-                                    : "admin.planPolicyAdminOnly",
-                                )})`
-                              : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                   </span>
                 </div>
                 {grantTenantId === tenant.id ? (
@@ -367,10 +347,54 @@ export function AdminConsole() {
                       {disabled ? ` · ${t("admin.disabled")}` : ""}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {user.display_name} · {t("admin.workspacesCount", { count: user.workspaces })}
+                      {user.display_name} ·{" "}
+                      {t("admin.ownedWorkspacesCount", {
+                        count: user.owned_workspaces ?? user.workspaces,
+                      })}
+                      {user.usage && user.entitlements ? (
+                        <>
+                          {" · "}
+                          {t("admin.userUsageLine", {
+                            members: user.usage.members,
+                            maxMembers: user.entitlements.max_members ?? 0,
+                            documents: user.usage.documents,
+                            maxDocuments: user.entitlements.max_documents ?? 0,
+                            storage: formatBytes(user.usage.storage_bytes),
+                            maxStorage: formatBytes(
+                              Number(user.entitlements.storage_bytes ?? 0),
+                            ),
+                          })}
+                        </>
+                      ) : null}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{t("admin.plan")}</span>
+                      <select
+                        aria-label={t("admin.userPlanNamed", { email: user.email })}
+                        value={user.plan ?? "free"}
+                        disabled={userMutation.isPending}
+                        onChange={(event) =>
+                          userMutation.mutate({
+                            id: user.id,
+                            changes: { plan: event.target.value },
+                          })
+                        }
+                        className="h-8 rounded-md border border-border bg-card px-2 text-sm"
+                      >
+                        {!planOptions.some((plan) => plan.id === (user.plan ?? "free")) ? (
+                          <option value={user.plan ?? "free"}>
+                            {user.plan_label ?? user.plan ?? "free"}
+                          </option>
+                        ) : null}
+                        {planOptions.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {planOptionLabel(plan, t)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <Button
                       variant="outline"
                       size="sm"

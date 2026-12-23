@@ -37,6 +37,13 @@ const adminUser = {
   is_operator: true,
   email_verified: true,
   workspaces: 1,
+  owned_workspaces: 2,
+  plan: "free",
+  plan_label: "Free",
+  plan_source: null,
+  subscription_status: "active",
+  usage: { members: 2, documents: 12, storage_bytes: 1024 },
+  entitlements: { max_members: 1, max_documents: 500, storage_bytes: 100 * 1024 * 1024 },
   created_at: "2026-12-21T10:00:00Z",
   deleted_at: null,
 };
@@ -48,6 +55,13 @@ const normalUser = {
   is_operator: false,
   email_verified: false,
   workspaces: 1,
+  owned_workspaces: 1,
+  plan: "free",
+  plan_label: "Free",
+  plan_source: null,
+  subscription_status: "active",
+  usage: { members: 1, documents: 3, storage_bytes: 0 },
+  entitlements: { max_members: 1, max_documents: 500, storage_bytes: 100 * 1024 * 1024 },
   created_at: "2026-12-21T11:00:00Z",
   deleted_at: null,
 };
@@ -172,10 +186,21 @@ function setup(extraUsers: AdminUser[] = [], extraTenants: AdminTenant[] = []) {
       const id = url.split("/").pop();
       users = users.map((u) => {
         if (u.id !== id) return u;
+        const nextPlan = body.plan ?? u.plan;
+        const planDef = plans.find((plan) => plan.id === nextPlan);
         return {
           ...u,
           is_operator: body.is_operator ?? u.is_operator,
           deleted_at: body.disabled === undefined ? u.deleted_at : body.disabled ? "2026-12-21T12:00:00Z" : null,
+          plan: nextPlan,
+          plan_label: planDef?.label ?? u.plan_label,
+          entitlements: planDef
+            ? {
+                max_members: planDef.max_members,
+                max_documents: planDef.max_documents,
+                storage_bytes: planDef.storage_bytes,
+              }
+            : u.entitlements,
         };
       });
       return json(users.find((u) => u.id === id));
@@ -297,10 +322,15 @@ describe("AdminConsole", () => {
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "personal-abcd1234 · Owner: volker (volker@kerkhoff.es) · Free · active · 1/1 members · 12/500 notes",
+        "personal-abcd1234 · Owner: volker (volker@kerkhoff.es) · Owner plan: Free · active · 1 members · 12 notes · 0 B",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Plan for Personal")).toHaveValue("free");
+    expect(screen.getByLabelText("Plan for volker@kerkhoff.es")).toHaveValue("free");
+    expect(
+      screen.getByText(
+        "volker · Owns 2 workspaces · 2/1 members · 12/500 notes · 1 KB/100.0 MB",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute(
       "href",
       "/admin/audit",
@@ -361,17 +391,26 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
-  it("changes a tenant plan and toggles user flags", async () => {
+  it("changes a user plan and toggles user flags", async () => {
     const { calls } = setup();
     const user = userEvent.setup();
     await screen.findByText("volker@kerkhoff.es · operator");
 
-    await user.selectOptions(screen.getByLabelText("Plan for Personal"), "team");
+    await user.selectOptions(screen.getByLabelText("Plan for volker@kerkhoff.es"), "team");
     await waitFor(() =>
-      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/tenants/t-1"))).toBe(true),
+      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/users/u-1"))).toBe(true),
     );
-    expect(JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string)).toEqual({ plan: "team" });
-    expect(await screen.findByText("Workspace updated.")).toBeInTheDocument();
+    expect(
+      JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string),
+    ).toEqual({ plan: "team" });
+    expect(
+      await screen.findByText(
+        "User plan updated. It applies to all workspaces owned by this user.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Plan for Personal"),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: "Disable" })[1]);
     await waitFor(() =>
@@ -381,7 +420,7 @@ describe("AdminConsole", () => {
     await waitFor(() =>
       expect(
         calls.filter((c) => c.method === "PATCH" && c.url.includes("/v1/admin/users/")).length,
-      ).toBe(2),
+      ).toBe(3),
     );
     expect(await screen.findByText("User updated.")).toBeInTheDocument();
   });
@@ -460,11 +499,11 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("button", { name: "Delete plan Free" })).toBeDisabled();
   });
 
-  it("uses catalog plans for the tenant plan selector", async () => {
+  it("uses catalog plans for the user plan selector", async () => {
     const { calls } = setup();
     const user = userEvent.setup();
     await screen.findByText("Monthly $8.00 · Yearly $80.00");
-    const select = screen.getByLabelText("Plan for Personal");
+    const select = screen.getByLabelText("Plan for volker@kerkhoff.es");
     expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
       "Free",
       "Pro",
@@ -473,9 +512,11 @@ describe("AdminConsole", () => {
     ]);
     await user.selectOptions(select, "pro");
     await waitFor(() =>
-      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/tenants/t-1"))).toBe(true),
+      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/v1/admin/users/u-1"))).toBe(true),
     );
-    expect(JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string)).toEqual({ plan: "pro" });
+    expect(JSON.parse(calls.find((c) => c.method === "PATCH")?.body as string)).toEqual({
+      plan: "pro",
+    });
   });
 
   it("edits a plan access policy and shows the policy badge", async () => {
@@ -584,7 +625,7 @@ describe("AdminConsole", () => {
     expect(screen.queryByText("Personal")).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "team-1234abcd · Owner: User (user@example.test) · Free · active · 3/1 members · 7/500 notes",
+        "team-1234abcd · Owner: User (user@example.test) · Owner plan: Free · active · 3 members · 7 notes · 0 B",
       ),
     ).toBeInTheDocument();
     await user.selectOptions(select, "");

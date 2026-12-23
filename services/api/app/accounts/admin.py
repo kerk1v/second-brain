@@ -25,6 +25,7 @@ from app.billing.plans import (
     normalize_plan_row,
     resolve_plan,
     update_user_billing,
+    user_owned_usage,
 )
 from app.errors import ProblemException
 from app.ids import new_uuid7
@@ -101,6 +102,12 @@ class TenantUpdate(BaseModel):
     overrides: dict[str, int | None] | None = None
 
 
+class AdminUserUsage(BaseModel):
+    members: int = 0
+    documents: int = 0
+    storage_bytes: int = 0
+
+
 class AdminUserOut(BaseModel):
     id: uuid.UUID
     email: str
@@ -108,6 +115,13 @@ class AdminUserOut(BaseModel):
     is_operator: bool
     email_verified: bool
     workspaces: int
+    owned_workspaces: int = 0
+    plan: str = DEFAULT_PLAN
+    plan_label: str = "Free"
+    plan_source: str | None = None
+    subscription_status: str = "active"
+    usage: AdminUserUsage = Field(default_factory=AdminUserUsage)
+    entitlements: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     deleted_at: datetime | None = None
 
@@ -122,6 +136,11 @@ class AdminUserListResponse(BaseModel):
 class AdminUserUpdate(BaseModel):
     disabled: bool | None = None
     is_operator: bool | None = None
+    plan: str | None = Field(default=None, min_length=2, max_length=40)
+    reason: str | None = Field(default=None, max_length=500)
+    subscription_status: str | None = None
+    trial_ends_at: str | None = Field(default=None, max_length=40)
+    overrides: dict[str, int | None] | None = None
 
 
 class AuditEventOut(BaseModel):
@@ -531,6 +550,42 @@ async def update_tenant(
     )
 
 
+def _admin_user_out(
+    row: dict[str, Any],
+    *,
+    workspaces: int,
+    billing: dict[str, Any] | None,
+    catalog: dict[str, dict[str, Any]],
+    usage: dict[str, Any] | None,
+) -> AdminUserOut:
+    billing_row = billing or default_billing(row.get("id"))
+    plan_settings = billing_settings(billing_row)
+    plan = resolve_plan(plan_settings, catalog)
+    entitlements = entitlements_for(plan_settings, catalog)
+    usage_row = usage or {}
+    return AdminUserOut(
+        id=row["id"],
+        email=row["email"],
+        display_name=row["display_name"],
+        is_operator=bool(row["is_operator"]),
+        email_verified=row.get("email_verified_at") is not None,
+        workspaces=workspaces,
+        owned_workspaces=int(usage_row.get("workspaces") or 0),
+        plan=plan,
+        plan_label=str(entitlements.get("label") or plan),
+        plan_source=billing_row.get("plan_source"),
+        subscription_status=str(billing_row.get("subscription_status") or "active"),
+        usage=AdminUserUsage(
+            members=int(usage_row.get("members") or 0),
+            documents=int(usage_row.get("documents") or 0),
+            storage_bytes=int(usage_row.get("storage_bytes") or 0),
+        ),
+        entitlements=entitlements,
+        created_at=row["created_at"],
+        deleted_at=row.get("deleted_at"),
+    )
+
+
 @router.get("/users", response_model=AdminUserListResponse)
 async def list_users(
     request: Request,
@@ -593,18 +648,20 @@ async def list_users(
                     .group_by(memberships.c.user_id)
                 )
             ).all()
-    count_map = {row[0]: int(row[1] or 0) for row in counts}
+        count_map = {row[0]: int(row[1] or 0) for row in counts}
+        billing_map = await _billing_map(conn, set(user_ids))
+        catalog = await load_plan_catalog(conn)
+        usage_map: dict[uuid.UUID, dict[str, Any]] = {}
+        for uid in user_ids:
+            usage_map[uid] = await user_owned_usage(conn, uid)
     return AdminUserListResponse(
         items=[
-            AdminUserOut(
-                id=row["id"],
-                email=row["email"],
-                display_name=row["display_name"],
-                is_operator=bool(row["is_operator"]),
-                email_verified=row["email_verified_at"] is not None,
+            _admin_user_out(
+                dict(row),
                 workspaces=count_map.get(row["id"], 0),
-                created_at=row["created_at"],
-                deleted_at=row["deleted_at"],
+                billing=billing_map.get(row["id"]),
+                catalog=catalog,
+                usage=usage_map.get(row["id"]),
             )
             for row in rows
         ],
@@ -623,7 +680,16 @@ async def update_user(
 ) -> AdminUserOut:
     engine = get_engine(request)
     fields = payload.model_fields_set
-    if fields and payload.disabled is None and payload.is_operator is None:
+    has_account = ("disabled" in fields and payload.disabled is not None) or (
+        "is_operator" in fields and payload.is_operator is not None
+    )
+    has_billing = (
+        ("plan" in fields and payload.plan is not None)
+        or ("subscription_status" in fields and payload.subscription_status is not None)
+        or ("trial_ends_at" in fields)
+        or ("overrides" in fields and payload.overrides is not None)
+    )
+    if not has_account and not has_billing:
         raise ProblemException(422, "validation-error", "No changes provided")
     if user_id == principal.user_id and (
         ("disabled" in fields and payload.disabled is True)
@@ -640,7 +706,7 @@ async def update_user(
         )
         if row is None:
             raise ProblemException(404, "user-not-found", "User not found")
-        values: dict[str, Any] = {"updated_at": func.now()}
+        values: dict[str, Any] = {}
         changes: dict[str, Any] = {}
         if "disabled" in fields and payload.disabled is not None:
             values["deleted_at"] = func.now() if payload.disabled else None
@@ -648,40 +714,95 @@ async def update_user(
         if "is_operator" in fields and payload.is_operator is not None:
             values["is_operator"] = payload.is_operator
             changes["is_operator"] = payload.is_operator
-        await conn.execute(update(users).where(users.c.id == user_id).values(**values))
-        await record_audit(
-            conn,
-            tenant_id=None,
-            actor_user_id=principal.user_id,
-            action="operator.user_updated",
-            target_type="user",
-            target_id=str(user_id),
-            metadata={"changes": changes},
-        )
+        if values:
+            values["updated_at"] = func.now()
+            await conn.execute(update(users).where(users.c.id == user_id).values(**values))
+        billing_updates: dict[str, Any] = {}
+        billing_changes: dict[str, Any] = {}
+        assigned_plan: str | None = None
+        if "plan" in fields and payload.plan is not None:
+            catalog = await load_plan_catalog(conn)
+            if payload.plan not in catalog:
+                raise ProblemException(422, "invalid-plan", "Unknown plan")
+            billing_updates["plan"] = payload.plan
+            billing_updates["plan_source"] = "operator"
+            billing_changes["plan"] = payload.plan
+            assigned_plan = payload.plan
+        if "subscription_status" in fields and payload.subscription_status is not None:
+            if payload.subscription_status not in SUBSCRIPTION_STATUSES:
+                raise ProblemException(422, "invalid-status", "Unknown subscription status")
+            billing_updates["subscription_status"] = payload.subscription_status
+            billing_changes["subscription_status"] = payload.subscription_status
+        if "trial_ends_at" in fields:
+            billing_updates["trial_ends_at"] = payload.trial_ends_at
+            billing_changes["trial_ends_at"] = payload.trial_ends_at
+        if "overrides" in fields and payload.overrides is not None:
+            current_billing = await get_user_billing(conn, user_id)
+            overrides = dict(current_billing.get("feature_overrides") or {})
+            for key, value in payload.overrides.items():
+                if key not in LIMIT_KEYS:
+                    raise ProblemException(422, "invalid-override", f"Unknown override {key}")
+                if value is None:
+                    overrides.pop(key, None)
+                elif value < 0:
+                    raise ProblemException(422, "invalid-override", "Overrides must be >= 0")
+                else:
+                    overrides[key] = int(value)
+            billing_updates["feature_overrides"] = overrides
+            billing_changes["feature_overrides"] = overrides
+        if billing_updates:
+            await update_user_billing(conn, user_id, billing_updates)
+        if changes or billing_changes:
+            await record_audit(
+                conn,
+                tenant_id=None,
+                actor_user_id=principal.user_id,
+                action="operator.user_updated",
+                target_type="user",
+                target_id=str(user_id),
+                metadata={"changes": {**changes, **billing_changes}},
+            )
+        if assigned_plan is not None:
+            await record_audit(
+                conn,
+                tenant_id=None,
+                actor_user_id=principal.user_id,
+                action="operator.plan_assigned",
+                target_type="user",
+                target_id=str(user_id),
+                metadata={
+                    "plan": assigned_plan,
+                    "reason": payload.reason,
+                    "email": row["email"],
+                },
+            )
         refreshed = (
             (await conn.execute(select(users).where(users.c.id == user_id)))
             .mappings()
             .one()
         )
-        workspaces = (
-            await conn.execute(
-                select(func.count())
-                .select_from(memberships)
-                .where(
-                    memberships.c.user_id == user_id,
-                    memberships.c.status == "active",
+        workspaces = int(
+            (
+                await conn.execute(
+                    select(func.count())
+                    .select_from(memberships)
+                    .where(
+                        memberships.c.user_id == user_id,
+                        memberships.c.status == "active",
+                    )
                 )
-            )
-        ).scalar_one()
-    return AdminUserOut(
-        id=refreshed["id"],
-        email=refreshed["email"],
-        display_name=refreshed["display_name"],
-        is_operator=bool(refreshed["is_operator"]),
-        email_verified=refreshed["email_verified_at"] is not None,
-        workspaces=int(workspaces or 0),
-        created_at=refreshed["created_at"],
-        deleted_at=refreshed["deleted_at"],
+            ).scalar_one()
+            or 0
+        )
+        billing = await get_user_billing(conn, user_id)
+        catalog = await load_plan_catalog(conn)
+        usage = await user_owned_usage(conn, user_id)
+    return _admin_user_out(
+        dict(refreshed),
+        workspaces=workspaces,
+        billing=billing,
+        catalog=catalog,
+        usage=usage,
     )
 
 

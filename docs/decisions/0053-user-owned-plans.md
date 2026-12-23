@@ -35,9 +35,13 @@ and email and be filterable by owner.
 - **Quota usage is summed across owned workspaces.** New SECURITY DEFINER SQL
   functions (`workspace_owner_id`, `user_owned_workspace_ids`,
   `user_owned_usage`) return the primary owner and aggregate counts across
-  their workspaces: documents, active members, pending invitations and
-  attachment storage. Document creation, invitation/member acceptance and
-  attachment presign compare these totals against the owner's plan limits.
+  their workspaces: documents, distinct active members (a person belongs to
+  the account once even when they are in several owned workspaces), distinct
+  pending invitation emails and attachment storage. Document creation,
+  invitation/member acceptance and attachment presign compare these totals
+  against the owner's plan limits. Migration `0019_usage_distinct_members`
+  switches the member/invitation aggregates to distinct counts so owning many
+  workspaces alone never consumes member seats.
 - **Billing endpoints operate on the owner.** The existing workspace-scoped
   routes (`GET /billing`, `POST /billing/checkout`,
   `POST /billing/activate`, `POST /billing/portal`) remain for UI context but
@@ -52,15 +56,21 @@ and email and be filterable by owner.
   customer id, user-id `client_reference_id`, or (for older events) a
   `tenant_id` resolved to its primary owner. Plan/subscription events update
   the user's billing row and are audited as user-level events.
-- **Operator console.** Tenant summaries derive plan, status, trial and
-  entitlements from the owner's billing row and include owner name and
-  email. Plan/status/trial/override edits in the admin API update the primary
-  owner's `user_billing` row (`plan_source = operator`, audited). The plan
-  usage counter counts workspaces via their owner's plan; plan deletion is
-  blocked while any user billing row uses the plan.
+- **Operator console.** Admin users (`GET /v1/admin/users`) include each
+  user's plan, plan source, subscription status, owned workspace count, summed
+  owned usage and plan limits. `PATCH /v1/admin/users/{user_id}` accepts
+  `plan`, `subscription_status`, `trial_ends_at`, `overrides` and `reason`
+  for the plan itself (plan assignment is on the user, never on a workspace)
+  and audits `operator.plan_assigned` against the user. Tenant summaries
+  derive plan, status, trial and entitlements from the owner's billing row and
+  include owner name and email. The plan usage counter counts workspaces via
+  their owner's plan; plan deletion is blocked while any user billing row uses
+  the plan.
 - **Workspace list.** The `/admin` workspace list displays the owner's name
-  and email beside the workspace slug and has an owner selector that filters
-  the list to workspaces owned by one user.
+  and email beside the workspace slug, the owner's plan read-only, and
+  per-workspace counts without plan limits; an owner selector filters the list
+  to workspaces owned by one user. The plan selector lives in the users list,
+  not in workspace rows.
 - **Migration `0018_user_plans`.** Creates `user_billing` and the helper
   functions, migrates each existing owner to the highest-value plan among
   the workspaces they own (copying subscription/trial/override state),
