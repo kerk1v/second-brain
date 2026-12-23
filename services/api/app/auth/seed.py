@@ -43,7 +43,9 @@ async def seed_dev_data(engine: AsyncEngine, settings: Settings) -> None:
     async with engine.begin() as conn:
         row = (
             await conn.execute(
-                select(users.c.id).where(users.c.email == email, users.c.deleted_at.is_(None))
+                select(users.c.id, users.c.deleted_at).where(
+                    func.lower(users.c.email) == email
+                )
             )
         ).first()
         if row is None:
@@ -57,6 +59,12 @@ async def seed_dev_data(engine: AsyncEngine, settings: Settings) -> None:
             )
         else:
             user_id = row[0]
+            if row[1] is not None:
+                await conn.execute(
+                    users.update()
+                    .where(users.c.id == user_id)
+                    .values(deleted_at=None, updated_at=func.now())
+                )
         await ensure_user_billing(conn, user_id)
 
         for slug, name, doc_title in (

@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.accounts.audit import record_audit
@@ -190,52 +191,58 @@ async def register(payload: RegisterRequest, request: Request) -> SessionRespons
     now = datetime.now(UTC)
     user_id = new_uuid7()
     verify_token: str | None = None
-    async with engine.begin() as conn:
-        existing = (
+    try:
+        async with engine.begin() as conn:
+            existing = (
+                await conn.execute(
+                    select(users.c.id).where(func.lower(users.c.email) == email)
+                )
+            ).first()
+            if existing is not None:
+                raise ProblemException(
+                    409, "email-in-use", "An account with this email already exists"
+                )
             await conn.execute(
-                select(users.c.id).where(
-                    func.lower(users.c.email) == email,
-                    users.c.deleted_at.is_(None),
+                insert(users).values(
+                    id=user_id,
+                    email=email,
+                    display_name=display_name,
+                    password_hash=hash_password(payload.password),
                 )
             )
-        ).first()
-        if existing is not None:
-            raise ProblemException(409, "email-in-use", "An account with this email already exists")
-        await conn.execute(
-            insert(users).values(
-                id=user_id,
-                email=email,
-                display_name=display_name,
-                password_hash=hash_password(payload.password),
+            await ensure_user_billing(conn, user_id)
+            tenant_id = new_uuid7()
+            slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
+            await conn.execute(
+                insert(tenants).values(id=tenant_id, slug=slug, name="Personal", settings={})
             )
-        )
-        await ensure_user_billing(conn, user_id)
-        tenant_id = new_uuid7()
-        slug = await unique_tenant_slug(conn, "personal", f"{email}-{tenant_id}")
-        await conn.execute(
-            insert(tenants).values(id=tenant_id, slug=slug, name="Personal", settings={})
-        )
-        await conn.execute(select(func.set_config("app.tenant_id", str(tenant_id), True)))
-        await conn.execute(select(func.set_config("app.user_id", str(user_id), True)))
-        await conn.execute(
-            insert(memberships).values(
-                tenant_id=tenant_id, user_id=user_id, role="owner", status="active"
+            await conn.execute(
+                select(func.set_config("app.tenant_id", str(tenant_id), True))
             )
-        )
-        await record_audit(
-            conn,
-            tenant_id=tenant_id,
-            actor_user_id=user_id,
-            action="user.registered",
-            target_type="user",
-            target_id=str(user_id),
-        )
-        verify_token = await issue_email_token(
-            conn,
-            user_id=user_id,
-            purpose="verify_email",
-            ttl_seconds=settings.email_token_verify_ttl_seconds,
-        )
+            await conn.execute(select(func.set_config("app.user_id", str(user_id), True)))
+            await conn.execute(
+                insert(memberships).values(
+                    tenant_id=tenant_id, user_id=user_id, role="owner", status="active"
+                )
+            )
+            await record_audit(
+                conn,
+                tenant_id=tenant_id,
+                actor_user_id=user_id,
+                action="user.registered",
+                target_type="user",
+                target_id=str(user_id),
+            )
+            verify_token = await issue_email_token(
+                conn,
+                user_id=user_id,
+                purpose="verify_email",
+                ttl_seconds=settings.email_token_verify_ttl_seconds,
+            )
+    except IntegrityError as exc:
+        raise ProblemException(
+            409, "email-in-use", "An account with this email already exists"
+        ) from exc
     assert verify_token is not None
     await _send_verify_email(request, email=email, token=verify_token)
     _ = now

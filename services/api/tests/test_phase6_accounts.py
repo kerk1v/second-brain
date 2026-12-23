@@ -177,6 +177,70 @@ async def test_register_login_verify_and_validation(client, admin_engine) -> Non
         assert (await register(dev, "x@example.test")).status_code == 404
 
 
+async def test_email_registration_is_unique_even_after_account_is_disabled(
+    client, admin_engine
+) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    async with local_client(
+        bootstrap_admin_email="volker@kerkhoff.es",
+        bootstrap_admin_password="[redacted]",
+    ) as (_app, local):
+        created = await register(local, "Unique@Example.test", name="Unique")
+        assert created.status_code == 201, created.text
+        user_id = created.json()["user"]["id"]
+
+        login = await local.post(
+            "/v1/auth/login",
+            json={"email": "VOLKER@kerkhoff.es", "password": "[redacted]"},
+        )
+        assert login.status_code == 200, login.text
+        operator = bearer(login.json()["access_token"])
+
+        # Disable the account (soft delete) and try to register the same email again.
+        disabled = await local.patch(
+            f"/v1/admin/users/{user_id}",
+            json={"disabled": True},
+            headers=operator,
+        )
+        assert disabled.status_code == 200, disabled.text
+        again = await register(local, "unique@example.test", name="Again")
+        assert again.status_code == 409, again.text
+        assert again.json()["type"].endswith("email-in-use")
+        again_upper = await register(local, "UNIQUE@EXAMPLE.TEST", name="Again")
+        assert again_upper.status_code == 409, again_upper.text
+        assert again_upper.json()["type"].endswith("email-in-use")
+
+        # The database enforces case-insensitive uniqueness even outside the API.
+        async with admin_engine.connect() as conn:
+            index = await conn.scalar(
+                text(
+                    "select indexdef from pg_indexes "
+                    "where schemaname = 'public' and indexname = 'users_email_lower_unique_idx'"
+                )
+            )
+            count = await conn.scalar(
+                text(
+                    "select count(*) from users where lower(email) = 'unique@example.test'"
+                )
+            )
+        assert index is not None and "UNIQUE" in index.upper()
+        assert count == 1
+        with_error = False
+        try:
+            async with admin_engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "insert into users (id, email, display_name) "
+                        "values (gen_random_uuid(), 'UNIQUE@Example.test', 'Dup')"
+                    )
+                )
+        except IntegrityError:
+            with_error = True
+        assert with_error
+
+
 async def test_lockout_password_reset_and_resend_verification(client, admin_engine) -> None:
     async with local_client() as (app, local):
         created = await register(local, "carol@example.test", password="initial-password-1")

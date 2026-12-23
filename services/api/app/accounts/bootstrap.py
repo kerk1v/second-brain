@@ -38,10 +38,7 @@ async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> Non
         row = (
             (
                 await conn.execute(
-                    select(users).where(
-                        func.lower(users.c.email) == email,
-                        users.c.deleted_at.is_(None),
-                    )
+                    select(users).where(func.lower(users.c.email) == email)
                 )
             )
             .mappings()
@@ -64,6 +61,8 @@ async def ensure_bootstrap_admin(engine: AsyncEngine, settings: Settings) -> Non
             user_id = row["id"]
             created = False
             values: dict = {"updated_at": func.now()}
+            if row.get("deleted_at") is not None:
+                values["deleted_at"] = None
             if not verify_password(password, row.get("password_hash")):
                 values["password_hash"] = hash_password(password)
                 values["failed_login_attempts"] = 0

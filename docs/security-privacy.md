@@ -58,7 +58,7 @@ shipping-blocking defect and a security incident.
 | Class | Examples | Handling |
 | --- | --- | --- |
 | Workspace content | Note titles, BlockNote JSON, plaintext, chunks, attachment bytes, extracted text | Encrypted in transit and at rest; accessible only to workspace members per role; included in export/delete; never logged or sent to analytics. |
-| Account data | User ID, email, display name, password hash, memberships, plan and Stripe customer/subscription ids (`user_billing`) | Stored in Postgres; access restricted; exported/deleted with account rules; never logged. |
+| Account data | User ID, email (unique per account, case-insensitive), display name, password hash, memberships, plan and Stripe customer/subscription ids (`user_billing`) | Stored in Postgres; access restricted; exported/deleted with account rules; never logged. |
 | Operational metadata | IDs, timestamps, sizes, sync state, usage counts | Internal; access controlled; can appear in telemetry without content. |
 | Security/audit | Audit events, IP hashes | Append-only; restricted access; retained with the workspace (ADR 0004); removed on tenant deletion unless legal hold applies. |
 | Secrets | BYO user/tenant AI provider credentials, DB URLs, signing keys | Secret store or application-encrypted at rest; never committed, logged, exported or sent to browsers. |

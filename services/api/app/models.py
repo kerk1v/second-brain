@@ -71,6 +71,7 @@ users = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
 )
+Index("users_email_lower_unique_idx", func.lower(users.c.email), unique=True)
 
 user_billing = Table(
     "user_billing",

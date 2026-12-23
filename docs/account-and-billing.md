@@ -23,9 +23,13 @@ password reset tokens (1 h), and verification/reset e-mails sent through SMTP
 in an httpOnly cookie (`sb_session`) and forwarded by the Next.js BFF as a
 bearer token. Web pages: `/sign-up`, `/sign-in`, `/forgot-password`,
 `/reset-password`, `/verify-email`; BFF route `/api/auth/local/[action]`.
-`AUTH_MODE=dev` remains test-only and is rejected in production. There is no
-external identity provider; users, workspaces, memberships and invitations
-are owned by the API and Postgres. **Post-MVP (not implemented):** Google and
+`AUTH_MODE=dev` remains test-only and is rejected in production. Email
+addresses are unique per account (case-insensitive unique index on
+`lower(email)`); registering an address that already has an account,
+including a disabled one, returns `409 email-in-use` (ADR
+[0056](decisions/0056-unique-email-accounts.md)). There is no external
+identity provider; users, workspaces, memberships and invitations are owned
+by the API and Postgres. **Post-MVP (not implemented):** Google and
 Apple sign-in as additional OIDC methods for local accounts is designed in
 [post-launch-improvements.md](post-launch-improvements.md#2-google-and-apple-sign-in-for-local-accounts)
 and recorded in ADR [0052](decisions/0052-google-apple-sign-in.md).

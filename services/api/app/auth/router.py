@@ -47,16 +47,20 @@ async def create_dev_session(payload: DevSessionRequest, request: Request) -> di
         row = (
             (
                 await conn.execute(
-                    select(users.c.id, users.c.email, users.c.display_name).where(
-                        func.lower(users.c.email) == email,
-                        users.c.deleted_at.is_(None),
-                    )
+                    select(
+                        users.c.id,
+                        users.c.email,
+                        users.c.display_name,
+                        users.c.deleted_at,
+                    ).where(func.lower(users.c.email) == email)
                 )
             )
             .mappings()
             .first()
         )
         if row is not None:
+            if row.get("deleted_at") is not None:
+                raise ProblemException(403, "account-disabled", "This account is disabled")
             user_id = row["id"]
             display_name = row["display_name"]
             created = False
