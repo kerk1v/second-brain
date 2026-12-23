@@ -114,7 +114,11 @@ Each plan has `max_members`, `max_documents`, `storage_bytes`,
 `position`; the console shows assigned workspaces and the yearly savings
 percentage. Seeded plans: Free (1 / 500 / 100 MB, $0/$0), Pro (1 / 10,000 /
 5 GB, $8/month or $80/year, 14-day trial), Team (25 / 50,000 / 50 GB,
-$20/month or $200/year, 14-day trial). **Since ADR
+$20/month or $200/year, 14-day trial). The cost model behind those paid-plan
+prices (Hetzner Object Storage + a €20/month server, 50 users at month 3 and
+100 at month 6, 50% gross-margin target) is documented in
+[docs/pricing-cost-model.md](pricing-cost-model.md); it records the analysis
+only and does not change the catalog. **Since ADR
 [0053](decisions/0053-user-owned-plans.md) a plan belongs to the user (the
 workspace's primary owner), not to an individual workspace**, and applies to
 the sum of all workspaces whose primary owner is that user. Plan changes

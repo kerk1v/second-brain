@@ -178,6 +178,7 @@ Start with [AGENTS.md](AGENTS.md) for contributor/agent rules. Key docs:
 - [docs/data-model.md](docs/data-model.md) — PostgreSQL schema (migrations 0001–0015), JSONB model, embeddings, audit
 - [docs/multi-tenancy.md](docs/multi-tenancy.md) — tenants, roles, forced RLS, isolation tests
 - [docs/account-and-billing.md](docs/account-and-billing.md) — accounts, members, operator console, plan catalog, Stripe, break-glass, support
+- [docs/pricing-cost-model.md](docs/pricing-cost-model.md) — Hetzner + server cost model and 50% gross-margin pricing for Pro/Team
 - [docs/adhd-friendly.md](docs/adhd-friendly.md) — UX principles, accessibility, anti-patterns
 - [docs/frontend.md](docs/frontend.md) — Next.js structure, UI kit, mobile strategy
 - [docs/editor.md](docs/editor.md) — editor model, images/captions, links, alignment, PARA/CODE fields, Trash
