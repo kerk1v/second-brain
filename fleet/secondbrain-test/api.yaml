@@ -36,7 +36,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: migrate
-          image: ghcr.io/kerk1v/second-brain-api@sha256:35c7884152c01e8e3a4e1286688beb6f78698fb1a0e08df7eb682a14d14be963
+          image: ghcr.io/kerk1v/second-brain-api@sha256:e41f9f3365d763aa7354233748e1387dc5c2906e30611b5ad795d225dd9946ba
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -59,7 +59,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: api
-          image: ghcr.io/kerk1v/second-brain-api@sha256:35c7884152c01e8e3a4e1286688beb6f78698fb1a0e08df7eb682a14d14be963
+          image: ghcr.io/kerk1v/second-brain-api@sha256:e41f9f3365d763aa7354233748e1387dc5c2906e30611b5ad795d225dd9946ba
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
