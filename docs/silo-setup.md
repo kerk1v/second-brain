@@ -39,7 +39,7 @@ the Silo pod, which already has them in `MINIO_ROOT_USER` /
 | Purpose | URL | Use for |
 | --- | --- | --- |
 | S3 API, in-cluster | `http://silo.silo.svc.cluster.local:9000` | Every server-side S3 call from the API and workers (`S3_ENDPOINT`). |
-| S3 API, public | `https://silo-api.spainip.es` | Signing presigned URLs so a browser can reach them (`S3_SIGNING_ENDPOINT`). Never sign presigned URLs with the in-cluster host. |
+| S3 API, public | `https://silo-api.spainip.es` | Unused for attachments since ADR 0058 (uploads and downloads go through the API; `S3_SIGNING_ENDPOINT` is no longer used). |
 | Console | `https://silo.spainip.es` | Browser administration UI only. **Never point an S3 client or `mcli` alias at it.** |
 
 The console answers HTTP 200 with an HTML page for every path, including

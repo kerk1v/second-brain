@@ -4,8 +4,10 @@ import {
   attachmentContentUrl,
   attachmentDownloadUrl,
   attachmentFilesFrom,
+  attachmentPreviewUrl,
   isAllowedAttachmentFile,
   isInlineImageFile,
+  isInlineImageContentType,
   isSupportedImageFile,
   resolveAttachmentContentType,
   uploadAttachment,
@@ -23,25 +25,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("attachment image upload", () => {
-  it("uploads through presign, direct PUT and confirm", async () => {
-    const presign = {
-      attachment_id: "att-1",
-      upload_url: "https://silo.test/put/att-1",
-      headers: { "Content-Type": "image/png" },
-      expires_in: 600,
-    };
+describe("attachment upload through the API", () => {
+  it("posts the file bytes to the API and returns the stored attachment", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
-      if (url.endsWith("/attachments/presign") && method === "POST") {
-        return jsonResponse(presign, 201);
-      }
-      if (url === presign.upload_url && method === "PUT") {
-        return new Response(null, { status: 200 });
-      }
-      if (url.endsWith("/attachments/att-1/confirm") && method === "POST") {
-        return jsonResponse({ id: "att-1", status: "ready" });
+      calls.push({ url, init });
+      if (url.startsWith("/api/backend/v1/workspaces/ws-1/attachments?") && method === "POST") {
+        return jsonResponse(
+          {
+            id: "att-1",
+            document_id: "doc-1",
+            filename: "photo.png",
+            content_type: "image/png",
+            size_bytes: 3,
+            status: "ready",
+            created_at: "2026-12-23T10:00:00Z",
+            has_preview: false,
+          },
+          201,
+        );
       }
       return jsonResponse({ detail: "not mocked" }, 404);
     });
@@ -50,125 +54,118 @@ describe("attachment image upload", () => {
 
     const result = await uploadImageAttachment("ws-1", "doc-1", file);
     expect(result).toEqual({ attachmentId: "att-1", filename: "photo.png" });
-    const calls = fetchMock.mock.calls;
-    expect(calls).toHaveLength(3);
-    expect(String(calls[0][0])).toBe("/api/backend/v1/workspaces/ws-1/attachments/presign");
-    expect(JSON.parse((calls[0][1] as RequestInit).body as string)).toEqual({
-      filename: "photo.png",
-      content_type: "image/png",
-      size_bytes: 3,
-      document_id: "doc-1",
-    });
-    expect(calls[1][0]).toBe(presign.upload_url);
-    expect((calls[1][1] as RequestInit).method).toBe("PUT");
-    expect((calls[1][1] as RequestInit).headers).toEqual(presign.headers);
-    expect(String(calls[2][0])).toBe("/api/backend/v1/workspaces/ws-1/attachments/att-1/confirm");
+    expect(calls).toHaveLength(1);
+    const { url, init } = calls[0];
+    const parsed = new URL(url, "http://localhost");
+    expect(parsed.pathname).toBe("/api/backend/v1/workspaces/ws-1/attachments");
+    expect(parsed.searchParams.get("filename")).toBe("photo.png");
+    expect(parsed.searchParams.get("document_id")).toBe("doc-1");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({ "content-type": "image/png" });
+    expect(init?.body).toBe(file);
+    // The browser never receives a bucket URL.
+    expect(url).not.toContain("http");
+    for (const methodCall of fetchMock.mock.calls) {
+      expect(String(methodCall[0])).not.toMatch(/your-objectstorage|silo-test|\.test\//);
+    }
   });
 
-  it("rejects unsupported files before any request", async () => {
+  it("uploads a non-image file with the resolved content type and query metadata", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.startsWith("/api/backend/v1/workspaces/ws-1/attachments?")) {
+        return jsonResponse(
+          {
+            id: "att-file",
+            filename: "main.py",
+            content_type: "text/plain",
+            size_bytes: 8,
+            status: "ready",
+            created_at: "2026-12-23T10:00:00Z",
+          },
+          201,
+        );
+      }
+      return jsonResponse({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["print(1)"], "main.py", { type: "" });
+    const result = await uploadAttachment("ws-1", "doc-1", file);
+    expect(result).toEqual({
+      attachmentId: "att-file",
+      filename: "main.py",
+      contentType: "text/plain",
+      sizeBytes: 8,
+    });
+    const parsed = new URL(calls[0].url, "http://localhost");
+    expect(parsed.searchParams.get("filename")).toBe("main.py");
+    expect(parsed.searchParams.get("document_id")).toBe("doc-1");
+    expect(calls[0].init?.headers).toEqual({ "content-type": "text/plain" });
+    expect(calls[0].init?.body).toBe(file);
+  });
+
+  it("reports unsupported files before any request", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const svg = new File(["<svg/>"], "x.svg", { type: "image/svg+xml" });
     await expect(uploadImageAttachment("ws-1", "doc-1", svg)).rejects.toBeInstanceOf(
       ImageUploadError,
     );
+    await expect(
+      uploadAttachment("ws-1", "doc-1", new File(["x"], "bundle.zip", { type: "application/zip" })),
+    ).rejects.toMatchObject({ code: "unsupported-type" });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(isSupportedImageFile(svg)).toBe(false);
     expect(isSupportedImageFile(new File([], "a.jpg", { type: "image/jpeg" }))).toBe(true);
   });
 
-  it("fails when both the direct PUT and the API fallback fail, without confirming", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  it("surfaces API errors and network failures as upload errors", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.endsWith("/attachments/presign")) {
+      if (url.startsWith("/api/backend/v1/workspaces/ws-1/attachments?")) {
         return jsonResponse(
           {
-            attachment_id: "att-2",
-            upload_url: "https://silo.test/put/att-2",
-            headers: {},
-            expires_in: 600,
+            type: "urn:secondbrain:problem:storage-quota-exceeded",
+            title: "Quota",
+            status: 409,
+            detail: "Your workspaces have reached the storage quota",
           },
-          201,
+          409,
         );
-      }
-      if (url === "https://silo.test/put/att-2" && (init?.method ?? "GET") === "PUT") {
-        return new Response("nope", { status: 503 });
-      }
-      if (url.endsWith("/attachments/att-2/content") && (init?.method ?? "GET") === "PUT") {
-        return jsonResponse({ detail: "blocked" }, 502);
       }
       return jsonResponse({ detail: "not mocked" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
     const file = new File([new Uint8Array([1])], "p.png", { type: "image/png" });
-    await expect(uploadImageAttachment("ws-1", "doc-1", file)).rejects.toMatchObject({
+    await expect(uploadAttachment("ws-1", "doc-1", file)).rejects.toMatchObject({
       code: "upload-failed",
+      message: "Your workspaces have reached the storage quota",
     });
-    expect(
-      fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/confirm")),
-    ).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const networkMock = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", networkMock);
+    await expect(uploadAttachment("ws-1", "doc-1", file)).rejects.toMatchObject({
+      code: "network",
+    });
   });
 
-  it("falls back to the authenticated API upload when the direct storage PUT is blocked (CORS)", async () => {
-    const presign = {
-      attachment_id: "att-cors",
-      upload_url: "https://hel1.your-objectstorage.com/bucket/key?X-Amz-Signature=abc",
-      headers: { "Content-Type": "image/png" },
-      expires_in: 600,
-    };
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = (init?.method ?? "GET").toUpperCase();
-      calls.push({ url, init });
-      if (url.endsWith("/attachments/presign") && method === "POST") {
-        return jsonResponse(presign, 201);
-      }
-      if (url === presign.upload_url && method === "PUT") {
-        // What a browser throws when the bucket blocks cross-origin PUT.
-        throw new TypeError("Failed to fetch");
-      }
-      if (
-        url === "/api/backend/v1/workspaces/ws-1/attachments/att-cors/content" &&
-        method === "PUT"
-      ) {
-        return new Response(null, { status: 204 });
-      }
-      if (url.endsWith("/attachments/att-cors/confirm") && method === "POST") {
-        return jsonResponse({ id: "att-cors", status: "ready" });
-      }
-      return jsonResponse({ detail: "not mocked" }, 404);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const file = new File([new Uint8Array([1, 2, 3])], "photo.png", { type: "image/png" });
-
-    const result = await uploadAttachment("ws-1", "doc-1", file);
-    expect(result).toEqual({
-      attachmentId: "att-cors",
-      filename: "photo.png",
-      contentType: "image/png",
-      sizeBytes: 3,
-    });
-    const fallbackIndex = calls.findIndex((call) =>
-      call.url.endsWith("/attachments/att-cors/content"),
-    );
-    expect(fallbackIndex).toBeGreaterThan(0);
-    const fallback = calls[fallbackIndex].init as RequestInit;
-    expect(fallback.method).toBe("PUT");
-    expect(fallback.headers).toEqual({ "content-type": "image/png" });
-    expect(fallback.body).toBe(file);
-    expect(
-      calls.some((call) => call.url.endsWith("/attachments/att-cors/confirm")),
-    ).toBe(true);
-  });
-
-  it("builds encoded content and download URLs", () => {
+  it("builds encoded API proxy URLs and inline image checks", () => {
     expect(attachmentContentUrl("ws/1", "att 2")).toBe(
       "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/content",
     );
     expect(attachmentDownloadUrl("ws/1", "att 2")).toBe(
       "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/download",
     );
+    expect(attachmentPreviewUrl("ws/1", "att 2")).toBe(
+      "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/preview",
+    );
+    expect(isInlineImageContentType("image/png")).toBe(true);
+    expect(isInlineImageContentType("image/heic")).toBe(false);
   });
 });
 
@@ -204,54 +201,5 @@ describe("attachment upload for all allowed types", () => {
     } as unknown as DataTransfer;
     expect(attachmentFilesFrom(transfer)).toEqual([png, pdf]);
     expect(attachmentFilesFrom(null)).toEqual([]);
-  });
-
-  it("uploads a non-image file with the resolved content type", async () => {
-    const presign = {
-      attachment_id: "att-file",
-      upload_url: "https://silo.test/put/att-file",
-      headers: { "Content-Type": "text/plain" },
-      expires_in: 600,
-    };
-    const calls: Array<[string, RequestInit | undefined]> = [];
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = (init?.method ?? "GET").toUpperCase();
-      calls.push([url, init]);
-      if (url.endsWith("/attachments/presign") && method === "POST") {
-        return jsonResponse(presign, 201);
-      }
-      if (url === presign.upload_url && method === "PUT") {
-        return new Response(null, { status: 200 });
-      }
-      if (url.endsWith("/attachments/att-file/confirm") && method === "POST") {
-        return jsonResponse({ id: "att-file" }, 200);
-      }
-      return jsonResponse({ detail: "not mocked" }, 404);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const file = new File(["print(1)"], "main.py", { type: "" });
-    const result = await uploadAttachment("ws-1", "doc-1", file);
-    expect(result).toEqual({
-      attachmentId: "att-file",
-      filename: "main.py",
-      contentType: "text/plain",
-      sizeBytes: 8,
-    });
-    expect(JSON.parse(calls[0][1]?.body as string)).toEqual({
-      filename: "main.py",
-      content_type: "text/plain",
-      size_bytes: 8,
-      document_id: "doc-1",
-    });
-  });
-
-  it("rejects unsupported files before any request", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(
-      uploadAttachment("ws-1", "doc-1", new File(["x"], "bundle.zip", { type: "application/zip" })),
-    ).rejects.toBeInstanceOf(ImageUploadError);
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

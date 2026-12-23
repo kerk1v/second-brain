@@ -1,5 +1,5 @@
-import { ApiError, apiFetch } from "@/lib/api-client";
-import type { Attachment, PresignResponse, ProblemDetails } from "@/lib/types";
+import { ApiError } from "@/lib/api-client";
+import type { Attachment, ProblemDetails } from "@/lib/types";
 
 // Inline-renderable raster images (ADR 0050). Mirrors the server policy in
 // services/api/app/attachments/policy.py.
@@ -241,6 +241,15 @@ export function attachmentDownloadUrl(workspaceId: string, attachmentId: string)
   return `/api/backend/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/download`;
 }
 
+export function attachmentPreviewUrl(workspaceId: string, attachmentId: string): string {
+  return `/api/backend/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/preview`;
+}
+
+/** True when the content type can be served inline by the API content proxy. */
+export function isInlineImageContentType(contentType: string): boolean {
+  return EDITOR_IMAGE_TYPES.has((contentType || "").split(";", 1)[0].trim().toLowerCase());
+}
+
 export interface UploadedImage {
   attachmentId: string;
   filename: string;
@@ -251,7 +260,11 @@ export interface UploadedAttachment extends UploadedImage {
   sizeBytes: number;
 }
 
-/** Upload any allowed attachment through the presign -> PUT -> confirm flow. */
+/**
+ * Upload any allowed attachment. Bytes go to the API (through the Next.js BFF)
+ * and the API stores them in object storage; browsers never talk to the bucket
+ * or receive storage URLs (ADR 0058).
+ */
 export async function uploadAttachment(
   workspaceId: string,
   documentId: string,
@@ -262,65 +275,41 @@ export async function uploadAttachment(
     throw new ImageUploadError("unsupported-type");
   }
   const filename = file.name || "file";
-  const presign = await apiFetch<PresignResponse>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/presign`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        filename,
-        content_type: contentType,
-        size_bytes: file.size,
-        document_id: documentId,
-      }),
-    },
-  );
-  const attachmentId = presign.attachment_id;
-  let uploaded = false;
-  // Preferred path: direct-to-storage presigned PUT. Some deployments block
-  // browser CORS on the object-storage bucket; fall back to the authenticated
-  // API proxy in that case (ADR 0057).
+  const params = new URLSearchParams({ filename });
+  if (documentId) params.set("document_id", documentId);
+  let response: Response;
   try {
-    const direct = await fetch(presign.upload_url, {
-      method: "PUT",
-      headers: presign.headers,
-      body: file,
-    });
-    uploaded = direct.ok;
+    response = await fetch(
+      `/api/backend/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments?${params.toString()}`,
+      {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body: file,
+        cache: "no-store",
+      },
+    );
   } catch {
-    uploaded = false;
+    throw new ImageUploadError("network");
   }
-  if (!uploaded) {
-    let fallback: Response;
+  if (!response.ok) {
+    let detail: string | undefined;
     try {
-      fallback = await fetch(
-        `/api/backend/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/content`,
-        {
-          method: "PUT",
-          headers: { "content-type": contentType },
-          body: file,
-          cache: "no-store",
-        },
-      );
+      detail = ((await response.json()) as ProblemDetails).detail;
     } catch {
-      throw new ImageUploadError("network");
+      detail = undefined;
     }
-    if (!fallback.ok) {
-      throw new ImageUploadError("upload-failed");
-    }
+    throw new ImageUploadError("upload-failed", detail);
   }
-  await apiFetch<Attachment>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/confirm`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
+  const attachment = (await response.json()) as Attachment;
   return {
-    attachmentId,
-    filename,
-    contentType,
-    sizeBytes: file.size,
+    attachmentId: attachment.id,
+    filename: attachment.filename || filename,
+    contentType: attachment.content_type || contentType,
+    sizeBytes: attachment.size_bytes ?? file.size,
   };
 }
 
-/** Upload an editor image through the existing presign -> PUT -> confirm flow. */
+/** Upload an editor image through the API upload endpoint. */
 export async function uploadImageAttachment(
   workspaceId: string,
   documentId: string,

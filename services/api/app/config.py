@@ -55,13 +55,11 @@ class Settings(BaseSettings):
     stripe_webhook_tolerance_seconds: int = 300
 
     s3_endpoint: str | None = None
-    s3_signing_endpoint: str | None = None
     s3_region: str = "us-east-1"
     s3_bucket: str | None = None
     s3_path_style: bool = True
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
-    s3_presign_ttl_seconds: int = 600
     attachment_max_bytes: int = 100 * 1024 * 1024
     tenant_storage_quota_bytes: int = 1024 * 1024 * 1024
     temporal_target: str | None = None

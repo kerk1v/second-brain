@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import func, insert, select, update
 
 from app.attachments.extract import is_summarizable_content_type
@@ -15,7 +16,6 @@ from app.attachments.policy import (
     ALLOWED_MIME_TYPES,
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
-    normalize_content_type,
     resolve_content_type,
     sanitize_filename,
 )
@@ -29,24 +29,6 @@ from app.models import attachments, documents
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}/attachments", tags=["attachments"])
-
-
-class PresignRequest(BaseModel):
-    filename: str = Field(min_length=1, max_length=300)
-    content_type: str = Field(default="", max_length=200)
-    size_bytes: int = Field(ge=1)
-    document_id: uuid.UUID | None = None
-
-
-class PresignResponse(BaseModel):
-    attachment_id: uuid.UUID
-    upload_url: str
-    headers: dict[str, str]
-    expires_in: int
-
-
-class ConfirmRequest(BaseModel):
-    sha256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
 
 
 class AttachmentOut(BaseModel):
@@ -64,8 +46,7 @@ class AttachmentOut(BaseModel):
     summary_generated_at: datetime | None = None
     summarizable: bool = False
     created_at: datetime
-    download_url: str | None = None
-    preview_url: str | None = None
+    has_preview: bool = False
 
 
 def _storage(request: Request) -> StorageLike:
@@ -80,30 +61,10 @@ def _storage(request: Request) -> StorageLike:
 
 
 def _attachment_out(row: dict[str, Any], request: Request) -> AttachmentOut:
-    settings = request.app.state.settings
-    storage = getattr(request.app.state, "s3_storage", None)
-    download_url = None
-    preview_url = None
-    if storage is not None and row["status"] == "ready":
-        inline = row["content_type"] in INLINE_DISPLAY_MIME_TYPES
-        download_url = storage.presign_get(
-            row["s3_key"],
-            settings.s3_presign_ttl_seconds,
-            filename=row["filename"],
-            content_type=row["content_type"],
-            inline=inline,
-        )
-        if row.get("preview_key"):
-            preview_url = storage.presign_get(
-                row["preview_key"],
-                settings.s3_presign_ttl_seconds,
-                filename="preview.png",
-                content_type="image/png",
-                inline=True,
-            )
+    """Serialize an attachment row. No object-storage URLs are ever returned:
+    the browser fetches bytes through the API proxy endpoints only (ADR 0058)."""
     data = dict(row)
-    data["download_url"] = download_url
-    data["preview_url"] = preview_url
+    data["has_preview"] = bool(row.get("preview_key"))
     data["summary_status"] = data.get("summary_status") or "none"
     data["summarizable"] = bool(
         data.get("status") == "ready"
@@ -128,26 +89,38 @@ async def _used_bytes(conn, tenant_id: uuid.UUID) -> int:
     return int(usage["storage_bytes"])
 
 
-@router.post("/presign", response_model=PresignResponse, status_code=201)
-async def presign_upload(
+@router.post("", response_model=AttachmentOut, status_code=201)
+async def upload_attachment(
     tenant_id: uuid.UUID,
-    payload: PresignRequest,
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
-) -> PresignResponse:
+    filename: Annotated[str, Query(min_length=1, max_length=300)],
+    document_id: Annotated[uuid.UUID | None, Query()] = None,
+) -> AttachmentOut:
+    """Create an attachment and store its bytes through the API (ADR 0058).
+
+    The browser sends the raw file body with its own Content-Type; the API
+    validates type, size, document ownership and quota, writes the object to
+    the bucket with the server-side storage client and marks the row ready.
+    """
     engine = get_engine(request)
     settings = request.app.state.settings
     storage = _storage(request)
     await authorize_workspace(engine, principal, tenant_id, "member")
 
-    content_type = resolve_content_type(payload.content_type, payload.filename)
+    content_type = resolve_content_type(
+        request.headers.get("content-type", ""), filename
+    )
     if content_type is None:
         raise ProblemException(
             415,
             "unsupported-media-type",
             "This file type is not allowed",
         )
-    if payload.size_bytes > settings.attachment_max_bytes:
+    data = await request.body()
+    if len(data) == 0:
+        raise ProblemException(422, "empty-file", "The uploaded file is empty")
+    if len(data) > settings.attachment_max_bytes:
         raise ProblemException(
             413,
             "attachment-too-large",
@@ -155,14 +128,14 @@ async def presign_upload(
         )
 
     attachment_id = new_uuid7()
-    safe_name = sanitize_filename(payload.filename)
+    safe_name = sanitize_filename(filename)
     key = attachment_s3_key(str(tenant_id), str(attachment_id), safe_name)
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        if payload.document_id is not None:
+        if document_id is not None:
             doc_exists = (
                 await conn.execute(
                     select(documents.c.id).where(
-                        documents.c.id == payload.document_id,
+                        documents.c.id == document_id,
                         documents.c.tenant_id == tenant_id,
                         documents.c.deleted_at.is_(None),
                     )
@@ -172,7 +145,7 @@ async def presign_upload(
                 raise ProblemException(404, "document-not-found", "Document not found")
         quota = await _quota_bytes(conn, tenant_id, settings.tenant_storage_quota_bytes)
         used = await _used_bytes(conn, tenant_id)
-        if used + payload.size_bytes > quota:
+        if used + len(data) > quota:
             raise ProblemException(
                 409,
                 "storage-quota-exceeded",
@@ -182,73 +155,19 @@ async def presign_upload(
             insert(attachments).values(
                 id=attachment_id,
                 tenant_id=tenant_id,
-                document_id=payload.document_id,
+                document_id=document_id,
                 s3_key=key,
                 filename=safe_name,
                 content_type=content_type,
-                size_bytes=payload.size_bytes,
+                size_bytes=len(data),
                 status="pending",
                 created_by=principal.user_id,
             )
         )
-    upload_url = storage.presign_put(key, content_type, settings.s3_presign_ttl_seconds)
-    return PresignResponse(
-        attachment_id=attachment_id,
-        upload_url=upload_url,
-        headers={"Content-Type": content_type},
-        expires_in=settings.s3_presign_ttl_seconds,
-    )
 
-
-@router.post("/{attachment_id}/confirm", response_model=AttachmentOut)
-async def confirm_upload(
-    tenant_id: uuid.UUID,
-    attachment_id: uuid.UUID,
-    payload: ConfirmRequest,
-    request: Request,
-    principal: Annotated[Principal, Depends(get_principal)],
-) -> AttachmentOut:
-    engine = get_engine(request)
-    settings = request.app.state.settings
-    storage = _storage(request)
-    await authorize_workspace(engine, principal, tenant_id, "member")
-    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
-        row = (
-            (
-                await conn.execute(
-                    select(attachments).where(
-                        attachments.c.id == attachment_id,
-                        attachments.c.tenant_id == tenant_id,
-                        attachments.c.deleted_at.is_(None),
-                    )
-                )
-            )
-            .mappings()
-            .first()
-        )
-    if row is None:
-        raise ProblemException(404, "attachment-not-found", "Attachment not found")
-    if row["status"] == "ready":
-        return _attachment_out(dict(row), request)
-    if row["status"] != "pending":
-        raise ProblemException(409, "attachment-state", "Attachment cannot be confirmed")
-
-    head = storage.head_object(row["s3_key"])
-    if head is None:
-        raise ProblemException(400, "upload-not-found", "Uploaded object was not found")
-
-    failure: tuple[int, str, str] | None = None
-    if int(head["size"]) != int(row["size_bytes"]):
-        failure = (422, "size-mismatch", "Uploaded size does not match")
-    else:
-        head_type = normalize_content_type(str(head.get("content_type") or ""))
-        if head_type and head_type != row["content_type"]:
-            failure = (422, "content-type-mismatch", "Uploaded content type does not match")
-        elif int(row["size_bytes"]) > settings.attachment_max_bytes:
-            failure = (413, "attachment-too-large", "Attachment is too large")
-
-    if failure is not None:
-        status, code, detail = failure
+    try:
+        await asyncio.to_thread(storage.put_object, key, data, content_type)
+    except Exception:
         async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
             await conn.execute(
                 update(attachments)
@@ -258,7 +177,7 @@ async def confirm_upload(
                 )
                 .values(status="failed", updated_at=func.now())
             )
-        raise ProblemException(status, code, detail)
+        raise
 
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         updated = (
@@ -272,7 +191,7 @@ async def confirm_upload(
                     )
                     .values(
                         status="ready",
-                        sha256=payload.sha256.lower() if payload.sha256 else None,
+                        sha256=hashlib.sha256(data).hexdigest(),
                         updated_at=func.now(),
                     )
                     .returning(attachments)
@@ -282,7 +201,7 @@ async def confirm_upload(
             .first()
         )
         if updated is None:
-            raise ProblemException(409, "attachment-state", "Attachment cannot be confirmed")
+            raise ProblemException(409, "attachment-state", "Attachment cannot be uploaded")
         await enqueue_outbox(
             conn,
             tenant_id=tenant_id,
@@ -343,23 +262,17 @@ async def get_attachment(
     return _attachment_out(dict(row), request)
 
 
-@router.put("/{attachment_id}/content", status_code=204)
-async def upload_attachment_content(
+@router.get("/{attachment_id}/preview")
+async def get_attachment_preview(
     tenant_id: uuid.UUID,
     attachment_id: uuid.UUID,
     request: Request,
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> Response:
-    """Authenticated upload fallback: store bytes through the API.
-
-    Used when a browser cannot upload directly to the presigned object-storage
-    URL (for example blocked CORS on the bucket). The row must be pending and
-    the payload must match the declared size and content type.
-    """
+    """Authenticated proxy for generated raster previews (ADR 0058)."""
     engine = get_engine(request)
-    settings = request.app.state.settings
     storage = _storage(request)
-    await authorize_workspace(engine, principal, tenant_id, "member")
+    await authorize_workspace(engine, principal, tenant_id, "viewer")
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         row = (
             (
@@ -374,32 +287,18 @@ async def upload_attachment_content(
             .mappings()
             .first()
         )
-    if row is None:
+    if row is None or row["status"] != "ready" or not row.get("preview_key"):
         raise ProblemException(404, "attachment-not-found", "Attachment not found")
-    if row["status"] != "pending":
-        raise ProblemException(409, "attachment-state", "Attachment cannot be uploaded")
-    declared_type = normalize_content_type(str(row["content_type"]))
-    request_type = normalize_content_type(request.headers.get("content-type") or "")
-    if request_type and request_type != declared_type:
-        raise ProblemException(
-            422, "content-type-mismatch", "Uploaded content type does not match"
-        )
-    data = await request.body()
-    if len(data) > settings.attachment_max_bytes:
-        raise ProblemException(
-            413,
-            "attachment-too-large",
-            f"Attachments are limited to {settings.attachment_max_bytes} bytes",
-        )
-    if len(data) != int(row["size_bytes"]):
-        raise ProblemException(422, "size-mismatch", "Uploaded size does not match")
-    await asyncio.to_thread(
-        storage.put_object,
-        str(row["s3_key"]),
-        data,
-        declared_type,
+    data, _stored_type = await asyncio.to_thread(storage.get_object, row["preview_key"])
+    return Response(
+        content=data,
+        media_type="image/png",
+        headers={
+            "Content-Disposition": 'inline; filename="preview.png"',
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
-    return Response(status_code=204)
 
 
 @router.get("/{attachment_id}/content")

@@ -10,6 +10,7 @@ from app.models import attachments as attachments_table
 from app.models import document_links, document_versions, documents
 from tests.helpers import (
     FakeStorage,
+    api_upload,
     auth_headers,
     seed_membership,
     seed_tenant,
@@ -22,9 +23,6 @@ def _png_bytes() -> bytes:
     Image.new("RGB", (64, 64), color=(10, 120, 200)).save(output, format="PNG")
     return output.getvalue()
 
-
-def _key_from_url(url: str) -> str:
-    return url.split("silo-api.test/", 1)[1].split("?", 1)[0]
 
 
 def _doc(*content: dict) -> dict:
@@ -173,28 +171,20 @@ async def test_permanent_delete_removes_note_data_attachments_and_links(
         ),
     )
 
-    # Attachment on the target document.
+    # Attachment on the target document (stored through the API).
     data = _png_bytes()
-    presign = await client.post(
-        f"{env['base']}/attachments/presign",
-        json={
-            "filename": "photo.png",
-            "content_type": "image/png",
-            "size_bytes": len(data),
-            "document_id": target["id"],
-        },
-        headers=env["headers"],
+    uploaded = await api_upload(
+        client,
+        f"{env['base']}/attachments",
+        env["headers"],
+        filename="photo.png",
+        data=data,
+        content_type="image/png",
+        document_id=target["id"],
     )
-    assert presign.status_code == 201, presign.text
-    slot = presign.json()
-    key = _key_from_url(slot["upload_url"])
-    storage.put(key, data, "image/png")
-    confirm = await client.post(
-        f"{env['base']}/attachments/{slot['attachment_id']}/confirm",
-        json={},
-        headers=env["headers"],
-    )
-    assert confirm.status_code == 200
+    assert uploaded.status_code == 201, uploaded.text
+    attachment_id = uploaded.json()["id"]
+    key = f"tenant/{env['tenant_id']}/attachments/{attachment_id}/original/photo.png"
 
     # Live document cannot be permanently deleted from the trash endpoint.
     live = await client.delete(

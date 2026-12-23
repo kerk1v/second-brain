@@ -9,9 +9,10 @@ from sqlalchemy import func, select
 from app.attachments.activities import generate_attachment_preview
 from app.attachments.preview import make_preview
 from app.models import attachments as attachments_table
-from app.models import outbox_events, tenants
+from app.models import outbox_events
 from tests.helpers import (
     FakeStorage,
+    api_upload,
     auth_headers,
     seed_membership,
     seed_tenant,
@@ -51,49 +52,38 @@ def test_make_preview_resizes_image() -> None:
         assert image.format == "PNG"
 
 
-async def test_upload_confirm_list_preview_delete_flow(client, admin_engine, app) -> None:
+async def test_upload_list_preview_delete_flow(client, admin_engine, app) -> None:
     storage = FakeStorage()
     app.state.s3_storage = storage
     user_id, tenant_id, headers, doc_id = await _setup(client, admin_engine)
     base = f"/v1/workspaces/{tenant_id}/attachments"
     data = _png_bytes(1024, 512)
 
-    presign = await client.post(
-        base + "/presign",
-        json={
-            "filename": "../../photo.png",
-            "content_type": "image/png",
-            "size_bytes": len(data),
-            "document_id": doc_id,
-        },
-        headers=headers,
+    uploaded = await api_upload(
+        client,
+        base,
+        headers,
+        filename="../../photo.png",
+        data=data,
+        content_type="image/png",
+        document_id=doc_id,
     )
-    assert presign.status_code == 201, presign.text
-    slot = presign.json()
-    attachment_id = slot["attachment_id"]
-    key = _key_from_url(slot["upload_url"])
-    assert key.startswith(f"tenant/{tenant_id}/attachments/{attachment_id}/original/")
+    assert uploaded.status_code == 201, uploaded.text
+    att = uploaded.json()
+    attachment_id = att["id"]
+    key = f"tenant/{tenant_id}/attachments/{attachment_id}/original/photo.png"
+    assert key in storage.objects
+    assert storage.objects[key][0] == data
+    assert storage.objects[key][1] == "image/png"
     assert ".." not in key
-    assert slot["headers"] == {"Content-Type": "image/png"}
-
-    # Not uploaded yet -> confirm fails and keeps pending.
-    missing = await client.post(f"{base}/{attachment_id}/confirm", json={}, headers=headers)
-    assert missing.status_code == 400
-    assert missing.json()["type"] == "urn:secondbrain:problem:upload-not-found"
-
-    storage.put(key, data, "image/png")
-    confirmed = await client.post(
-        f"{base}/{attachment_id}/confirm",
-        json={"sha256": "a" * 64},
-        headers=headers,
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    att = confirmed.json()
     assert att["status"] == "ready"
     assert att["filename"] == "photo.png"
-    assert att["download_url"] and "/attachments/" in att["download_url"]
-    assert att["preview_url"] is None
-    assert storage.presigned_gets[-1]["inline"] is True
+    assert att["size_bytes"] == len(data)
+    assert att["sha256"] == __import__("hashlib").sha256(data).hexdigest()
+    # No object-storage URLs are exposed to the browser.
+    assert "download_url" not in att
+    assert "preview_url" not in att
+    assert att["has_preview"] is False
 
     async with admin_engine.connect() as conn:
         events = (
@@ -111,16 +101,25 @@ async def test_upload_confirm_list_preview_delete_flow(client, admin_engine, app
     assert events[0]["event_type"] == "attachment.ready"
     assert events[0]["payload"]["attachment_id"] == attachment_id
 
-    # Preview activity generates and stores a resized preview.
+    # Preview activity generates and stores a resized preview served via the API.
+    no_preview = await client.get(f"{base}/{attachment_id}/preview", headers=headers)
+    assert no_preview.status_code == 404
     result = await generate_attachment_preview(app.state.engine, storage, tenant_id, attachment_id)
     assert result == {"status": "generated"}
     detail = await client.get(f"{base}/{attachment_id}", headers=headers)
     assert detail.status_code == 200
-    assert detail.json()["preview_url"] is not None
+    assert detail.json()["has_preview"] is True
     preview_key = f"tenant/{tenant_id}/attachments/{attachment_id}/previews/512.png"
     assert preview_key in storage.objects
     with Image.open(io.BytesIO(storage.objects[preview_key][0])) as preview_image:
         assert preview_image.size == (512, 256)
+    preview = await client.get(f"{base}/{attachment_id}/preview", headers=headers)
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "image/png"
+    assert preview.headers["x-content-type-options"] == "nosniff"
+    assert preview.headers["cache-control"] == "private, max-age=300"
+    assert preview.content == storage.objects[preview_key][0]
+    assert (await client.get(f"{base}/{attachment_id}/preview")).status_code == 401
 
     listing = await client.get(base, params={"document_id": doc_id}, headers=headers)
     assert [item["id"] for item in listing.json()] == [attachment_id]
@@ -142,29 +141,39 @@ async def test_upload_confirm_list_preview_delete_flow(client, admin_engine, app
     _ = user_id
 
 
-async def test_presign_validation_and_quota(client, admin_engine, app) -> None:
+async def test_upload_validation_and_quota(client, admin_engine, app, monkeypatch) -> None:
     app.state.s3_storage = FakeStorage()
     quota_user_id, tenant_id, headers, _ = await _setup(client, admin_engine)
     base = f"/v1/workspaces/{tenant_id}/attachments"
 
-    archive = await client.post(
-        base + "/presign",
-        json={"filename": "x.zip", "content_type": "application/zip", "size_bytes": 10},
-        headers=headers,
+    archive = await api_upload(
+        client,
+        base,
+        headers,
+        filename="x.zip",
+        data=b"0123456789",
+        content_type="application/zip",
     )
     assert archive.status_code == 415
-    assert archive.json()["type"] == "urn:secondbrain:problem:unsupported-media-type"
+    assert archive.json()["type"].endswith("unsupported-media-type")
 
-    too_big = await client.post(
-        base + "/presign",
-        json={
-            "filename": "big.bin",
-            "content_type": "application/pdf",
-            "size_bytes": 100 * 1024 * 1024 + 1,
-        },
-        headers=headers,
+    empty = await api_upload(
+        client, base, headers, filename="empty.txt", data=b"", content_type="text/plain"
+    )
+    assert empty.status_code == 422
+    assert empty.json()["type"].endswith("empty-file")
+
+    monkeypatch.setattr(app.state.settings, "attachment_max_bytes", 10)
+    too_big = await api_upload(
+        client,
+        base,
+        headers,
+        filename="big.pdf",
+        data=b"x" * 11,
+        content_type="application/pdf",
     )
     assert too_big.status_code == 413
+    monkeypatch.undo()
 
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -179,75 +188,62 @@ async def test_presign_validation_and_quota(client, admin_engine, app) -> None:
                 set_={"feature_overrides": {"storage_bytes": 10}},
             )
         )
-    quota = await client.post(
-        base + "/presign",
-        json={"filename": "note.txt", "content_type": "text/plain", "size_bytes": 11},
-        headers=headers,
+    quota = await api_upload(
+        client,
+        base,
+        headers,
+        filename="note.txt",
+        data=b"01234567890",
+        content_type="text/plain",
     )
     assert quota.status_code == 409
-    assert quota.json()["type"] == "urn:secondbrain:problem:storage-quota-exceeded"
+    assert quota.json()["type"].endswith("storage-quota-exceeded")
 
-    # Invalid document id in the same tenant -> 404.
-    await client.post(
-        base + "/presign",
-        json={
-            "filename": "note.txt",
-            "content_type": "text/plain",
-            "size_bytes": 5,
-            "document_id": "01a288d3-0000-7000-8000-000000000000",
-        },
-        headers=headers,
-    )
-    # quota now blocks it first; reset quota to check document check
+    # Reset quota to check the document ownership check.
     async with admin_engine.begin() as conn:
-        await conn.execute(tenants.update().where(tenants.c.id == tenant_id).values(settings={}))
-    missing_doc = await client.post(
-        base + "/presign",
-        json={
-            "filename": "note.txt",
-            "content_type": "text/plain",
-            "size_bytes": 5,
-            "document_id": "01a288d3-0000-7000-8000-000000000000",
-        },
-        headers=headers,
+        await conn.execute(
+            user_billing.update()
+            .where(user_billing.c.user_id == quota_user_id)
+            .values(feature_overrides={})
+        )
+    missing_doc = await api_upload(
+        client,
+        base,
+        headers,
+        filename="note.txt",
+        data=b"hello",
+        content_type="text/plain",
+        document_id="01a288d3-0000-7000-8000-000000000000",
     )
     assert missing_doc.status_code == 404
 
 
-async def test_confirm_detects_size_and_type_mismatch(client, admin_engine, app) -> None:
+async def test_upload_derives_canonical_type_and_records_no_outbox_on_rejection(
+    client, admin_engine, app
+) -> None:
     storage = FakeStorage()
     app.state.s3_storage = storage
     _, tenant_id, headers, _ = await _setup(client, admin_engine)
     base = f"/v1/workspaces/{tenant_id}/attachments"
 
-    p1 = await client.post(
-        base + "/presign",
-        json={"filename": "a.txt", "content_type": "text/plain", "size_bytes": 20},
-        headers=headers,
+    # Empty browser type falls back to the filename extension and is stored under it.
+    uploaded = await api_upload(
+        client, base, headers, filename="notes.py", data=b"print(1)\n", content_type=""
     )
-    a_id = p1.json()["attachment_id"]
-    key1 = _key_from_url(p1.json()["upload_url"])
-    storage.put(key1, b"short", "text/plain")
-    r1 = await client.post(f"{base}/{a_id}/confirm", json={}, headers=headers)
-    assert r1.status_code == 422
-    assert r1.json()["type"] == "urn:secondbrain:problem:size-mismatch"
-    failed = await client.get(f"{base}/{a_id}", headers=headers)
-    assert failed.json()["status"] == "failed"
+    assert uploaded.status_code == 201, uploaded.text
+    body = uploaded.json()
+    assert body["content_type"] == "text/plain"
+    key = f"tenant/{tenant_id}/attachments/{body['id']}/original/notes.py"
+    assert storage.objects[key][1] == "text/plain"
 
-    p2 = await client.post(
-        base + "/presign",
-        json={"filename": "b.png", "content_type": "image/png", "size_bytes": 8},
-        headers=headers,
+    # An explicit disallowed type is rejected and nothing is stored or queued.
+    rejected = await api_upload(
+        client, base, headers, filename="fake.txt", data=b"data", content_type="application/zip"
     )
-    b_id = p2.json()["attachment_id"]
-    key2 = _key_from_url(p2.json()["upload_url"])
-    storage.put(key2, b"12345678", "image/jpeg")
-    r2 = await client.post(f"{base}/{b_id}/confirm", json={}, headers=headers)
-    assert r2.status_code == 422
-    assert r2.json()["type"] == "urn:secondbrain:problem:content-type-mismatch"
-
+    assert rejected.status_code == 415
+    assert rejected.json()["type"].endswith("unsupported-media-type")
     async with admin_engine.connect() as conn:
-        count = await conn.scalar(
+        events = await conn.scalar(
             select(func.count())
             .select_from(outbox_events)
             .where(
@@ -255,7 +251,7 @@ async def test_confirm_detects_size_and_type_mismatch(client, admin_engine, app)
                 outbox_events.c.event_type == "attachment.ready",
             )
         )
-    assert count == 0
+    assert events == 1
 
 
 async def test_attachment_tenant_isolation_and_viewer(client, admin_engine, app) -> None:
@@ -266,17 +262,16 @@ async def test_attachment_tenant_isolation_and_viewer(client, admin_engine, app)
     base_a = f"/v1/workspaces/{tenant_a}/attachments"
 
     data = b"hello world"
-    p = await client.post(
-        base_a + "/presign",
-        json={"filename": "hello.txt", "content_type": "text/plain", "size_bytes": len(data)},
-        headers=headers_a,
+    p = await api_upload(
+        client,
+        base_a,
+        headers_a,
+        filename="hello.txt",
+        data=data,
+        content_type="text/plain",
     )
-    att_id = p.json()["attachment_id"]
-    key = _key_from_url(p.json()["upload_url"])
-    storage.put(key, data, "text/plain")
-    assert (
-        await client.post(f"{base_a}/{att_id}/confirm", json={}, headers=headers_a)
-    ).status_code == 200
+    assert p.status_code == 201, p.text
+    att_id = p.json()["id"]
 
     # Tenant B cannot address tenant A's workspace or attachment.
     cross = await client.get(f"{base_a}/{att_id}", headers=headers_b)
@@ -297,10 +292,13 @@ async def test_attachment_tenant_isolation_and_viewer(client, admin_engine, app)
     await seed_membership(admin_engine, tenant_a, viewer_id, "viewer")
     viewer_headers = await auth_headers(client, "att-viewer@example.test")
     assert (await client.get(f"{base_a}/{att_id}", headers=viewer_headers)).status_code == 200
-    denied = await client.post(
-        base_a + "/presign",
-        json={"filename": "v.txt", "content_type": "text/plain", "size_bytes": 1},
-        headers=viewer_headers,
+    denied = await api_upload(
+        client,
+        base_a,
+        viewer_headers,
+        filename="v.txt",
+        data=b"x",
+        content_type="text/plain",
     )
     assert denied.status_code == 403
     _ = tenant_b
@@ -315,26 +313,17 @@ async def test_attachment_content_proxy_auth_types_and_tenant_isolation(
     base = f"/v1/workspaces/{tenant_id}/attachments"
     data = _png_bytes(64, 64)
 
-    presign = await client.post(
-        base + "/presign",
-        json={
-            "filename": "inline.png",
-            "content_type": "image/png",
-            "size_bytes": len(data),
-            "document_id": doc_id,
-        },
-        headers=headers,
+    uploaded = await api_upload(
+        client,
+        base,
+        headers,
+        filename="inline.png",
+        data=data,
+        content_type="image/png",
+        document_id=doc_id,
     )
-    attachment_id = presign.json()["attachment_id"]
-    key = _key_from_url(presign.json()["upload_url"])
-    storage.put(key, data, "image/png")
-
-    # Not ready yet -> 404.
-    pending = await client.get(f"{base}/{attachment_id}/content", headers=headers)
-    assert pending.status_code == 404
-
-    confirmed = await client.post(f"{base}/{attachment_id}/confirm", json={}, headers=headers)
-    assert confirmed.status_code == 200
+    assert uploaded.status_code == 201, uploaded.text
+    attachment_id = uploaded.json()["id"]
 
     served = await client.get(f"{base}/{attachment_id}/content", headers=headers)
     assert served.status_code == 200
@@ -343,16 +332,20 @@ async def test_attachment_content_proxy_auth_types_and_tenant_isolation(
     assert served.headers["content-disposition"].startswith("inline")
     assert served.headers["x-content-type-options"] == "nosniff"
 
-    # A viewer of the same workspace may read; another tenant gets 403.
+    # Download always uses attachment disposition through the API.
+    download = await client.get(f"{base}/{attachment_id}/download", headers=headers)
+    assert download.status_code == 200
+    assert download.content == data
+    assert download.headers["content-disposition"].startswith("attachment")
+
+    # A viewer of the same workspace may read; another tenant gets 404; anonymous 401.
     viewer_id = await seed_user(admin_engine, "att-viewer@example.test")
     await seed_membership(admin_engine, tenant_id, viewer_id, "viewer")
     viewer_headers = await auth_headers(client, "att-viewer@example.test")
     assert (
         await client.get(f"{base}/{attachment_id}/content", headers=viewer_headers)
     ).status_code == 200
-    assert (
-        await client.get(f"{base}/{attachment_id}/content")
-    ).status_code == 401
+    assert (await client.get(f"{base}/{attachment_id}/content")).status_code == 401
     _, other_tenant, other_headers, _ = await _setup(client, admin_engine, "att-other@example.test")
     other = await client.get(
         f"/v1/workspaces/{other_tenant}/attachments/{attachment_id}/content",
@@ -360,35 +353,36 @@ async def test_attachment_content_proxy_auth_types_and_tenant_isolation(
     )
     assert other.status_code == 404
 
-    # Non-inline attachment types are not served by the content proxy.
+    # PDF is inline-displayable through /content; plain text is download-only.
     pdf = b"%PDF-1.4 tiny"
-    pdf_presign = await client.post(
-        base + "/presign",
-        json={
-            "filename": "doc.pdf",
-            "content_type": "application/pdf",
-            "size_bytes": len(pdf),
-            "document_id": doc_id,
-        },
-        headers=headers,
+    pdf_upload = await api_upload(
+        client,
+        base,
+        headers,
+        filename="doc.pdf",
+        data=pdf,
+        content_type="application/pdf",
+        document_id=doc_id,
     )
-    pdf_id = pdf_presign.json()["attachment_id"]
-    storage.put(_key_from_url(pdf_presign.json()["upload_url"]), pdf, "application/pdf")
-    # application/pdf is inline-displayable too (browser preview); check text/plain below instead.
+    assert pdf_upload.status_code == 201
+    pdf_content = await client.get(f"{base}/{pdf_upload.json()['id']}/content", headers=headers)
+    assert pdf_content.status_code == 200
+    assert pdf_content.content == pdf
+
     txt = b"plain text"
-    txt_presign = await client.post(
-        base + "/presign",
-        json={
-            "filename": "note.txt",
-            "content_type": "text/plain",
-            "size_bytes": len(txt),
-            "document_id": doc_id,
-        },
-        headers=headers,
+    txt_upload = await api_upload(
+        client,
+        base,
+        headers,
+        filename="note.txt",
+        data=txt,
+        content_type="text/plain",
+        document_id=doc_id,
     )
-    txt_id = txt_presign.json()["attachment_id"]
-    storage.put(_key_from_url(txt_presign.json()["upload_url"]), txt, "text/plain")
-    await client.post(f"{base}/{txt_id}/confirm", json={}, headers=headers)
+    assert txt_upload.status_code == 201
+    txt_id = txt_upload.json()["id"]
     blocked = await client.get(f"{base}/{txt_id}/content", headers=headers)
     assert blocked.status_code == 404
-    _ = pdf_id
+    allowed_download = await client.get(f"{base}/{txt_id}/download", headers=headers)
+    assert allowed_download.status_code == 200
+    assert allowed_download.content == txt

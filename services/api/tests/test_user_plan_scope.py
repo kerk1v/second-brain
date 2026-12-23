@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import insert
 
 from app.models import memberships, tenants
-from tests.helpers import FakeStorage
+from tests.helpers import FakeStorage, api_upload
 from tests.test_phase6_accounts import bearer, local_client, register
 
 ADMIN_EMAIL = "volker@kerkhoff.es"
@@ -99,16 +99,22 @@ async def test_plan_applies_to_sum_of_all_owned_workspaces(client, admin_engine)
         assert blocked.json()["type"].endswith("plan-limit-reached")
 
         # Storage usage and quota also sum across owned workspaces.
-        first_presign = await local.post(
-            f"/v1/workspaces/{primary}/attachments/presign",
-            json={"filename": "a.txt", "content_type": "text/plain", "size_bytes": 6},
-            headers=headers,
+        first_upload = await api_upload(
+            local,
+            f"/v1/workspaces/{primary}/attachments",
+            headers,
+            filename="a.txt",
+            data=b"123456",
+            content_type="text/plain",
         )
-        assert first_presign.status_code == 201, first_presign.text
-        over_quota = await local.post(
-            f"/v1/workspaces/{second}/attachments/presign",
-            json={"filename": "b.txt", "content_type": "text/plain", "size_bytes": 5},
-            headers=headers,
+        assert first_upload.status_code == 201, first_upload.text
+        over_quota = await api_upload(
+            local,
+            f"/v1/workspaces/{second}/attachments",
+            headers,
+            filename="b.txt",
+            data=b"12345",
+            content_type="text/plain",
         )
         assert over_quota.status_code == 409
         assert over_quota.json()["type"].endswith("storage-quota-exceeded")

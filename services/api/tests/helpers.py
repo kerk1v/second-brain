@@ -111,28 +111,9 @@ class FakeStorage:
     def __init__(self) -> None:
         self.objects: dict[str, tuple[bytes, str]] = {}
         self.deleted: list[str] = []
-        self.presigned_gets: list[dict] = []
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         self.objects[key] = (data, content_type)
-
-    def presign_put(self, key: str, content_type: str, expires: int) -> str:
-        return f"https://silo-api.test/{key}?method=put&expires={expires}"
-
-    def head_object(self, key: str):
-        item = self.objects.get(key)
-        if item is None:
-            return None
-        data, content_type = item
-        return {"size": len(data), "content_type": content_type}
-
-    def presign_get(
-        self, key: str, expires: int, *, filename: str, content_type: str, inline: bool
-    ) -> str:
-        self.presigned_gets.append(
-            {"key": key, "filename": filename, "content_type": content_type, "inline": inline}
-        )
-        return f"https://silo-api.test/{key}?method=get&expires={expires}"
 
     def delete_object(self, key: str) -> None:
         self.deleted.append(key)
@@ -204,3 +185,23 @@ class FakeLocalRuntime:
         if self.fail_rerank:
             raise LocalModelError("local rerank model unavailable")
         return [round(0.1 + index * 0.1, 2) for index in range(len(documents))]
+
+
+async def api_upload(
+    client,
+    base: str,
+    headers: dict[str, str],
+    *,
+    filename: str,
+    data: bytes,
+    content_type: str = "",
+    document_id: str | None = None,
+):
+    """Upload attachment bytes through the API (ADR 0058: API-only bucket access)."""
+    params: dict[str, str] = {"filename": filename}
+    if document_id is not None:
+        params["document_id"] = str(document_id)
+    request_headers = dict(headers)
+    if content_type:
+        request_headers["content-type"] = content_type
+    return await client.post(base, params=params, content=data, headers=request_headers)

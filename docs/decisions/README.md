@@ -115,4 +115,5 @@ operational checks).
 - [0054 — Separate admin workspaces page and user-targeted break-glass access](0054-admin-workspaces-page-and-user-break-glass.md) — Accepted; implemented (migration `0020_break_glass_user_target`)
 - [0055 — Users can create, rename and delete workspaces](0055-workspace-create-rename-delete.md) — Accepted; implemented
 - [0056 — One account per email address](0056-unique-email-accounts.md) — Accepted; implemented (migration `0021_user_email_unique`)
-- [0057 — Authenticated upload fallback and bucket CORS for attachments](0057-attachment-upload-fallback-and-cors.md) — Accepted; implemented
+- [0057 — Authenticated upload fallback and bucket CORS for attachments](0057-attachment-upload-fallback-and-cors.md) — Accepted; superseded by [0058](0058-attachments-via-api-only.md)
+- [0058 — Attachment uploads and downloads go through the API only](0058-attachments-via-api-only.md) — Accepted; implemented

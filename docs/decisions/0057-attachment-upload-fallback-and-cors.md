@@ -1,6 +1,6 @@
 # 0057 — Authenticated upload fallback and bucket CORS for attachments
 
-- Status: Accepted; implemented
+- Status: Superseded by [0058](0058-attachments-via-api-only.md); implemented then replaced by API-only uploads/downloads
 - Date: 2026-12-23
 - Deciders: repository owner (kerk1v)
 

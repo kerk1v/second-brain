@@ -55,8 +55,9 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 4. **Query construction.** Repositories require tenant context and include
    `tenant_id` predicates; composite foreign keys prevent cross-tenant
    references.
-5. **Storage.** S3 keys are prefixed `tenant/<tenant_id>/...`; presigned URLs
-   are issued only after authorization and have short TTLs.
+5. **Storage.** S3 keys are prefixed `tenant/<tenant_id>/...`; uploads and
+   downloads go through the API proxies only after authorization, and no
+   presigned URLs are issued (ADR 0058).
 6. **Search and vectors.** Postgres FTS and pgvector queries run under RLS.
    External search projection carries `tenant_id`, is filtered per query and
    uses per-tenant or least-privilege credentials; index rebuilds are
@@ -102,8 +103,9 @@ Tenant isolation is enforced at every layer; no single layer is trusted alone.
 
 - Object key: `tenant/<tenant_id>/attachments/<attachment_id>/<safe_filename>`
   plus derived `previews/...` under the same tenant prefix.
-- Uploads use presigned PUT with content-length and content-type conditions
-  where supported; downloads use presigned GET with short expiry.
+- Uploads are sent to the API (`POST /v1/workspaces/{tenant}/attachments`) and
+  stored server-side; downloads, inline content and previews are API proxies.
+  No presigned bucket URLs are used.
 - Bucket is private; no tenant-agnostic public URLs.
 - Antivirus scanning and preview jobs are tenant-scoped and update only that
   tenant's attachment row.
@@ -179,7 +181,7 @@ Isolation is proven by automated tests, not documentation:
 - For every tenant-owned table, a test asserts RLS returns zero rows without
   tenant context and only the matching tenant's rows with it.
 - Tests cover missing/forged tenant header, stale token after membership
-  removal, cross-tenant foreign key attempts, presigned URL scope, search
+  removal, cross-tenant foreign key attempts, attachment proxy scope, search
   results, vector neighbors, realtime token issuance, job handlers, AI
   provider configurations and AI usage ledger access (personal credential
   rows are inaccessible to tenant admins and other users).

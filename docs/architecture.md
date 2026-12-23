@@ -142,12 +142,14 @@ flowchart LR
 
 ### Attachment upload
 
-1. Client requests an upload slot from the API with filename, size and MIME
-   type.
-2. API validates quota and type, creates a pending attachment row and returns
-   a presigned S3 URL under the tenant prefix.
-3. Client uploads directly to S3, then confirms; API marks it ready and emits
-   an event for scanning, metadata extraction and preview generation.
+1. Client sends the file bytes to the API (through the Next.js BFF) with the
+   filename and optional document id.
+2. API validates type, size, quota and document ownership, writes the object
+   to the bucket with the server-side storage client and marks the attachment
+   ready.
+3. An outbox event triggers preview generation; downloads, inline content and
+   previews are streamed through API proxy endpoints. The browser never talks
+   to object storage directly and receives no presigned URLs (ADR 0058).
 
 ## Planned repository layout
 
@@ -179,8 +181,9 @@ docs/                  Design documentation (exists now)
   [multi-tenancy.md](multi-tenancy.md).
 - **No side effects inside a request transaction.** Emit an outbox event;
   workers do embedding, indexing, scanning and notifications.
-- **The browser never talks to the database or S3 bucket directly** beyond
-  short-lived presigned URLs and realtime sessions issued after authorization.
+- **The browser never talks to the database or S3 bucket directly**; it uses
+  the API (including attachment upload/download proxies) and authorized
+  realtime sessions.
 - **AI is bring-your-own, optional and sparing.** The project ships no AI
   credentials or embedded models. Core editing, capture and Postgres FTS must
   work when no provider is configured. AI calls require a user/tenant

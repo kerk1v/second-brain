@@ -97,8 +97,10 @@ shipping-blocking defect and a security incident.
   or delete their credentials; owners/admins can rotate/delete tenant
   credentials. Verification uses a minimal provider call.
 - The web browser receives no long-lived service or provider credentials;
-  only the httpOnly local session cookie, short-lived presigned URLs, scoped
-  realtime tokens and permitted AI model/reasoning choices.
+  only the httpOnly local session cookie, scoped realtime tokens and permitted
+  AI model/reasoning choices; attachments are uploaded and downloaded through
+  the API proxies, never by direct browser access to object storage (ADR
+  [0058](decisions/0058-attachments-via-api-only.md)).
 
 ## Application security
 

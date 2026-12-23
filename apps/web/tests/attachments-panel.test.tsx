@@ -31,8 +31,7 @@ const pdfAttachment: Attachment = {
   summary_generated_at: null,
   summarizable: true,
   created_at: "2026-12-21T10:00:00Z",
-  download_url: "https://files.test/report.pdf",
-  preview_url: null,
+  has_preview: false,
 };
 
 const imageAttachment: Attachment = {
@@ -40,6 +39,7 @@ const imageAttachment: Attachment = {
   id: "att-img",
   filename: "photo.png",
   content_type: "image/png",
+  has_preview: true,
   summarizable: false,
 };
 
@@ -172,31 +172,27 @@ describe("AttachmentsPanel document summaries", () => {
     expect(screen.queryByRole("button", { name: /summary/i })).not.toBeInTheDocument();
   });
 
-  it("uploads a dropped file through presign, PUT and confirm with the resolved type", async () => {
+  it("uploads a dropped file through the API with the resolved type", async () => {
     const calls: Array<[string, RequestInit | undefined]> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
       calls.push([url, init]);
-      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+      if (url.includes("/attachments?") && method === "GET") {
         return json([]);
       }
-      if (url.endsWith("/attachments/presign") && method === "POST") {
+      if (url.includes("/attachments?") && method === "POST") {
         return json(
           {
-            attachment_id: "att-up",
-            upload_url: "https://silo.test/put/att-up",
-            headers: { "Content-Type": "text/plain" },
-            expires_in: 600,
+            ...pdfAttachment,
+            id: "att-up",
+            filename: "notes.py",
+            content_type: "text/plain",
+            size_bytes: 8,
+            has_preview: false,
           },
           201,
         );
-      }
-      if (url === "https://silo.test/put/att-up" && method === "PUT") {
-        return new Response(null, { status: 200 });
-      }
-      if (url.endsWith("/attachments/att-up/confirm") && method === "POST") {
-        return json({ ...pdfAttachment, id: "att-up", filename: "notes.py" });
       }
       return json({ detail: "not mocked" }, 404);
     });
@@ -216,27 +212,30 @@ describe("AttachmentsPanel document summaries", () => {
       dataTransfer: { files: [file], items: [], types: ["Files"] },
     });
     await waitFor(() => {
-      const presign = calls.find(
+      const upload = calls.find(
         ([url, init]) =>
-          url.endsWith("/attachments/presign") && (init?.method ?? "GET") === "POST",
+          url.includes("/attachments?") && (init?.method ?? "GET") === "POST",
       );
-      expect(presign).toBeTruthy();
-      expect(JSON.parse(presign?.[1]?.body as string)).toEqual({
-        filename: "notes.py",
-        content_type: "text/plain",
-        size_bytes: 8,
-        document_id: "doc-1",
-      });
+      expect(upload).toBeTruthy();
+      const parsed = new URL(upload![0], "http://localhost");
+      expect(parsed.pathname).toBe("/api/backend/v1/workspaces/ws-1/attachments");
+      expect(parsed.searchParams.get("filename")).toBe("notes.py");
+      expect(parsed.searchParams.get("document_id")).toBe("doc-1");
+      expect(upload![1]?.headers).toEqual({ "content-type": "text/plain" });
+      expect(upload![1]?.body).toBe(file);
     });
     await waitFor(() =>
-      expect(calls.some(([url]) => url.endsWith("/attachments/att-up/confirm"))).toBe(true),
+      expect(
+        calls.filter(([url, init]) => url.includes("/attachments?") && (init?.method ?? "GET") === "GET")
+          .length,
+      ).toBeGreaterThanOrEqual(2),
     );
   });
 
   it("rejects unsupported dropped files without calling the API", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith("/api/backend/") && url.includes("/attachments?")) {
+      if (url.startsWith("/api/backend/") && url.includes("/attachments?") && (init?.method ?? "GET") === "GET") {
         return json([]);
       }
       return json({ detail: "not mocked" }, 404);
@@ -257,7 +256,35 @@ describe("AttachmentsPanel document summaries", () => {
       "This file type is not allowed.",
     );
     expect(
-      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/attachments/presign")),
+      fetchMock.mock.calls.some(
+        ([, init]) => ((init?.method ?? "GET") as string).toUpperCase() === "POST",
+      ),
     ).toBe(false);
+  });
+
+  it("uses API proxy URLs for downloads and previews", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/attachments?") && (init?.method ?? "GET") === "GET") {
+        return json([pdfAttachment, imageAttachment]);
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel();
+
+    const links = await screen.findAllByRole("link", { name: "Download" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/api/backend/v1/workspaces/ws-1/attachments/att-pdf/download",
+      "/api/backend/v1/workspaces/ws-1/attachments/att-img/download",
+    ]);
+    const preview = screen.getByRole("img", { name: "photo.png" });
+    expect(preview).toHaveAttribute(
+      "src",
+      "/api/backend/v1/workspaces/ws-1/attachments/att-img/preview",
+    );
+    for (const link of screen.getAllByRole("link", { name: "Download" })) {
+      expect(link.getAttribute("href")).not.toMatch(/^https?:/);
+    }
   });
 });

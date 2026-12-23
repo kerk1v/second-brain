@@ -7,6 +7,7 @@ from app.documents.markdown import document_to_markdown
 from app.documents.plaintext import extract_plaintext
 from tests.helpers import (
     FakeStorage,
+    api_upload,
     auth_headers,
     seed_membership,
     seed_tenant,
@@ -35,16 +36,19 @@ async def _setup(client, admin_engine, email="cards@example.test"):
 
 
 async def _upload(client, storage: FakeStorage, base: str, headers, payload: dict, data: bytes):
-    presign = await client.post(base + "/presign", json=payload, headers=headers)
-    assert presign.status_code == 201, presign.text
-    slot = presign.json()
-    key = _key_from_url(slot["upload_url"])
-    storage.put(key, data, slot["headers"]["Content-Type"])
-    confirmed = await client.post(
-        f"{base}/{slot['attachment_id']}/confirm", json={}, headers=headers
+    _ = storage
+    response = await api_upload(
+        client,
+        base,
+        headers,
+        filename=payload["filename"],
+        data=data,
+        content_type=payload.get("content_type", ""),
+        document_id=payload.get("document_id"),
     )
-    assert confirmed.status_code == 200, confirmed.text
-    return slot, confirmed.json()
+    assert response.status_code == 201, response.text
+    attachment = response.json()
+    return {"attachment_id": attachment["id"]}, attachment
 
 
 def test_resolve_content_type_maps_extensions_and_rejects_unknown() -> None:
@@ -84,7 +88,7 @@ def test_resolve_content_type_maps_extensions_and_rejects_unknown() -> None:
         assert not is_allowed_content_type(rejected), rejected
 
 
-async def test_presign_accepts_expanded_types_with_extension_fallback(
+async def test_upload_accepts_expanded_types_with_extension_fallback(
     client, admin_engine, app
 ) -> None:
     storage = FakeStorage()
@@ -104,28 +108,33 @@ async def test_presign_accepts_expanded_types_with_extension_fallback(
         ("logo.svg", "image/svg+xml", "image/svg+xml"),
     ]
     for filename, content_type, expected in cases:
-        response = await client.post(
-            base + "/presign",
-            json={
-                "filename": filename,
-                "content_type": content_type,
-                "size_bytes": 10,
-                "document_id": doc_id,
-            },
-            headers=headers,
+        response = await api_upload(
+            client,
+            base,
+            headers,
+            filename=filename,
+            data=b"0123456789",
+            content_type=content_type,
+            document_id=doc_id,
         )
         assert response.status_code == 201, (filename, response.text)
-        assert response.json()["headers"] == {"Content-Type": expected}, filename
+        body = response.json()
+        assert body["content_type"] == expected, filename
+        key = f"tenant/{tenant_id}/attachments/{body['id']}/original/{filename}"
+        assert storage.objects[key][1] == expected, filename
 
     for filename, content_type in (
         ("bundle.zip", "application/zip"),
         ("tool.exe", "application/octet-stream"),
         ("book.zip", "application/zip"),
     ):
-        rejected = await client.post(
-            base + "/presign",
-            json={"filename": filename, "content_type": content_type, "size_bytes": 10},
-            headers=headers,
+        rejected = await api_upload(
+            client,
+            base,
+            headers,
+            filename=filename,
+            data=b"0123456789",
+            content_type=content_type,
         )
         assert rejected.status_code == 415, filename
         assert rejected.json()["type"] == "urn:secondbrain:problem:unsupported-media-type"
@@ -261,21 +270,6 @@ async def test_download_endpoint_for_documents_images_and_auth(
     )
     assert other.status_code == 404
 
-    # A pending (unconfirmed) upload cannot be downloaded.
-    pending = await client.post(
-        base + "/presign",
-        json={
-            "filename": "draft.pdf",
-            "content_type": "application/pdf",
-            "size_bytes": 5,
-            "document_id": doc_id,
-        },
-        headers=headers,
-    )
-    pending_id = pending.json()["attachment_id"]
-    assert (
-        await client.get(f"{base}/{pending_id}/download", headers=headers)
-    ).status_code == 404
 
 
 def test_plaintext_and_markdown_include_file_attachment_filename() -> None:
@@ -309,91 +303,42 @@ def test_plaintext_and_markdown_include_file_attachment_filename() -> None:
     assert "See [report.pdf](attachment:att-1) for details" in markdown
 
 
-async def test_api_upload_fallback_stores_bytes_when_direct_upload_is_unavailable(
+async def test_direct_presign_and_confirm_endpoints_are_gone(
     client, admin_engine, app
 ) -> None:
     storage = FakeStorage()
     app.state.s3_storage = storage
-    _, tenant_id, headers, doc_id = await _setup(client, admin_engine, "fallback@example.test")
+    _, tenant_id, headers, doc_id = await _setup(client, admin_engine, "nopresign@example.test")
     base = f"/v1/workspaces/{tenant_id}/attachments"
-    data = b"\x89PNG\r\n\x1a\n" + b"0" * 40
 
     presign = await client.post(
         base + "/presign",
-        json={
-            "filename": "fallback.png",
-            "content_type": "image/png",
-            "size_bytes": len(data),
-            "document_id": doc_id,
-        },
+        json={"filename": "a.png", "content_type": "image/png", "size_bytes": 5},
         headers=headers,
     )
-    assert presign.status_code == 201, presign.text
-    slot = presign.json()
-    attachment_id = slot["attachment_id"]
-    key = _key_from_url(slot["upload_url"])
+    assert presign.status_code in (404, 405)
+    assert "upload_url" not in presign.text
 
-    # Wrong content type or size is rejected before anything is stored.
-    wrong_type = await client.put(
-        f"{base}/{attachment_id}/content",
-        content=data,
-        headers={**headers, "content-type": "text/plain"},
+    uploaded = await api_upload(
+        client,
+        base,
+        headers,
+        filename="a.txt",
+        data=b"hello",
+        content_type="text/plain",
+        document_id=doc_id,
     )
-    assert wrong_type.status_code == 422
-    assert wrong_type.json()["type"].endswith("content-type-mismatch")
-    wrong_size = await client.put(
-        f"{base}/{attachment_id}/content",
-        content=data[:-1],
-        headers={**headers, "content-type": "image/png"},
-    )
-    assert wrong_size.status_code == 422
-    assert wrong_size.json()["type"].endswith("size-mismatch")
-    assert key not in storage.objects
-
-    # A viewer of the workspace cannot upload; another tenant cannot either.
-    viewer_id = await seed_user(admin_engine, "fallback-viewer@example.test")
-    await seed_membership(admin_engine, tenant_id, viewer_id, "viewer")
-    viewer_headers = await auth_headers(client, "fallback-viewer@example.test")
-    viewer_denied = await client.put(
-        f"{base}/{attachment_id}/content",
-        content=data,
-        headers={**viewer_headers, "content-type": "image/png"},
-    )
-    assert viewer_denied.status_code == 403
-    _, other_tenant, other_headers, _ = await _setup(
-        client, admin_engine, "fallback-other@example.test"
-    )
-    other_denied = await client.put(
-        f"/v1/workspaces/{other_tenant}/attachments/{attachment_id}/content",
-        content=data,
-        headers={**other_headers, "content-type": "image/png"},
-    )
-    assert other_denied.status_code == 404
-
-    uploaded = await client.put(
-        f"{base}/{attachment_id}/content",
-        content=data,
-        headers={**headers, "content-type": "image/png"},
-    )
-    assert uploaded.status_code == 204, uploaded.text
-    assert storage.objects[key][0] == data
-    assert storage.objects[key][1] == "image/png"
-
-    confirmed = await client.post(
-        f"{base}/{attachment_id}/confirm", json={}, headers=headers
-    )
-    assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["status"] == "ready"
-
-    # The row is no longer pending, so a second upload is refused.
-    again = await client.put(
-        f"{base}/{attachment_id}/content",
-        content=data,
-        headers={**headers, "content-type": "image/png"},
-    )
-    assert again.status_code == 409
-    assert again.json()["type"].endswith("attachment-state")
-
-    served = await client.get(f"{base}/{attachment_id}/content", headers=headers)
-    assert served.status_code == 200
-    assert served.content == data
+    assert uploaded.status_code == 201, uploaded.text
+    attachment_id = uploaded.json()["id"]
+    for method, path in (
+        ("POST", f"{base}/{attachment_id}/confirm"),
+        ("PUT", f"{base}/{attachment_id}/content"),
+    ):
+        response = await client.request(
+            method, path, content=b"hello", headers={**headers, "content-type": "text/plain"}
+        )
+        assert response.status_code in (404, 405), (method, path, response.status_code)
+    # The response carries no bucket URLs at all.
+    assert "https://" not in uploaded.text
+    assert "download_url" not in uploaded.json()
+    assert "preview_url" not in uploaded.json()

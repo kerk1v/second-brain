@@ -11,7 +11,7 @@ from app.config import Settings
 from app.main import create_app
 from app.models import audit_events, user_billing
 from tests.conftest import MIGRATION_URL, RUNTIME_URL, TEST_AI_KEY
-from tests.helpers import FakeStorage
+from tests.helpers import FakeStorage, api_upload
 
 TOKEN_RE = re.compile(r"token=([A-Za-z0-9_\-]+)")
 
@@ -671,13 +671,16 @@ async def test_plan_limits_for_documents_and_storage(client, admin_engine) -> No
         assert capture.status_code == 403
         assert capture.json()["type"].endswith("plan-limit-reached")
 
-        presign = await local.post(
-            f"{base}/attachments/presign",
-            json={"filename": "note.txt", "content_type": "text/plain", "size_bytes": 50},
-            headers=bearer(token),
+        over_quota = await api_upload(
+            local,
+            f"{base}/attachments",
+            bearer(token),
+            filename="note.txt",
+            data=b"x" * 50,
+            content_type="text/plain",
         )
-        assert presign.status_code == 409
-        assert presign.json()["type"].endswith("storage-quota-exceeded")
+        assert over_quota.status_code == 409
+        assert over_quota.json()["type"].endswith("storage-quota-exceeded")
 
         # Team plan raises the document limit without touching existing data.
         await set_tenant_plan(

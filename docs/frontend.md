@@ -28,8 +28,8 @@ business rules, authorization, search logic or database access.
   sent to the browser.
 - The browser never receives service credentials for S3, Postgres, the search
   engine, the job system, realtime providers or AI providers. It receives
-  short-lived presigned URLs, scoped realtime tokens and permitted AI model
-  choices/capabilities from the API.
+  scoped realtime tokens and permitted AI model choices/capabilities from the
+  API. Attachment bytes go through the BFF/API, never to the bucket directly.
 
 ## Planned structure
 

@@ -173,15 +173,7 @@ export interface Attachment {
   summary_generated_at?: string | null;
   summarizable?: boolean;
   created_at: string;
-  download_url: string | null;
-  preview_url: string | null;
-}
-
-export interface PresignResponse {
-  attachment_id: string;
-  upload_url: string;
-  headers: Record<string, string>;
-  expires_in: number;
+  has_preview?: boolean;
 }
 
 export interface Preferences {

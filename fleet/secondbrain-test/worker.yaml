@@ -50,7 +50,6 @@ spec:
             - { name: TEMPORAL_NAMESPACE, value: default }
             - { name: TEMPORAL_TASK_QUEUE, value: secondbrain }
             - { name: S3_ENDPOINT, value: "https://hel1.your-objectstorage.com" }
-            - { name: S3_SIGNING_ENDPOINT, value: "https://hel1.your-objectstorage.com" }
             - { name: S3_REGION, value: hel1 }
             - { name: S3_BUCKET, value: spainip-secondbrain-test }
             - { name: S3_PATH_STYLE, value: "true" }

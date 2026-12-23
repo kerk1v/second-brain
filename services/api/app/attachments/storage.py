@@ -11,23 +11,20 @@ from app.errors import ProblemException
 
 
 class StorageLike(Protocol):
-    def presign_put(self, key: str, content_type: str, expires: int) -> str: ...
     def head_object(self, key: str) -> dict[str, Any] | None: ...
-    def presign_get(
-        self,
-        key: str,
-        expires: int,
-        *,
-        filename: str,
-        content_type: str,
-        inline: bool,
-    ) -> str: ...
     def delete_object(self, key: str) -> None: ...
     def get_object(self, key: str) -> tuple[bytes, str]: ...
     def put_object(self, key: str, data: bytes, content_type: str) -> None: ...
 
 
 class S3Storage:
+    """Server-side object storage client.
+
+    Attachments are uploaded and downloaded exclusively through the API; this
+    client is never exposed to browsers and no presigned URLs are generated
+    (ADR 0058).
+    """
+
     def __init__(self, settings: Settings) -> None:
         if not (
             settings.s3_endpoint
@@ -40,11 +37,6 @@ class S3Storage:
         self.bucket = settings.s3_bucket
         self._ops = self._make_client(
             settings.s3_endpoint, settings.s3_access_key_id, settings.s3_secret_access_key
-        )
-        self._signer = self._make_client(
-            settings.s3_signing_endpoint or settings.s3_endpoint,
-            settings.s3_access_key_id,
-            settings.s3_secret_access_key,
         )
 
     def _make_client(self, endpoint: str, access_key: str, secret_key: str):
@@ -60,22 +52,6 @@ class S3Storage:
             ),
         )
 
-    def presign_put(self, key: str, content_type: str, expires: int) -> str:
-        try:
-            return self._signer.generate_presigned_url(
-                "put_object",
-                Params={
-                    "Bucket": self.bucket,
-                    "Key": key,
-                    "ContentType": content_type,
-                },
-                ExpiresIn=expires,
-            )
-        except (BotoCoreError, ClientError) as exc:
-            raise ProblemException(
-                503, "storage-unavailable", "Object storage is unavailable"
-            ) from exc
-
     def head_object(self, key: str) -> dict[str, Any] | None:
         try:
             response = self._ops.head_object(Bucket=self.bucket, Key=key)
@@ -90,33 +66,6 @@ class S3Storage:
             "size": int(response.get("ContentLength", 0)),
             "content_type": response.get("ContentType", ""),
         }
-
-    def presign_get(
-        self,
-        key: str,
-        expires: int,
-        *,
-        filename: str,
-        content_type: str,
-        inline: bool,
-    ) -> str:
-        disposition = "inline" if inline else "attachment"
-        safe_name = filename.replace('"', "")
-        try:
-            return self._signer.generate_presigned_url(
-                "get_object",
-                Params={
-                    "Bucket": self.bucket,
-                    "Key": key,
-                    "ResponseContentType": content_type,
-                    "ResponseContentDisposition": f'{disposition}; filename="{safe_name}"',
-                },
-                ExpiresIn=expires,
-            )
-        except (BotoCoreError, ClientError) as exc:
-            raise ProblemException(
-                503, "storage-unavailable", "Object storage is unavailable"
-            ) from exc
 
     def delete_object(self, key: str) -> None:
         try:

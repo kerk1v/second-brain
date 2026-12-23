@@ -21,6 +21,7 @@ from app.attachments.extract import (
 from app.models import ai_usage, attachment_summary_sessions
 from tests.helpers import (
     FakeStorage,
+    api_upload,
     auth_headers,
     seed_membership,
     seed_tenant,
@@ -231,10 +232,6 @@ async def setup_workspace(
     return {"tenant_id": tenant_id, "headers": headers, "suffix": suffix}
 
 
-def key_from_url(url: str) -> str:
-    return url.split("silo-api.test/", 1)[1].split("?", 1)[0]
-
-
 async def upload_attachment(
     client,
     storage: FakeStorage,
@@ -246,23 +243,19 @@ async def upload_attachment(
     data: bytes,
     document_id: uuid.UUID | None = None,
 ) -> dict:
+    _ = storage
     base = f"/v1/workspaces/{tenant_id}/attachments"
-    body: dict = {
-        "filename": filename,
-        "content_type": content_type,
-        "size_bytes": len(data),
-    }
-    if document_id is not None:
-        body["document_id"] = str(document_id)
-    presign = await client.post(f"{base}/presign", json=body, headers=headers)
-    assert presign.status_code == 201, presign.text
-    slot = presign.json()
-    storage.put(key_from_url(slot["upload_url"]), data, content_type)
-    confirmed = await client.post(
-        f"{base}/{slot['attachment_id']}/confirm", json={}, headers=headers
+    response = await api_upload(
+        client,
+        base,
+        headers,
+        filename=filename,
+        data=data,
+        content_type=content_type,
+        document_id=document_id,
     )
-    assert confirmed.status_code == 200, confirmed.text
-    return confirmed.json()
+    assert response.status_code == 201, response.text
+    return response.json()
 
 
 def broker(client, tenant_id: uuid.UUID, request_id: str, token: str | None = SERVICE_TOKEN):

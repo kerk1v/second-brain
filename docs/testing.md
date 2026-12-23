@@ -23,7 +23,7 @@ JSONB, FTS, pgvector); use a real PostgreSQL container.
 | Layer | Tooling (proposed) | Scope |
 | --- | --- | --- |
 | Backend unit | pytest | Domain rules, validators, plaintext/link extractors, chunking, permission matrix, query builders |
-| Backend integration | pytest + FastAPI TestClient + Testcontainers PostgreSQL (pgvector) | Repositories, RLS, transactions, migrations, API endpoints, presigned URL flows against local S3 |
+| Backend integration | pytest + FastAPI TestClient + Testcontainers PostgreSQL (pgvector) | Repositories, RLS, transactions, migrations, API endpoints, API attachment upload/download flows against local S3 |
 | Provider adapters | pytest with fake HTTP servers / stubs | BYO external provider registry/adapters for chat/reasoning (OpenAI, Anthropic, DeepSeek), model/reasoning mapping, usage metadata, realtime, search-engine and job adapters; contract behavior and failure modes. Local embeddings (`multilingual-e5-small`) and reranking (`ms-marco-MiniLM-L-6-v2`) are tested with a deterministic fake runtime; the real fastembed models are verified manually on CPU (ADRs 0029, 0030) |
 | Frontend component | Vitest + Testing Library + axe | Components, save-state machine, keyboard interactions, capture, command palette, graph list fallback |
 | End-to-end | Playwright | Real browser against web + API + Postgres: sign-in stub/real test org, capture, edit, upload, search, graph navigation, workspace switching, offline/reconnect |
@@ -139,7 +139,7 @@ usage accounting (ADR [0005](decisions/0005-byo-ai-usage-ledger.md)):
 ### Observability redaction suite
 
 Seed notes with unique marker text; exercise edit, search and AI flows; assert
-marker text, titles, queries, prompts, provider credentials and presigned URLs
+marker text, titles, queries, prompts, provider credentials and bucket URLs
 never appear in captured traces, metrics or logs.
 
 ### Migration suite

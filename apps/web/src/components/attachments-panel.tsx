@@ -8,9 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
   ATTACHMENT_ACCEPT,
+  attachmentContentUrl,
+  attachmentDownloadUrl,
   attachmentFilesFrom,
+  attachmentPreviewUrl,
   ImageUploadError,
   isAllowedAttachmentFile,
+  isInlineImageContentType,
   resolveAttachmentContentType,
   summarizeAttachment,
   uploadAttachment,
@@ -167,9 +171,9 @@ export function AttachmentsPanel({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {attachment.download_url && attachment.status === "ready" ? (
+                  {attachment.status === "ready" ? (
                     <a
-                      href={attachment.download_url}
+                      href={attachmentDownloadUrl(workspace.id, attachment.id)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-sm underline"
@@ -192,10 +196,15 @@ export function AttachmentsPanel({
                   ) : null}
                 </div>
               </div>
-              {attachment.preview_url && attachment.content_type.startsWith("image/") ? (
+              {attachment.status === "ready" &&
+              (attachment.has_preview || isInlineImageContentType(attachment.content_type)) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={attachment.preview_url}
+                  src={
+                    attachment.has_preview
+                      ? attachmentPreviewUrl(workspace.id, attachment.id)
+                      : attachmentContentUrl(workspace.id, attachment.id)
+                  }
                   alt={attachment.filename}
                   className="max-h-48 w-auto rounded-md border border-border"
                 />
