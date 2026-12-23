@@ -35,7 +35,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: realtime
-          image: ghcr.io/kerk1v/second-brain-realtime@sha256:c163ededc68150e7dc1313b3230e4aef6f6ea77d71761a9baf30206586824166
+          image: ghcr.io/kerk1v/second-brain-realtime@sha256:484b99260514b401f533d279f6c445816b576432213072c80cb6f6dea715b9bb
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
