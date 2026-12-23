@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -18,6 +17,7 @@ from app.attachments.policy import (
     ALLOWED_MIME_TYPES,
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
+    fold_ascii,
     resolve_content_type,
     sanitize_display_filename,
     sanitize_filename,
@@ -60,16 +60,12 @@ def _content_disposition(disposition: str, filename: str) -> str:
     accented or non-latin filename.
     """
     utf8_name = quote(filename, safe="")
-    ascii_name = (
-        unicodedata.normalize("NFKD", filename)
-        .encode("ascii", "ignore")
-        .decode("ascii")
-    )
+    ascii_name = fold_ascii(filename)
     ascii_name = "".join(
         ch for ch in ascii_name if ch.isprintable() and ch not in '"\\'
     )
     ascii_name = " ".join(ascii_name.split())
-    if not ascii_name.strip(" ."):
+    if not ascii_name.strip(" .") or ascii_name.startswith("."):
         ascii_name = sanitize_filename(filename)
     return (
         f'{disposition}; filename="{ascii_name}"; '

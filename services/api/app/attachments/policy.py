@@ -171,6 +171,15 @@ def _split_extension(name: str) -> tuple[str, str]:
     return name[:dot], name[dot:]
 
 
+def fold_ascii(value: str) -> str:
+    """Fold Unicode to ASCII: decompose accents, transliterate special letters."""
+    folded = unicodedata.normalize("NFKD", value)
+    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    folded = folded.translate(_TRANSLITERATIONS)
+    ascii_name = folded.encode("ascii", "ignore").decode("ascii")
+    return _SPACES_RE.sub(" ", ascii_name).strip()
+
+
 def sanitize_filename(filename: str) -> str:
     """ASCII-safe name for object storage keys.
 
@@ -181,10 +190,7 @@ def sanitize_filename(filename: str) -> str:
     stored on the attachment keeps the original characters.
     """
     display = sanitize_display_filename(filename)
-    folded = unicodedata.normalize("NFKD", display)
-    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
-    folded = folded.translate(_TRANSLITERATIONS)
-    ascii_name = folded.encode("ascii", "ignore").decode("ascii")
+    ascii_name = fold_ascii(display)
     stem, ext = _split_extension(ascii_name)
     stem = _SPACES_RE.sub(" ", stem).strip()
     cleaned_stem = _UNSAFE_RE.sub("_", stem.replace(" ", "_"))
