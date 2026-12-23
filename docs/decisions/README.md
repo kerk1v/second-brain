@@ -121,3 +121,4 @@ operational checks).
 - [0060 — Plan quota edits propagate to all users and invite UI follows the plan limit](0060-plan-quota-propagation-and-invite-visibility.md) — Accepted; implemented
 - [0061 — Users can change their own password](0061-user-password-change.md) — Accepted; implemented (migration `0022_user_password_changed`)
 - [0062 — User data export and import as a workspace-structured ZIP](0062-export-import-zip.md) — Accepted; implemented
+- [0063 — Hetzner Object Storage is not a bottleneck at 50–100 users](0063-object-storage-not-a-bottleneck.md) — Accepted

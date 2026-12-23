@@ -1,7 +1,8 @@
 # Hetzner Object Storage — bottleneck assessment
 
-**Status:** analysis, 2026-12-23. No code, storage configuration or plan quota
-was changed. Sources: Hetzner Docs "Object Storage Overview" (last change
+**Status:** analysis, 2026-12-23; verdict accepted in ADR
+[0063](decisions/0063-object-storage-not-a-bottleneck.md). No code, storage
+configuration or plan quota was changed. Sources: Hetzner Docs "Object Storage Overview" (last change
 2024-09-23), "Limits" section of that page, the Hetzner Object Storage
 pricing page, and the current `secondbrain-test` deployment manifests. Network
 latency was measured from the `spainip-k3s` node to
@@ -208,8 +209,9 @@ object-storage volume and are the real constraints at 100 users:
 | Large-file bursts or large ZIP exports/imports | **Application memory** (API 2 GiB / web 512 MiB), well before Hetzner limits. |
 | Thousands of active users on one bucket | Re-evaluate: per-bucket 750 req/s and 10 Gbit/s, per-source-IP 750 req/s/256 sessions become realistic planning limits. |
 
-**Recommendation:** do not change storage provider or plan quotas for
-bottleneck reasons at 50–100 users. If usage grows, measure S3 request rate,
+**Recommendation (recorded as ADR
+[0063](decisions/0063-object-storage-not-a-bottleneck.md)):** do not change
+storage provider or plan quotas for bottleneck reasons at 50–100 users. If usage grows, measure S3 request rate,
 latency and pod memory; the first engineering work would be streaming
 attachment/ZIP I/O, using previews in the editor, and tuning the boto3 pool —
 not moving off Hetzner Object Storage.
