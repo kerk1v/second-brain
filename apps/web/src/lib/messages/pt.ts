@@ -956,4 +956,7 @@ export const pt: Record<MessageKey, string> = {
   "workspace.deleteConfirmButton": "Eliminar permanentemente",
   "workspace.confirmDelete": "Eliminar “{name}” permanentemente? Notas, anexos e membros serão perdidos.",
   "workspace.deleteFailed": "Não foi possível eliminar o espaço.",
+  "workspace.deleteNamed": "Eliminar o espaço {name}",
+  "workspace.deleteDialogTitle": "Eliminar o espaço?",
+  "workspace.deleteDialogBody": "Eliminar “{name}” ({slug}) permanentemente? Notas, anexos e membros serão perdidos. Não pode ser desfeito.",
 };

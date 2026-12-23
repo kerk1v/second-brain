@@ -40,11 +40,16 @@ the set of workspaces they own.
   workspaces disappear from `/v1/me` and from every member's switcher;
   references to them return `403`/`404`.
 - **UI:** the workspace switcher is always a menu (also when the user has one
-  workspace) and offers **New workspace** with a small accessible dialog
-  (name field, Create/Cancel). Settings has a **Workspace settings** card for
-  the owner with a rename form and a danger zone requiring explicit
-  confirmation before deletion (the last-workspace error is shown inline).
-  All strings translated in the ten locales.
+  workspace), scrolls when there are many workspaces, shows each workspace's
+  name and unique slug (so same-named workspaces such as "Personal" can be
+  told apart) and offers **New workspace** with a small accessible dialog
+  (name field, Create/Cancel). Owned workspaces in the menu have a delete
+  control (hidden when it is the only workspace) that opens a confirmation
+  dialog with the name and slug; after deletion the switcher refreshes and
+  navigates to another workspace when the current one was removed. Settings
+  also has a **Workspace settings** card for the owner with a rename form and
+  the same confirmed delete (the last-workspace error is shown inline). All
+  strings translated in the ten locales.
 
 ## Consequences
 
@@ -69,8 +74,10 @@ the set of workspaces they own.
   removes tenant, membership and document rows and keeps the audit event,
   repeat delete returns 404, last workspace returns 409.
 - Web `tests/workspace-switcher.test.tsx` (create dialog posts the name and
-  navigates to the new workspace), `tests/settings-view.test.tsx` (rename
-  PATCH, confirmed DELETE, last-workspace error inline, no request before
-  confirmation), ten-locale parity.
+  navigates to the new workspace; menu shows slugs; delete control on owned
+  workspaces with confirmation; navigating away when the current workspace is
+  deleted; inline last-workspace error), `tests/settings-view.test.tsx`
+  (rename PATCH, confirmed DELETE, last-workspace error inline, no request
+  before confirmation), ten-locale parity.
 - Full API `ruff`/`pytest`, web `tsc`/`eslint`/`vitest`/`build`; live
   verification on `secondbrain-test`.

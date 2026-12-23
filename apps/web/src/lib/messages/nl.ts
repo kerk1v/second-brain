@@ -956,4 +956,7 @@ export const nl: Record<MessageKey, string> = {
   "workspace.deleteConfirmButton": "Definitief verwijderen",
   "workspace.confirmDelete": "“{name}” definitief verwijderen? Notities, bijlagen en leden gaan verloren.",
   "workspace.deleteFailed": "Kon de ruimte niet verwijderen.",
+  "workspace.deleteNamed": "Ruimte {name} verwijderen",
+  "workspace.deleteDialogTitle": "Ruimte verwijderen?",
+  "workspace.deleteDialogBody": "“{name}” ({slug}) definitief verwijderen? Notities, bijlagen en leden gaan verloren. Dit kan niet ongedaan worden gemaakt.",
 };

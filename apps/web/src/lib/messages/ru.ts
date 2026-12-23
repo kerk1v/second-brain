@@ -956,4 +956,7 @@ export const ru: Record<MessageKey, string> = {
   "workspace.deleteConfirmButton": "Удалить навсегда",
   "workspace.confirmDelete": "Удалить «{name}» навсегда? Заметки, вложения и участники будут потеряны.",
   "workspace.deleteFailed": "Не удалось удалить пространство.",
+  "workspace.deleteNamed": "Удалить пространство {name}",
+  "workspace.deleteDialogTitle": "Удалить пространство?",
+  "workspace.deleteDialogBody": "Удалить «{name}» ({slug}) навсегда? Заметки, вложения и участники будут потеряны. Это действие нельзя отменить.",
 };

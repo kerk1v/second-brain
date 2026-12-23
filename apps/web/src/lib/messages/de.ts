@@ -956,4 +956,7 @@ export const de: Record<MessageKey, string> = {
   "workspace.deleteConfirmButton": "Endgültig löschen",
   "workspace.confirmDelete": "„{name}“ endgültig löschen? Notizen, Anhänge und Mitglieder gehen verloren.",
   "workspace.deleteFailed": "Arbeitsbereich konnte nicht gelöscht werden.",
+  "workspace.deleteNamed": "Arbeitsbereich {name} löschen",
+  "workspace.deleteDialogTitle": "Arbeitsbereich löschen?",
+  "workspace.deleteDialogBody": "„{name}“ ({slug}) endgültig löschen? Notizen, Anhänge und Mitglieder gehen verloren. Dies kann nicht rückgängig gemacht werden.",
 };

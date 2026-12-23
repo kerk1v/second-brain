@@ -1,4 +1,4 @@
-const CACHE = "second-brain-shell-v1";
+const CACHE = "second-brain-shell-v2";
 const SHELL = ["/", "/sign-in", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -29,17 +29,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") {
+    // Stale-while-revalidate: serve the cached copy quickly but refresh it in
+    // the background so a new deployment's assets reach installed clients.
     event.respondWith(
-      caches.match(request).then((hit) =>
-        hit ||
-        fetch(request).then((response) => {
+      caches.match(request).then((hit) => {
+        const network = fetch(request).then((response) => {
           if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE).then((cache) => cache.put(request, copy));
           }
           return response;
-        }),
-      ),
+        });
+        if (hit) {
+          event.waitUntil(network.catch(() => undefined));
+          return hit;
+        }
+        return network.catch(() => Response.error());
+      }),
     );
   }
 });

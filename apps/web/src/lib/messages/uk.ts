@@ -956,4 +956,7 @@ export const uk: Record<MessageKey, string> = {
   "workspace.deleteConfirmButton": "Видалити назавжди",
   "workspace.confirmDelete": "Видалити «{name}» назавжди? Нотатки, вкладення й учасники буде втрачено.",
   "workspace.deleteFailed": "Не вдалося видалити простір.",
+  "workspace.deleteNamed": "Видалити простір {name}",
+  "workspace.deleteDialogTitle": "Видалити простір?",
+  "workspace.deleteDialogBody": "Видалити «{name}» ({slug}) назавжди? Нотатки, вкладення й учасники буде втрачено. Цю дію не можна скасувати.",
 };

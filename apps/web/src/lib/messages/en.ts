@@ -954,6 +954,9 @@ export const en = {
   "workspace.deleteConfirmButton": "Delete permanently",
   "workspace.confirmDelete": "Delete “{name}” permanently? Its notes, attachments and members will be lost.",
   "workspace.deleteFailed": "Could not delete the workspace.",
+  "workspace.deleteNamed": "Delete workspace {name}",
+  "workspace.deleteDialogTitle": "Delete workspace?",
+  "workspace.deleteDialogBody": "Delete “{name}” ({slug}) permanently? Its notes, attachments and members will be lost. This cannot be undone.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -64,11 +64,12 @@ workspaces they own) at `/admin/break-glass/{id}` (ADRs 0042, 0054).
 ## Workspace management
 
 Any signed-in user can create a workspace from the workspace switcher
-(`POST /v1/workspaces`); the creator becomes its owner. The primary owner can
-rename it and delete it from Settings → Workspace settings
-(`PATCH`/`DELETE /v1/workspaces/{id}`); deletion is permanent and refused for
-the owner's only workspace (ADR
-[0055](decisions/0055-workspace-create-rename-delete.md)). Plan limits apply
+(`POST /v1/workspaces`); the creator becomes its owner. The switcher shows
+workspace names with their unique slugs and offers a delete control for owned
+workspaces (with confirmation). The primary owner can also rename or delete a
+workspace from Settings → Workspace settings (`PATCH`/`DELETE
+/v1/workspaces/{id}`); deletion is permanent and refused for the owner's only
+workspace (ADR [0055](decisions/0055-workspace-create-rename-delete.md)). Plan limits apply
 to the sum of all workspaces owned by the user (ADR
 [0053](decisions/0053-user-owned-plans.md)).
 
