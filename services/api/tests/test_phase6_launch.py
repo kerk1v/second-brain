@@ -231,7 +231,8 @@ async def test_support_ticket_round_trip_with_admin_reply(client, admin_engine) 
 async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) -> None:
     async with bootstrap_client() as (_app, local):
         operator = await login(local, ADMIN_EMAIL, ADMIN_PASSWORD)
-        owner = await register(local, "bg-owner@example.test")
+        owner = await register(local, "bg-owner@example.test", name="Break Glass Owner")
+        owner_user_id = owner.json()["user"]["id"]
         headers = bearer(owner.json()["access_token"])
         workspace = (await local.get("/v1/me", headers=headers)).json()["workspaces"][0]["id"]
         created = await local.post(
@@ -256,6 +257,20 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
         assert created.status_code == 201
         doc_id = created.json()["id"]
 
+        # Another user's note must never be reachable through this user's grant.
+        other = await register(local, "bg-other@example.test", name="Other User")
+        other_headers = bearer(other.json()["access_token"])
+        other_workspace = (
+            await local.get("/v1/me", headers=other_headers)
+        ).json()["workspaces"][0]["id"]
+        other_doc = await local.post(
+            f"/v1/workspaces/{other_workspace}/documents",
+            json={"title": "Other note"},
+            headers=other_headers,
+        )
+        assert other_doc.status_code == 201
+        other_doc_id = other_doc.json()["id"]
+
         # Operators see metadata via /v1/admin but note content is not exposed there.
         tenants_list = await local.get("/v1/admin/tenants", headers=operator)
         assert tenants_list.status_code == 200
@@ -265,27 +280,41 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
         assert (
             await local.post(
                 "/v1/admin/break-glass",
-                json={"tenant_id": workspace, "reason": "Investigating abuse report"},
+                json={
+                    "user_id": owner_user_id,
+                    "reason": "Investigating abuse report",
+                },
                 headers=headers,
             )
         ).status_code == 403
         short_reason = await local.post(
             "/v1/admin/break-glass",
-            json={"tenant_id": workspace, "reason": "short"},
+            json={"user_id": owner_user_id, "reason": "short"},
             headers=operator,
         )
         assert short_reason.status_code == 422
         bad_minutes = await local.post(
             "/v1/admin/break-glass",
-            json={"tenant_id": workspace, "reason": "Investigating abuse report", "minutes": 500},
+            json={
+                "user_id": owner_user_id,
+                "reason": "Investigating abuse report",
+                "minutes": 500,
+            },
             headers=operator,
         )
         assert bad_minutes.status_code == 422
+        missing_user = await local.post(
+            "/v1/admin/break-glass",
+            json={"user_id": str(uuid.uuid4()), "reason": "Unknown user review"},
+            headers=operator,
+        )
+        assert missing_user.status_code == 404
+        assert missing_user.json()["type"].endswith("user-not-found")
 
         grant_resp = await local.post(
             "/v1/admin/break-glass",
             json={
-                "tenant_id": workspace,
+                "user_id": owner_user_id,
                 "reason": "Abuse report #42 needs note review",
                 "minutes": 30,
             },
@@ -295,7 +324,10 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
         grant = grant_resp.json()
         grant_id = grant["id"]
         assert grant["active"] is True
-        assert grant["tenant_name"] == "Personal"
+        assert grant["user_id"] == owner_user_id
+        assert grant["user_email"] == "bg-owner@example.test"
+        assert grant["user_name"] == "Break Glass Owner"
+        assert "tenant_id" not in grant
         assert grant["operator_email"] == ADMIN_EMAIL
         assert grant["expires_at"] > grant["created_at"]
 
@@ -303,12 +335,16 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
         assert listed.status_code == 200
         active = next(item for item in listed.json()["items"] if item["id"] == grant_id)
         assert active["active"] is True
+        assert active["user_email"] == "bg-owner@example.test"
 
         docs = await local.get(
             f"/v1/admin/break-glass/{grant_id}/documents", headers=operator
         )
         assert docs.status_code == 200, docs.text
-        assert [item["id"] for item in docs.json()["items"]] == [doc_id]
+        items = docs.json()["items"]
+        assert [item["id"] for item in items] == [doc_id]
+        assert items[0]["workspace_name"] == "Personal"
+        assert all(item["id"] != other_doc_id for item in items)
 
         detail = await local.get(
             f"/v1/admin/break-glass/{grant_id}/documents/{doc_id}", headers=operator
@@ -325,11 +361,15 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
         )
         assert denied.status_code == 403
 
-        # Unknown grant/document and cross-tenant documents are refused.
+        # Unknown grant/document and another user's document are refused.
         missing_doc = await local.get(
             f"/v1/admin/break-glass/{grant_id}/documents/{uuid.uuid4()}", headers=operator
         )
         assert missing_doc.status_code == 404
+        foreign_doc = await local.get(
+            f"/v1/admin/break-glass/{grant_id}/documents/{other_doc_id}", headers=operator
+        )
+        assert foreign_doc.status_code == 404
         missing_grant = await local.get(
             f"/v1/admin/break-glass/{uuid.uuid4()}/documents", headers=operator
         )
@@ -354,7 +394,11 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
 
         second = await local.post(
             "/v1/admin/break-glass",
-            json={"tenant_id": workspace, "reason": "Second review for expiry", "minutes": 5},
+            json={
+                "user_id": owner_user_id,
+                "reason": "Second review for expiry",
+                "minutes": 5,
+            },
             headers=operator,
         )
         second_id = second.json()["id"]
@@ -375,7 +419,8 @@ async def test_break_glass_grant_access_expiry_and_revoke(client, admin_engine) 
                 (
                     await conn.execute(
                         select(audit_events.c.action).where(
-                            audit_events.c.tenant_id == uuid.UUID(workspace)
+                            audit_events.c.actor_user_id.is_not(None),
+                            audit_events.c.action.like("operator.break_glass_%"),
                         )
                     )
                 )

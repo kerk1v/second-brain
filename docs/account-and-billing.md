@@ -44,18 +44,22 @@ owner.
 ## Global operator (cross-tenant)
 
 **Implemented (ADR 0039):** `users.is_operator`; `/v1/admin/tenants`,
-`/v1/admin/users`, `/v1/admin/audit`; `/admin` console (tenants with the
-owner's name/email, owner plan and per-workspace counts; the plan is assigned
-to the user, not the workspace, from the scrollable, searchable users list
-which shows each user's plan, owned workspaces and summed usage vs plan
-limits, with disable/enable and operator toggles; and a separate
-`/admin/audit` page for the audit log). Operators cannot disable
+`/v1/admin/users`, `/v1/admin/audit`; `/admin` console (the scrollable,
+searchable users list showing each user's plan, owned workspaces and summed
+usage vs plan limits, with plan assignment, disable/enable, operator toggles
+and break-glass; plan catalog; links to `/admin/workspaces`, `/admin/audit`
+and `/admin/support`). The `/admin/workspaces` page lists workspaces with the
+owner's name/email, owner plan and per-workspace counts and filters by owner;
+the `/admin/audit` page shows the audit log (ADR
+[0054](decisions/0054-admin-workspaces-page-and-user-break-glass.md)). Operators cannot disable
 or demote themselves; operator transactions use a transaction-local
 `app.operator` flag; the console shows metadata only. The operator account in
 the test deployment is `volker@kerkhoff.es`, bootstrapped from the sealed
 `secondbrain-accounts` secret; its credentials are kept only in the owner's
 gitignored `.local/admin-credentials.txt`. Break-glass content access is
-reason-bound, time-limited and audited (ADR 0042).
+user-targeted: an audited, reason-bound, time-limited grant from a user row
+lets the operator read that user's notes (documents authored by them or in
+workspaces they own) at `/admin/break-glass/{id}` (ADRs 0042, 0054).
 
 ## Plans, entitlements and billing (Stripe)
 

@@ -210,8 +210,10 @@ shipping-blocking defect and a security incident.
   tenant role) gives a small set of accounts an `/admin` console for tenant
   and user metadata, usage/quotas, plan overrides and feature flags. Operators
   do not read note content routinely; any content access requires an
-  explicit, time-limited, audited break-glass action. All operator actions
-  are written to `audit_events`.
+  explicit, time-limited, audited break-glass action targeted at a user,
+  covering documents authored by that user or in workspaces they own (ADR
+  [0054](decisions/0054-admin-workspaces-page-and-user-break-glass.md)). All
+  operator actions are written to `audit_events`.
 - **Billing:** Stripe Billing (Checkout, Customer Portal, signed idempotent
   webhooks) with Free/Pro/Team plans and a 14-day Pro trial; quotas are
   enforced server-side and downgrades never delete data. Stripe secrets are

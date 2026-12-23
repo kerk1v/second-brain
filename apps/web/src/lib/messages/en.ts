@@ -633,7 +633,7 @@ export const en = {
   "help.workspaceSwitch": "Switch between workspaces you belong to. Each workspace has its own notes and members.",
   "help.search": "Search notes by words or meaning. Filter by tag, space, dates or attachments.",
   "help.onboarding": "A short checklist for new workspaces. You can dismiss it at any time; it never blocks you.",
-  "help.adminBreakGlass": "Break-glass grants temporary read-only access to a workspace's notes for a specific support or abuse reason. Every use is audited and expires automatically.",
+  "help.adminBreakGlass": "Break-glass grants temporary read-only access to a user's notes across their workspaces for a specific support or abuse reason. Every use is audited and expires automatically.",
   "plan.free.label": "Free",
   "plan.free.description": "Small personal workspace with local features only.",
   "plan.pro.label": "Pro",
@@ -705,7 +705,7 @@ export const en = {
   "adminSupport.backToAdmin": "Back to operator console",
   "adminSupport.help": "Replies are visible to the sender in their workspace. Closing prevents further replies.",
   "breakglass.title": "Break-glass access",
-  "breakglass.subtitle": "Temporary, audited, read-only access to a workspace's notes for a specific support or abuse reason.",
+  "breakglass.subtitle": "Temporary, audited, read-only access to a user's notes across their workspaces for a specific support or abuse reason.",
   "breakglass.reason": "Reason",
   "breakglass.reasonPlaceholder": "Support ticket number or abuse report and why the content is needed",
   "breakglass.minutes": "Minutes",
@@ -721,8 +721,8 @@ export const en = {
   "breakglass.revokedDone": "Break-glass access revoked.",
   "breakglass.loadFailed": "Could not load break-glass data.",
   "breakglass.createFailed": "Could not grant break-glass access.",
-  "breakglass.documents": "Workspace notes (read only)",
-  "breakglass.empty": "No notes in this workspace.",
+  "breakglass.documents": "User notes (read only)",
+  "breakglass.empty": "No notes for this user.",
   "breakglass.back": "Back to operator console",
   "breakglass.notice": "You are viewing notes with temporary break-glass access. Every read is recorded in the audit log and access expires automatically.",
   "breakglass.select": "Choose a note to read it.",
@@ -935,6 +935,7 @@ export const en = {
   "admin.userPlanNamed": "Plan for {email}",
   "admin.userPlanUpdated": "User plan updated. It applies to all workspaces owned by this user.",
   "billing.accountLimitsLine": "Account limits across owned workspaces: {members} members · {documents} notes · {storage}",
+  "admin.workspacesSubtitle": "All workspaces with their owners, owner plan and per-workspace usage.",
 } as const;
 
 export type MessageKey = keyof typeof en;

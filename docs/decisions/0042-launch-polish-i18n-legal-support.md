@@ -70,6 +70,12 @@ The owner reviewed the pre-launch product and asked for:
 
 ### Break-glass access (support and abuse)
 
+> Updated by ADR [0054](0054-admin-workspaces-page-and-user-break-glass.md):
+> grants now target a user instead of a workspace (`user_id`, migration
+> `0020_break_glass_user_target`) and cover documents authored by that user or
+> in workspaces they own; the rest of this section describes the original
+> workspace-targeted implementation.
+
 - Migration `0012_phase6_support`: `break_glass_grants` (id, tenant_id,
   operator_user_id, reason, created_at, expires_at, revoked_at,
   last_used_at). Operators create a grant (reason ≥ 10 characters, duration

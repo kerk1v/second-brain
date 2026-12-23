@@ -57,7 +57,6 @@ async def test_tenant_tables_have_forced_rls_and_policies(admin_engine) -> None:
             "ai_stream_sessions",
             "workspace_invitations",
             "audit_events",
-            "break_glass_grants",
             "support_tickets",
             "support_messages",
             "attachment_summary_sessions",
@@ -142,7 +141,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0019_usage_distinct_members"
+    assert revision == "0020_break_glass_user_target"
 
 
 async def test_identity_schema_is_local_only(admin_engine) -> None:

@@ -42,8 +42,9 @@ describe("break-glass admin controls", () => {
         return json(
           {
             id: "g-1",
-            tenant_id: "ws-1",
-            tenant_name: "Personal",
+            user_id: "u-2",
+            user_email: "bg-owner@example.test",
+            user_name: "Break Glass Owner",
             operator_email: "volker@kerkhoff.es",
             reason: "Ticket 42 needs review",
             created_at: new Date().toISOString(),
@@ -59,7 +60,7 @@ describe("break-glass admin controls", () => {
     const onCreated = vi.fn();
     const onClose = vi.fn();
     const user = userEvent.setup();
-    wrap(<BreakGlassForm tenantId="ws-1" onClose={onClose} onCreated={onCreated} />);
+    wrap(<BreakGlassForm userId="u-2" onClose={onClose} onCreated={onCreated} />);
     await user.type(screen.getByLabelText("Reason"), "Ticket 42 needs review");
     await user.clear(screen.getByLabelText("Minutes"));
     await user.type(screen.getByLabelText("Minutes"), "30");
@@ -67,7 +68,7 @@ describe("break-glass admin controls", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(onClose).toHaveBeenCalled();
     expect(JSON.parse(calls[0].body as string)).toEqual({
-      tenant_id: "ws-1",
+      user_id: "u-2",
       reason: "Ticket 42 needs review",
       minutes: 30,
     });
@@ -86,8 +87,9 @@ describe("break-glass admin controls", () => {
             items: [
               {
                 id: "g-active",
-                tenant_id: "ws-1",
-                tenant_name: "Personal",
+                user_id: "u-2",
+                user_email: "bg-owner@example.test",
+                user_name: "Break Glass Owner",
                 operator_email: "volker@kerkhoff.es",
                 reason: "Abuse report 42",
                 created_at: new Date().toISOString(),
@@ -98,8 +100,9 @@ describe("break-glass admin controls", () => {
               },
               {
                 id: "g-old",
-                tenant_id: "ws-2",
-                tenant_name: "Team",
+                user_id: "u-3",
+                user_email: "other@example.test",
+                user_name: "Other User",
                 operator_email: "volker@kerkhoff.es",
                 reason: "Old review",
                 created_at: past,
@@ -119,8 +122,9 @@ describe("break-glass admin controls", () => {
     );
     const user = userEvent.setup();
     wrap(<BreakGlassGrants />);
-    expect(await screen.findByText("Personal · Active")).toBeInTheDocument();
-    expect(screen.getByText("Team · Expired")).toBeInTheDocument();
+    expect(await screen.findByText("bg-owner@example.test · Active")).toBeInTheDocument();
+    expect(screen.getByText("Break Glass Owner")).toBeInTheDocument();
+    expect(screen.getByText("other@example.test · Expired")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read notes" })).toHaveAttribute(
       "href",
       "/admin/break-glass/g-active",
@@ -137,8 +141,25 @@ describe("break-glass admin controls", () => {
       const url = String(input);
       if (url.endsWith("/v1/admin/break-glass/g-1/documents")) {
         return json({
-          grant: { id: "g-1", tenant_name: "Personal", reason: "Ticket 42", expires_at: future, active: true },
-          items: [{ id: "doc-1", title: "Private note", version: 2, updated_at: "2026-12-21T10:00:00Z" }],
+          grant: {
+            id: "g-1",
+            user_id: "u-2",
+            user_email: "bg-owner@example.test",
+            user_name: "Break Glass Owner",
+            reason: "Ticket 42",
+            expires_at: future,
+            active: true,
+          },
+          items: [
+            {
+              id: "doc-1",
+              title: "Private note",
+              version: 2,
+              updated_at: "2026-12-21T10:00:00Z",
+              workspace_id: "ws-1",
+              workspace_name: "Personal",
+            },
+          ],
         });
       }
       if (url.endsWith("/v1/admin/break-glass/g-1/documents/doc-1")) {
@@ -165,7 +186,9 @@ describe("break-glass admin controls", () => {
     const view = wrap(<BreakGlassView grantId="g-1" />);
     expect(await screen.findByText(/viewing notes with temporary break-glass access/)).toBeInTheDocument();
     expect(await screen.findByText(/Expires/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Private note" }));
+    expect(await screen.findByText(/Break Glass Owner \(bg-owner@example.test\)/)).toBeInTheDocument();
+    expect(screen.getByText("Personal")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Private note/ }));
     expect(await screen.findByText("Secret body text")).toBeInTheDocument();
     view.unmount();
 

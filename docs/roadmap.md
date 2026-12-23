@@ -355,8 +355,8 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
 - [x] Global operator: `is_operator` flag, `/v1/admin` API and `/admin`
   console (tenants, users, usage, plan/override changes, disable/enable,
   audit log); `audit_events`; operator bootstrap from sealed deployment
-  secret; audited, reason-bound, time-limited break-glass content access
-  (ADR 0042).
+  secret; audited, reason-bound, time-limited user-targeted break-glass
+  content access (ADRs 0042, 0054).
 - [x] Plans and entitlements engine: operator-managed plan catalog
   (`plan_catalog`) with limits, monthly and yearly prices, trial days and
   active flag; create/update/delete plans and user plan assignment in the
@@ -376,7 +376,8 @@ and decisions are in [account-and-billing.md](account-and-billing.md) and ADR
   banner, subprocessor list (mail server, Stripe, hosting, user-chosen AI
   providers) in ten languages; plan descriptions and UI info texts translated;
   user support inbox with operator reply page at `/admin/support`; audited,
-  reason-bound, time-limited break-glass read access to workspace notes;
+  reason-bound, time-limited user-targeted break-glass read access to a
+  user's notes across their workspaces; admin workspaces on `/admin/workspaces`;
   first-run onboarding checklist; localised hover/focus help.
 
 **Hardening and operations:**

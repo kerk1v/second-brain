@@ -11,7 +11,9 @@ import { useI18n } from "@/lib/i18n";
 
 interface Grant {
   id: string;
-  tenant_name: string;
+  user_id: string;
+  user_email: string;
+  user_name: string;
   reason: string;
   expires_at: string;
   active: boolean;
@@ -22,6 +24,8 @@ interface DocumentSummary {
   title: string;
   version: number;
   updated_at: string;
+  workspace_id: string | null;
+  workspace_name: string;
 }
 
 interface DocumentDetail {
@@ -72,7 +76,10 @@ export function BreakGlassView({ grantId }: { grantId: string }) {
         <h1 className="text-2xl font-semibold">{t("breakglass.title")}</h1>
         {grant ? (
           <p className="mt-1 text-sm text-muted-foreground">
-            {grant.tenant_name} ·{" "}
+            {grant.user_name
+              ? `${grant.user_name} (${grant.user_email})`
+              : grant.user_email}{" "}
+            ·{" "}
             {t("breakglass.expires", {
               date: new Date(grant.expires_at).toLocaleString(locale, {
                 dateStyle: "medium",
@@ -122,10 +129,15 @@ export function BreakGlassView({ grantId }: { grantId: string }) {
                       <Button
                         variant={selectedId === doc.id ? "default" : "ghost"}
                         size="sm"
-                        className="w-full justify-start"
+                        className="h-auto w-full flex-col items-start justify-start gap-0.5 py-1.5"
                         onClick={() => setSelectedId(doc.id)}
                       >
                         <span className="truncate">{doc.title.trim() || t("docs.untitled")}</span>
+                        {doc.workspace_name ? (
+                          <span className="truncate text-xs opacity-70">
+                            {doc.workspace_name}
+                          </span>
+                        ) : null}
                       </Button>
                     </li>
                   ))}

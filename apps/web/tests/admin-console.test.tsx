@@ -279,6 +279,28 @@ function setup(extraUsers: AdminUser[] = [], extraTenants: AdminTenant[] = []) {
       plans = plans.filter((plan) => plan.id !== id);
       return new Response(null, { status: 204 });
     }
+    if (url.endsWith("/v1/admin/break-glass") && method === "GET") {
+      return json({ items: [] });
+    }
+    if (url.endsWith("/v1/admin/break-glass") && method === "POST") {
+      const body = JSON.parse(init?.body as string);
+      return json(
+        {
+          id: "bg-1",
+          user_id: body.user_id,
+          user_email: "user@example.test",
+          user_name: "User",
+          operator_email: "volker@kerkhoff.es",
+          reason: body.reason,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 3600000).toISOString(),
+          revoked_at: null,
+          last_used_at: null,
+          active: true,
+        },
+        201,
+      );
+    }
     if (url.includes("/v1/admin/audit") && method === "GET") {
       return json({
         items: [
@@ -317,28 +339,61 @@ afterEach(() => {
 });
 
 describe("AdminConsole", () => {
-  it("lists tenants and users and links to the separate audit page", async () => {
+  it("lists users and links to workspaces and the separate audit page", async () => {
     setup();
     expect(await screen.findByText("volker@kerkhoff.es · operator")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "personal-abcd1234 · Owner: volker (volker@kerkhoff.es) · Owner plan: Free · active · 1 members · 12 notes · 0 B",
-      ),
-    ).toBeInTheDocument();
     expect(screen.getByLabelText("Plan for volker@kerkhoff.es")).toHaveValue("free");
     expect(
       screen.getByText(
         "volker · Owns 2 workspaces · 2/1 members · 12/500 notes · 1 KB/100.0 MB",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Workspaces" })).toHaveAttribute(
+      "href",
+      "/admin/workspaces",
+    );
     expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute(
       "href",
       "/admin/audit",
     );
+    // The workspace list lives on its own page.
+    expect(screen.queryByText("personal-abcd1234")).not.toBeInTheDocument();
     expect(screen.queryByText("operator.tenant_updated")).not.toBeInTheDocument();
     expect(await screen.findByText("Plans, limits and pricing")).toBeInTheDocument();
     expect(screen.getByText("Monthly $8.00 · Yearly $80.00")).toBeInTheDocument();
     expect(screen.getAllByText("16.7% cheaper yearly").length).toBeGreaterThan(0);
+  });
+
+  it("grants break-glass access from a user row", async () => {
+    const { calls } = setup();
+    const user = userEvent.setup();
+    await screen.findByText("volker@kerkhoff.es · operator");
+    const button = screen.getByRole("button", {
+      name: "Break-glass access: user@example.test",
+    });
+    await user.click(button);
+    await user.type(
+      screen.getByPlaceholderText(
+        "Support ticket number or abuse report and why the content is needed",
+      ),
+      "Abuse report 42 needs review",
+    );
+    await user.click(screen.getByRole("button", { name: "Grant access" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.method === "POST" && c.url.endsWith("/v1/admin/break-glass"),
+        ),
+      ).toBe(true),
+    );
+    const post = calls.find(
+      (c) => c.method === "POST" && c.url.endsWith("/v1/admin/break-glass"),
+    );
+    expect(JSON.parse(post?.body as string)).toMatchObject({
+      user_id: "u-2",
+      reason: "Abuse report 42 needs review",
+    });
+    expect(screen.queryByRole("button", { name: "Break-glass access: Personal" })).not.toBeInTheDocument();
   });
 
   it("shows ten users per page in a scrollable, searchable list", async () => {
@@ -599,37 +654,4 @@ describe("AdminConsole", () => {
     );
   });
 
-  it("filters the workspace list by workspace owner", async () => {
-    const secondTenant: AdminTenant = {
-      ...tenant,
-      id: "t-2",
-      name: "Team Workspace",
-      slug: "team-1234abcd",
-      owner_id: "u-2",
-      owner_name: "User",
-      owner_email: "user@example.test",
-      usage: { members: 3, documents: 7, storage_bytes: 0 },
-    };
-    setup([], [secondTenant]);
-    const user = userEvent.setup();
-    await screen.findByText("volker@kerkhoff.es · operator");
-    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
-    const select = screen.getByLabelText("Owner");
-    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
-      "All owners",
-      "User · user@example.test",
-      "volker · volker@kerkhoff.es",
-    ]);
-    await user.selectOptions(select, "u-2");
-    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
-    expect(screen.queryByText("Personal")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "team-1234abcd · Owner: User (user@example.test) · Owner plan: Free · active · 3 members · 7 notes · 0 B",
-      ),
-    ).toBeInTheDocument();
-    await user.selectOptions(select, "");
-    expect(screen.getByText("Personal")).toBeInTheDocument();
-    expect(screen.getByText("Team Workspace")).toBeInTheDocument();
-  });
 });

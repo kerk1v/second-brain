@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, or_, select, update
 
 from app.accounts.admin import require_operator
 from app.accounts.audit import record_audit
@@ -14,22 +14,23 @@ from app.auth.dependencies import get_engine
 from app.auth.principal import Principal
 from app.errors import ProblemException
 from app.ids import new_uuid7
-from app.models import break_glass_grants, documents, tenants, users
+from app.models import break_glass_grants, documents, memberships, tenants, users
 from app.tenancy import operator_transaction
 
 router = APIRouter(prefix="/v1/admin/break-glass", tags=["break-glass"])
 
 
 class GrantCreate(BaseModel):
-    tenant_id: uuid.UUID
+    user_id: uuid.UUID
     reason: str = Field(min_length=10, max_length=1000)
     minutes: int = Field(default=60, ge=5, le=240)
 
 
 class GrantOut(BaseModel):
     id: uuid.UUID
-    tenant_id: uuid.UUID
-    tenant_name: str = ""
+    user_id: uuid.UUID
+    user_email: str = ""
+    user_name: str = ""
     operator_user_id: uuid.UUID
     operator_email: str = ""
     reason: str
@@ -49,6 +50,8 @@ class BreakGlassDocumentSummary(BaseModel):
     title: str
     version: int
     updated_at: datetime
+    workspace_id: uuid.UUID | None = None
+    workspace_name: str = ""
 
 
 class BreakGlassDocumentList(BaseModel):
@@ -67,14 +70,6 @@ class BreakGlassDocumentDetail(BaseModel):
     created_at: datetime
 
 
-def _is_active(row: Any, now: datetime) -> bool:
-    return (
-        row.get("revoked_at") is None
-        and row["expires_at"] > now
-        and row.get("operator_user_id") == row.get("_caller_id", row.get("operator_user_id"))
-    )
-
-
 def _grant_out(row: Any, *, caller_id: uuid.UUID | None = None) -> GrantOut:
     now = datetime.now(UTC)
     active = (
@@ -84,8 +79,9 @@ def _grant_out(row: Any, *, caller_id: uuid.UUID | None = None) -> GrantOut:
     )
     return GrantOut(
         id=row["id"],
-        tenant_id=row["tenant_id"],
-        tenant_name=row.get("tenant_name") or "",
+        user_id=row["user_id"],
+        user_email=row.get("user_email") or "",
+        user_name=row.get("user_name") or "",
         operator_user_id=row["operator_user_id"],
         operator_email=row.get("operator_email") or "",
         reason=row["reason"],
@@ -97,23 +93,26 @@ def _grant_out(row: Any, *, caller_id: uuid.UUID | None = None) -> GrantOut:
     )
 
 
+def _grant_select():  # noqa: ANN202
+    target_user = users.alias("target_user")
+    operator_user = users.alias("operator_user")
+    return (
+        select(
+            break_glass_grants,
+            target_user.c.email.label("user_email"),
+            target_user.c.display_name.label("user_name"),
+            operator_user.c.email.label("operator_email"),
+        )
+        .select_from(
+            break_glass_grants.join(target_user, break_glass_grants.c.user_id == target_user.c.id)
+            .join(operator_user, break_glass_grants.c.operator_user_id == operator_user.c.id)
+        )
+    )
+
+
 async def _fetch_grant(conn, grant_id: uuid.UUID) -> Any:  # noqa: ANN001
     row = (
-        (
-            await conn.execute(
-                select(
-                    break_glass_grants,
-                    tenants.c.name.label("tenant_name"),
-                    users.c.email.label("operator_email"),
-                )
-                .select_from(
-                    break_glass_grants.join(
-                        tenants, break_glass_grants.c.tenant_id == tenants.c.id
-                    ).join(users, break_glass_grants.c.operator_user_id == users.c.id)
-                )
-                .where(break_glass_grants.c.id == grant_id)
-            )
-        )
+        (await conn.execute(_grant_select().where(break_glass_grants.c.id == grant_id)))
         .mappings()
         .first()
     )
@@ -136,6 +135,19 @@ async def _require_active_grant(
     return row
 
 
+def _user_documents_where(user_id: uuid.UUID):  # noqa: ANN202
+    """Documents belonging to a user: authored by them or in workspaces they own."""
+    owned_workspace = select(memberships.c.tenant_id).where(
+        memberships.c.user_id == user_id,
+        memberships.c.role == "owner",
+        memberships.c.status == "active",
+    )
+    return (
+        documents.c.deleted_at.is_(None),
+        or_(documents.c.created_by == user_id, documents.c.tenant_id.in_(owned_workspace)),
+    )
+
+
 @router.get("", response_model=GrantList)
 async def list_grants(
     request: Request,
@@ -146,16 +158,7 @@ async def list_grants(
         rows = (
             (
                 await conn.execute(
-                    select(
-                        break_glass_grants,
-                        tenants.c.name.label("tenant_name"),
-                        users.c.email.label("operator_email"),
-                    )
-                    .select_from(
-                        break_glass_grants.join(
-                            tenants, break_glass_grants.c.tenant_id == tenants.c.id
-                        ).join(users, break_glass_grants.c.operator_user_id == users.c.id)
-                    )
+                    _grant_select()
                     .order_by(break_glass_grants.c.created_at.desc())
                     .limit(100)
                 )
@@ -182,17 +185,20 @@ async def create_grant(
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=payload.minutes)
     async with operator_transaction(engine, principal.user_id) as conn:
-        tenant = (
+        target = (
             await conn.execute(
-                select(tenants.c.id, tenants.c.name).where(tenants.c.id == payload.tenant_id)
+                select(users.c.id, users.c.email, users.c.display_name).where(
+                    users.c.id == payload.user_id,
+                    users.c.deleted_at.is_(None),
+                )
             )
         ).first()
-        if tenant is None:
-            raise ProblemException(404, "tenant-not-found", "Workspace not found")
+        if target is None:
+            raise ProblemException(404, "user-not-found", "User not found")
         await conn.execute(
             insert(break_glass_grants).values(
                 id=grant_id,
-                tenant_id=payload.tenant_id,
+                user_id=payload.user_id,
                 operator_user_id=principal.user_id,
                 reason=reason[:1000],
                 created_at=now,
@@ -201,12 +207,17 @@ async def create_grant(
         )
         await record_audit(
             conn,
-            tenant_id=payload.tenant_id,
+            tenant_id=None,
             actor_user_id=principal.user_id,
             action="operator.break_glass_granted",
             target_type="break_glass_grant",
             target_id=str(grant_id),
-            metadata={"reason": reason[:200], "minutes": payload.minutes},
+            metadata={
+                "user_id": str(payload.user_id),
+                "user_email": target[1],
+                "reason": reason[:200],
+                "minutes": payload.minutes,
+            },
         )
         row = await _fetch_grant(conn, grant_id)
     return _grant_out(row, caller_id=principal.user_id)
@@ -231,11 +242,15 @@ async def revoke_grant(
             )
             await record_audit(
                 conn,
-                tenant_id=row["tenant_id"],
+                tenant_id=None,
                 actor_user_id=principal.user_id,
                 action="operator.break_glass_revoked",
                 target_type="break_glass_grant",
                 target_id=str(grant_id),
+                metadata={
+                    "user_id": str(row["user_id"]),
+                    "user_email": row.get("user_email") or "",
+                },
             )
         refreshed = await _fetch_grant(conn, grant_id)
     return _grant_out(refreshed, caller_id=principal.user_id)
@@ -258,11 +273,11 @@ async def list_grant_documents(
                         documents.c.title,
                         documents.c.version,
                         documents.c.updated_at,
+                        documents.c.tenant_id,
+                        tenants.c.name.label("workspace_name"),
                     )
-                    .where(
-                        documents.c.tenant_id == grant["tenant_id"],
-                        documents.c.deleted_at.is_(None),
-                    )
+                    .select_from(documents.join(tenants, documents.c.tenant_id == tenants.c.id))
+                    .where(*_user_documents_where(grant["user_id"]))
                     .order_by(documents.c.updated_at.desc())
                     .limit(100)
                 )
@@ -277,12 +292,16 @@ async def list_grant_documents(
         )
         await record_audit(
             conn,
-            tenant_id=grant["tenant_id"],
+            tenant_id=None,
             actor_user_id=principal.user_id,
             action="operator.break_glass_read",
             target_type="break_glass_grant",
             target_id=str(grant_id),
-            metadata={"operation": "list_documents", "count": len(rows)},
+            metadata={
+                "operation": "list_documents",
+                "count": len(rows),
+                "user_id": str(grant["user_id"]),
+            },
         )
     return BreakGlassDocumentList(
         grant=_grant_out(grant, caller_id=principal.user_id),
@@ -292,6 +311,8 @@ async def list_grant_documents(
                 title=row["title"],
                 version=row["version"],
                 updated_at=row["updated_at"],
+                workspace_id=row["tenant_id"],
+                workspace_name=row.get("workspace_name") or "",
             )
             for row in rows
         ],
@@ -315,8 +336,7 @@ async def read_grant_document(
                 await conn.execute(
                     select(documents).where(
                         documents.c.id == document_id,
-                        documents.c.tenant_id == grant["tenant_id"],
-                        documents.c.deleted_at.is_(None),
+                        *_user_documents_where(grant["user_id"]),
                     )
                 )
             )
@@ -332,7 +352,7 @@ async def read_grant_document(
         )
         await record_audit(
             conn,
-            tenant_id=grant["tenant_id"],
+            tenant_id=row["tenant_id"],
             actor_user_id=principal.user_id,
             action="operator.break_glass_read",
             target_type="document",
@@ -340,6 +360,7 @@ async def read_grant_document(
             metadata={
                 "operation": "read_document",
                 "grant_id": str(grant_id),
+                "user_id": str(grant["user_id"]),
                 "reason": grant["reason"][:200],
             },
         )

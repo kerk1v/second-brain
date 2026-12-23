@@ -14,7 +14,7 @@ import {
 } from "@/components/break-glass-admin";
 import { LanguageSelect } from "@/components/language-select";
 import { useI18n } from "@/lib/i18n";
-import type { AdminPlan, AdminTenant, AdminUser } from "@/lib/types";
+import type { AdminPlan, AdminUser } from "@/lib/types";
 
 const USERS_PAGE_SIZE = 10;
 
@@ -53,15 +53,10 @@ export function AdminConsole() {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [grantTenantId, setGrantTenantId] = useState<string | null>(null);
+  const [grantUserId, setGrantUserId] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [userOffset, setUserOffset] = useState(0);
-  const [ownerFilter, setOwnerFilter] = useState("");
 
-  const tenantsQuery = useQuery({
-    queryKey: ["admin-tenants"],
-    queryFn: () => apiFetch<{ items: AdminTenant[] }>("/v1/admin/tenants"),
-  });
   const usersQuery = useQuery({
     queryKey: ["admin-users", userSearch, userOffset],
     queryFn: () => {
@@ -79,7 +74,6 @@ export function AdminConsole() {
   });
 
   async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: ["admin-tenants"] });
     await queryClient.invalidateQueries({ queryKey: ["admin-users"] });
     await queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
   }
@@ -111,24 +105,6 @@ export function AdminConsole() {
     },
   });
 
-  const tenants = tenantsQuery.data?.items ?? [];
-  const owners = Array.from(
-    new Map(
-      tenants
-        .filter((tenant) => tenant.owner_id)
-        .map((tenant) => [
-          tenant.owner_id as string,
-          {
-            id: tenant.owner_id as string,
-            name: tenant.owner_name || tenant.owner_email || (tenant.owner_id as string),
-            email: tenant.owner_email ?? "",
-          },
-        ]),
-    ).values(),
-  ).sort((a, b) => a.name.localeCompare(b.name));
-  const visibleTenants = ownerFilter
-    ? tenants.filter((tenant) => tenant.owner_id === ownerFilter)
-    : tenants;
   const users = usersQuery.data?.items ?? [];
   const usersTotal =
     usersQuery.data?.total ??
@@ -137,7 +113,6 @@ export function AdminConsole() {
   const usersTo = Math.min(userOffset + USERS_PAGE_SIZE, usersTotal);
   const plans = plansQuery.data?.items ?? [];
   const planOptions = plans.filter((plan) => plan.is_active || plan.id === "free");
-  const planLabel = new Map(plans.map((plan) => [plan.id, plan.label]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -147,6 +122,12 @@ export function AdminConsole() {
           <p className="mt-1 text-sm text-muted-foreground">{t("admin.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/admin/workspaces"
+            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {t("admin.tenants")}
+          </Link>
           <Link
             href="/admin/audit"
             className="text-sm font-medium text-primary underline-offset-4 hover:underline"
@@ -188,104 +169,6 @@ export function AdminConsole() {
           setError(value);
         }}
       />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("admin.tenants")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {tenantsQuery.isLoading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("common.loading")}
-            </p>
-          ) : null}
-          {tenantsQuery.isError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {t("admin.loadFailed")}
-            </p>
-          ) : null}
-          <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>{t("admin.ownerFilter")}</span>
-            <select
-              aria-label={t("admin.ownerFilter")}
-              value={ownerFilter}
-              onChange={(event) => setOwnerFilter(event.target.value)}
-              className="h-8 rounded-md border border-border bg-card px-2 text-sm"
-            >
-              <option value="">{t("admin.allOwners")}</option>
-              {owners.map((owner) => (
-                <option key={owner.id} value={owner.id}>
-                  {owner.email ? `${owner.name} · ${owner.email}` : owner.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {visibleTenants.length === 0 && tenants.length > 0 ? (
-            <p className="text-sm text-muted-foreground">{t("admin.noWorkspacesForOwner")}</p>
-          ) : null}
-          <ul className="flex flex-col divide-y divide-border">
-            {visibleTenants.map((tenant) => (
-              <li key={tenant.id} className="flex flex-col py-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-medium">{tenant.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {tenant.slug}
-                      {tenant.owner_name
-                        ? ` · ${
-                            tenant.owner_email
-                              ? t("admin.ownerWithEmail", {
-                                  name: tenant.owner_name,
-                                  email: tenant.owner_email,
-                                })
-                              : t("admin.ownerName", { name: tenant.owner_name })
-                          }`
-                        : ""}{" "}
-                      ·{" "}
-                      {t("admin.workspacePlanLabel", {
-                        plan: planLabel.get(tenant.plan) ?? tenant.plan_label,
-                      })}{" "}
-                      · {tenant.subscription_status} ·{" "}
-                      {t("admin.workspaceUsageLine", {
-                        members: tenant.usage.members,
-                        documents: tenant.usage.documents,
-                        storage: formatBytes(tenant.usage.storage_bytes),
-                      })}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`${t("breakglass.title")}: ${tenant.name}`}
-                      aria-expanded={grantTenantId === tenant.id}
-                      onClick={() =>
-                        setGrantTenantId((current) =>
-                          current === tenant.id ? null : tenant.id,
-                        )
-                      }
-                    >
-                      {t("breakglass.title")}
-                    </Button>
-                  </span>
-                </div>
-                {grantTenantId === tenant.id ? (
-                  <BreakGlassForm
-                    tenantId={tenant.id}
-                    onClose={() => setGrantTenantId(null)}
-                    onCreated={(value) => {
-                      setError(null);
-                      setMessage(value);
-                    }}
-                  />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-
-      <BreakGlassGrants />
 
       <Card>
         <CardHeader>
@@ -338,8 +221,9 @@ export function AdminConsole() {
               return (
                 <li
                   key={user.id}
-                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                  className="flex shrink-0 flex-col gap-2 px-3 py-2 text-sm"
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">
                       {user.email}
@@ -418,7 +302,31 @@ export function AdminConsole() {
                     >
                       {disabled ? t("admin.enableUser") : t("admin.disableUser")}
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`${t("breakglass.title")}: ${user.email}`}
+                      aria-expanded={grantUserId === user.id}
+                      onClick={() =>
+                        setGrantUserId((current) =>
+                          current === user.id ? null : user.id,
+                        )
+                      }
+                    >
+                      {t("breakglass.title")}
+                    </Button>
                   </span>
+                  </div>
+                  {grantUserId === user.id ? (
+                    <BreakGlassForm
+                      userId={user.id}
+                      onClose={() => setGrantUserId(null)}
+                      onCreated={(value) => {
+                        setError(null);
+                        setMessage(value);
+                      }}
+                    />
+                  ) : null}
                 </li>
               );
             })}
@@ -447,6 +355,8 @@ export function AdminConsole() {
           </div>
         </CardContent>
       </Card>
+
+      <BreakGlassGrants />
     </div>
   );
 }

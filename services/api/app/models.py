@@ -124,14 +124,15 @@ break_glass_grants = Table(
     "break_glass_grants",
     metadata,
     Column("id", UUID(as_uuid=True), primary_key=True),
-    Column("tenant_id", UUID(as_uuid=True), nullable=False),
+    Column("user_id", UUID(as_uuid=True), nullable=False),
     Column("operator_user_id", UUID(as_uuid=True), nullable=False),
     Column("reason", Text, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("revoked_at", DateTime(timezone=True), nullable=True),
     Column("last_used_at", DateTime(timezone=True), nullable=True),
-    UniqueConstraint("tenant_id", "id", name="break_glass_grants_tenant_id_id_key"),
+    ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
+    Index("break_glass_grants_user_idx", "user_id", "expires_at"),
 )
 
 support_tickets = Table(

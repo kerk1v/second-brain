@@ -12,8 +12,9 @@ import { useI18n } from "@/lib/i18n";
 
 interface Grant {
   id: string;
-  tenant_id: string;
-  tenant_name: string;
+  user_id: string;
+  user_email: string;
+  user_name: string;
   operator_email: string;
   reason: string;
   created_at: string;
@@ -32,11 +33,11 @@ function errorDetail(error: unknown, fallback: string): string {
 }
 
 export function BreakGlassForm({
-  tenantId,
+  userId,
   onClose,
   onCreated,
 }: {
-  tenantId: string;
+  userId: string;
   onClose: () => void;
   onCreated: (message: string) => void;
 }) {
@@ -51,7 +52,7 @@ export function BreakGlassForm({
       apiFetch<Grant>("/v1/admin/break-glass", {
         method: "POST",
         body: JSON.stringify({
-          tenant_id: tenantId,
+          user_id: userId,
           reason: reason.trim(),
           minutes: Number(minutes),
         }),
@@ -189,8 +190,11 @@ export function BreakGlassGrants() {
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium">
-                    {grant.tenant_name} · {status}
+                    {grant.user_email} · {status}
                   </span>
+                  {grant.user_name ? (
+                    <span className="text-xs text-muted-foreground">{grant.user_name}</span>
+                  ) : null}
                   <span className="text-xs text-muted-foreground">{grant.reason}</span>
                   <span className="text-xs text-muted-foreground">
                     {t("breakglass.expires", {
