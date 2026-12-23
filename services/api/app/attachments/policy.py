@@ -79,8 +79,15 @@ EXTENSION_MIME_TYPES: dict[str, str] = {
 
 GENERIC_CONTENT_TYPES = frozenset({"", "application/octet-stream"})
 
-# Types that preview generation understands.
-IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+# Types that preview generation understands (Pillow decodes all of these).
+IMAGE_MIME_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/avif",
+    "image/bmp",
+}
 # Types safe to serve inline from the app origin.
 INLINE_IMAGE_MIME_TYPES = IMAGE_MIME_TYPES | {"image/avif", "image/bmp"}
 INLINE_DISPLAY_MIME_TYPES = INLINE_IMAGE_MIME_TYPES | {"application/pdf"}

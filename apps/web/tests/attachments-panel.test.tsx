@@ -283,6 +283,16 @@ describe("AttachmentsPanel document summaries", () => {
       "src",
       "/api/backend/v1/workspaces/ws-1/attachments/att-img/preview",
     );
+    // Thumbnails keep their intrinsic aspect ratio: never stretched by the
+    // column flex container and never cropped by object-cover.
+    expect(preview).toHaveClass("max-h-48");
+    expect(preview).toHaveClass("h-auto");
+    expect(preview).toHaveClass("w-auto");
+    expect(preview).toHaveClass("max-w-full");
+    expect(preview).toHaveClass("self-start");
+    expect(preview).toHaveClass("object-contain");
+    expect(preview).not.toHaveClass("w-full");
+    expect(preview).not.toHaveClass("object-cover");
     for (const link of screen.getAllByRole("link", { name: "Download" })) {
       expect(link.getAttribute("href")).not.toMatch(/^https?:/);
     }

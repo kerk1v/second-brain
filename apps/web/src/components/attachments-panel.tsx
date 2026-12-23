@@ -206,7 +206,7 @@ export function AttachmentsPanel({
                       : attachmentContentUrl(workspace.id, attachment.id)
                   }
                   alt={attachment.filename}
-                  className="max-h-48 w-auto rounded-md border border-border"
+                  className="h-auto max-h-48 w-auto max-w-full self-start rounded-md border border-border object-contain"
                 />
               ) : null}
               {attachment.summarizable && attachment.status === "ready" ? (

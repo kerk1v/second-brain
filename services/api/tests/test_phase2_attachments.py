@@ -45,11 +45,33 @@ async def _setup(client, admin_engine, email="att@example.test", role="owner"):
     return user_id, tenant_id, headers, doc.json()["id"]
 
 
+def _image_bytes(fmt: str = "PNG", width: int = 1024, height: int = 512) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (width, height), color=(20, 120, 220)).save(output, format=fmt)
+    return output.getvalue()
+
+
 def test_make_preview_resizes_image() -> None:
     preview = make_preview(_png_bytes(1024, 512))
     with Image.open(io.BytesIO(preview)) as image:
         assert image.size == (512, 256)
         assert image.format == "PNG"
+
+
+def test_make_preview_keeps_portrait_ratio_and_applies_exif_orientation() -> None:
+    with Image.open(io.BytesIO(make_preview(_png_bytes(512, 1024)))) as portrait:
+        assert portrait.size == (256, 512)
+
+    # A landscape JPEG stored with EXIF orientation 6 displays as portrait
+    # after rotate 90 CW; the thumbnail must follow the displayed orientation.
+    output = io.BytesIO()
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (1024, 512), color=(20, 120, 220)).save(
+        output, format="JPEG", exif=exif
+    )
+    with Image.open(io.BytesIO(make_preview(output.getvalue()))) as oriented:
+        assert oriented.size == (256, 512)
 
 
 async def test_upload_list_preview_delete_flow(client, admin_engine, app) -> None:
@@ -83,7 +105,16 @@ async def test_upload_list_preview_delete_flow(client, admin_engine, app) -> Non
     # No object-storage URLs are exposed to the browser.
     assert "download_url" not in att
     assert "preview_url" not in att
-    assert att["has_preview"] is False
+    # The thumbnail is generated during upload and stored next to the original.
+    assert att["has_preview"] is True
+    preview_key = f"tenant/{tenant_id}/attachments/{attachment_id}/previews/512.png"
+    assert preview_key in storage.objects
+    preview_bytes, preview_type = storage.objects[preview_key]
+    assert preview_type == "image/png"
+    assert preview_bytes != data
+    with Image.open(io.BytesIO(preview_bytes)) as preview_image:
+        assert preview_image.size == (512, 256)
+        assert preview_image.format == "PNG"
 
     async with admin_engine.connect() as conn:
         events = (
@@ -101,18 +132,10 @@ async def test_upload_list_preview_delete_flow(client, admin_engine, app) -> Non
     assert events[0]["event_type"] == "attachment.ready"
     assert events[0]["payload"]["attachment_id"] == attachment_id
 
-    # Preview activity generates and stores a resized preview served via the API.
-    no_preview = await client.get(f"{base}/{attachment_id}/preview", headers=headers)
-    assert no_preview.status_code == 404
-    result = await generate_attachment_preview(app.state.engine, storage, tenant_id, attachment_id)
-    assert result == {"status": "generated"}
+    # The preview is served immediately after upload via the API proxy.
     detail = await client.get(f"{base}/{attachment_id}", headers=headers)
     assert detail.status_code == 200
     assert detail.json()["has_preview"] is True
-    preview_key = f"tenant/{tenant_id}/attachments/{attachment_id}/previews/512.png"
-    assert preview_key in storage.objects
-    with Image.open(io.BytesIO(storage.objects[preview_key][0])) as preview_image:
-        assert preview_image.size == (512, 256)
     preview = await client.get(f"{base}/{attachment_id}/preview", headers=headers)
     assert preview.status_code == 200
     assert preview.headers["content-type"] == "image/png"
@@ -139,6 +162,108 @@ async def test_upload_list_preview_delete_flow(client, admin_engine, app) -> Non
     assert (await client.get(f"{base}/{attachment_id}", headers=headers)).status_code == 404
     assert (await client.get(base, headers=headers)).json() == []
     _ = user_id
+
+
+async def test_upload_stores_thumbnail_for_bmp_and_skips_broken_images(
+    client, admin_engine, app
+) -> None:
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    _, tenant_id, headers, _ = await _setup(client, admin_engine)
+    base = f"/v1/workspaces/{tenant_id}/attachments"
+
+    bmp = await api_upload(
+        client,
+        base,
+        headers,
+        filename="design.bmp",
+        data=_image_bytes("BMP", 800, 400),
+        content_type="image/bmp",
+    )
+    assert bmp.status_code == 201, bmp.text
+    body = bmp.json()
+    assert body["has_preview"] is True
+    bmp_preview_key = f"tenant/{tenant_id}/attachments/{body['id']}/previews/512.png"
+    with Image.open(io.BytesIO(storage.objects[bmp_preview_key][0])) as image:
+        assert image.size == (512, 256)
+
+    # A damaged image still uploads as a file, but no thumbnail is stored and
+    # the activity reports failure instead of retrying forever.
+    broken = await api_upload(
+        client,
+        base,
+        headers,
+        filename="broken.png",
+        data=b"not an image",
+        content_type="image/png",
+    )
+    assert broken.status_code == 201, broken.text
+    broken_body = broken.json()
+    assert broken_body["status"] == "ready"
+    assert broken_body["has_preview"] is False
+    broken_preview_key = f"tenant/{tenant_id}/attachments/{broken_body['id']}/previews/512.png"
+    assert broken_preview_key not in storage.objects
+    result = await generate_attachment_preview(
+        app.state.engine, storage, tenant_id, broken_body["id"]
+    )
+    assert result == {"status": "failed"}
+    assert broken_preview_key not in storage.objects
+
+    # Non-images never get thumbnails.
+    text = await api_upload(
+        client, base, headers, filename="notes.txt", data=b"hello", content_type="text/plain"
+    )
+    assert text.status_code == 201, text.text
+    assert text.json()["has_preview"] is False
+    assert await generate_attachment_preview(
+        app.state.engine, storage, tenant_id, text.json()["id"]
+    ) == {"status": "skipped"}
+
+
+async def test_preview_activity_backfills_images_uploaded_before_thumbnails(
+    client, admin_engine, app
+) -> None:
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    _, tenant_id, headers, _ = await _setup(client, admin_engine)
+    base = f"/v1/workspaces/{tenant_id}/attachments"
+    uploaded = await api_upload(
+        client,
+        base,
+        headers,
+        filename="legacy.png",
+        data=_png_bytes(1024, 512),
+        content_type="image/png",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    attachment_id = uploaded.json()["id"]
+    preview_key = f"tenant/{tenant_id}/attachments/{attachment_id}/previews/512.png"
+
+    # Simulate an attachment stored before upload-time thumbnails existed.
+    storage.objects.pop(preview_key, None)
+    async with admin_engine.begin() as conn:
+        await conn.execute(
+            attachments_table.update()
+            .where(attachments_table.c.id == uuid.UUID(attachment_id))
+            .values(preview_key=None)
+        )
+    assert (
+        await client.get(f"{base}/{attachment_id}/preview", headers=headers)
+    ).status_code == 404
+
+    result = await generate_attachment_preview(
+        app.state.engine, storage, tenant_id, attachment_id
+    )
+    assert result == {"status": "generated"}
+    assert preview_key in storage.objects
+    detail = await client.get(f"{base}/{attachment_id}", headers=headers)
+    assert detail.json()["has_preview"] is True
+    preview = await client.get(f"{base}/{attachment_id}/preview", headers=headers)
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "image/png"
+    assert await generate_attachment_preview(
+        app.state.engine, storage, tenant_id, attachment_id
+    ) == {"status": "exists"}
 
 
 async def test_upload_validation_and_quota(client, admin_engine, app, monkeypatch) -> None:

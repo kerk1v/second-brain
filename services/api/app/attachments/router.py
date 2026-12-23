@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -15,13 +16,16 @@ from app.attachments.extract import is_summarizable_content_type
 from app.attachments.policy import (
     ACTIVE_CONTENT_MIME_TYPES,
     ALLOWED_MIME_TYPES,
+    IMAGE_MIME_TYPES,
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
     fold_ascii,
+    preview_s3_key,
     resolve_content_type,
     sanitize_display_filename,
     sanitize_filename,
 )
+from app.attachments.preview import make_preview
 from app.attachments.storage import StorageLike
 from app.auth.dependencies import authorize_workspace, get_engine, get_principal
 from app.auth.principal import Principal
@@ -32,6 +36,7 @@ from app.models import attachments, documents
 from app.tenancy import tenant_transaction
 
 router = APIRouter(prefix="/v1/workspaces/{tenant_id}/attachments", tags=["attachments"])
+logger = logging.getLogger("second_brain.attachments")
 
 
 class AttachmentOut(BaseModel):
@@ -203,6 +208,23 @@ async def upload_attachment(
             )
         raise
 
+    preview_key: str | None = None
+    if content_type in IMAGE_MIME_TYPES:
+        candidate_key = preview_s3_key(str(tenant_id), str(attachment_id))
+        try:
+            preview_data = await asyncio.to_thread(make_preview, data)
+            await asyncio.to_thread(
+                storage.put_object, candidate_key, preview_data, "image/png"
+            )
+        except Exception:
+            logger.warning(
+                "failed to generate upload thumbnail for attachment %s",
+                attachment_id,
+                exc_info=True,
+            )
+        else:
+            preview_key = candidate_key
+
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         updated = (
             (
@@ -216,6 +238,7 @@ async def upload_attachment(
                     .values(
                         status="ready",
                         sha256=hashlib.sha256(data).hexdigest(),
+                        preview_key=preview_key,
                         updated_at=func.now(),
                     )
                     .returning(attachments)

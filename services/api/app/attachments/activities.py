@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 
 from sqlalchemy import func, select, update
@@ -10,6 +11,8 @@ from app.attachments.preview import make_preview
 from app.attachments.storage import StorageLike
 from app.models import attachments
 from app.tenancy import tenant_transaction
+
+logger = logging.getLogger("second_brain.attachments")
 
 
 async def generate_attachment_preview(
@@ -40,10 +43,16 @@ async def generate_attachment_preview(
             return {"status": "skipped"}
         if row["preview_key"]:
             return {"status": "exists"}
-        data, _ = storage.get_object(row["s3_key"])
-        preview = make_preview(data)
         key = preview_s3_key(str(tid), str(aid))
-        storage.put_object(key, preview, "image/png")
+        try:
+            data, _ = storage.get_object(row["s3_key"])
+            preview = make_preview(data)
+            storage.put_object(key, preview, "image/png")
+        except Exception:
+            logger.warning(
+                "preview generation failed for attachment %s", attachment_id, exc_info=True
+            )
+            return {"status": "failed"}
         await conn.execute(
             update(attachments)
             .where(attachments.c.id == aid, attachments.c.tenant_id == tid)

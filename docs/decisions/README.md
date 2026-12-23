@@ -117,3 +117,4 @@ operational checks).
 - [0056 — One account per email address](0056-unique-email-accounts.md) — Accepted; implemented (migration `0021_user_email_unique`)
 - [0057 — Authenticated upload fallback and bucket CORS for attachments](0057-attachment-upload-fallback-and-cors.md) — Accepted; superseded by [0058](0058-attachments-via-api-only.md)
 - [0058 — Attachment uploads and downloads go through the API only](0058-attachments-via-api-only.md) — Accepted; implemented
+- [0059 — Attachment thumbnails generated at upload and displayed at their aspect ratio](0059-attachment-thumbnails-at-upload.md) — Accepted; implemented

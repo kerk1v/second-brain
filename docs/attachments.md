@@ -55,10 +55,15 @@ tenant/<tenant_id>/exports/<export_id>/bundle.zip
 2. API validates authentication, tenant membership and edit permission,
    resolves the canonical content type (extension fallback for empty or
    generic types), checks the size limit, allowed MIME types, document
-   ownership and the storage quota, writes the object to storage with the
-   server-side storage client, records the SHA-256, marks the attachment
-   `ready` and enqueues an `attachment.ready` outbox event for preview
-   generation.
+   ownership and the storage quota, writes the original object to storage
+   with the server-side storage client, generates a PNG thumbnail during the
+   same upload and stores it at
+   `tenant/<tenant_id>/attachments/<attachment_id>/previews/512.png` when the
+   type is a previewable image (PNG, JPEG, GIF, WebP, AVIF, BMP), records the
+   SHA-256 and `preview_key`, marks the attachment `ready` and enqueues an
+   `attachment.ready` outbox event. If thumbnail generation fails (for
+   example a damaged image), the upload still succeeds without a preview and
+   the worker activity records the failure.
 3. Failure (unsupported type, empty or oversized body, quota, missing
    document) returns a problem and stores nothing. `POST /presign`,
    `POST /{id}/confirm` and `PUT /{id}/content` no longer exist.
@@ -93,13 +98,23 @@ Incomplete uploads are cleaned by lifecycle rules and a periodic job.
   `application/octet-stream` and sent with `Content-Security-Policy: sandbox`.
 - `GET .../attachments/{id}/content` remains the inline proxy and serves only
   safe inline types (PNG, JPEG, GIF, WebP, AVIF, BMP and PDF).
-- Images are rendered through resized previews, not original bytes, in the
-  editor where possible.
+- Images in the Attachments panel use the generated thumbnail, not the
+  original bytes, and are rendered with their intrinsic aspect ratio preserved
+  (`h-auto`, `w-auto`, `max-w-full`, `max-h-48`, `object-contain`,
+  `self-start` so the column flex container does not stretch them). The
+  editor inserts images through the content proxy.
+- Thumbnails are at most 512 px on either side, are never upscaled or
+  cropped, and apply EXIF orientation before scaling so rotated phone photos
+  keep their displayed portrait or landscape shape. The worker activity
+  remains as a backfill for images uploaded before upload-time thumbnails
+  existed.
 - User-uploaded SVG/HTML must never be served inline in the app origin with
   script execution; serve with restrictive headers or a separate sandboxed
   origin and `Content-Security-Policy: sandbox`. Verify behavior in tests.
-- Preview generation (image resizing, thumbnails, text extraction if added)
-  runs in a worker and writes under the same tenant prefix.
+- Thumbnails are generated synchronously during upload and written under the
+  same tenant prefix as the original (ADR 0059). The worker preview workflow
+  remains as a backfill path for older rows and returns `exists` when the
+  upload already stored the thumbnail.
 
 ## Document summaries
 
