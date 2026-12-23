@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from urllib.parse import quote
 
 from app.attachments.policy import is_allowed_content_type, resolve_content_type
 from app.documents.markdown import document_to_markdown
@@ -342,3 +343,71 @@ async def test_direct_presign_and_confirm_endpoints_are_gone(
     assert "https://" not in uploaded.text
     assert "download_url" not in uploaded.json()
     assert "preview_url" not in uploaded.json()
+
+
+async def test_accented_and_special_character_filenames_are_supported(
+    client, admin_engine, app
+) -> None:
+    from app.attachments.policy import sanitize_display_filename, sanitize_filename
+
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    _, tenant_id, headers, doc_id = await _setup(client, admin_engine, "accents@example.test")
+    base = f"/v1/workspaces/{tenant_id}/attachments"
+    data = b"%PDF-1.4 tiny"
+
+    # Display names keep accents, umlauts, CJK and punctuation.
+    cases = [
+        ("Informe técnico — año.pdf", "application/pdf"),
+        ("Überblick_Größe.pdf", "application/pdf"),
+        ("résumé (final) v2.pdf", "application/pdf"),
+        ("日本語のノート.pdf", "application/pdf"),
+    ]
+    for raw_name, content_type in cases:
+        response = await api_upload(
+            client,
+            base,
+            headers,
+            filename=raw_name,
+            data=data,
+            content_type=content_type,
+            document_id=doc_id,
+        )
+        assert response.status_code == 201, (raw_name, response.text)
+        body = response.json()
+        assert body["filename"] == raw_name, (raw_name, body["filename"])
+        keys = [k for k in storage.objects if body["id"] in k]
+        assert len(keys) == 1
+        key_name = keys[0].rsplit("/", 1)[1]
+        # Object keys stay ASCII-safe and keep the original extension.
+        assert key_name.isascii(), key_name
+        assert key_name.endswith(".pdf"), key_name
+        assert " " not in key_name, key_name
+
+        # Downloads carry the Unicode name via RFC 5987 filename* plus an ASCII fallback.
+        download = await client.get(f"{base}/{body['id']}/download", headers=headers)
+        assert download.status_code == 200
+        disposition = download.headers["content-disposition"]
+        assert disposition.startswith('attachment; filename="')
+        assert '"; filename*=UTF-8\'\'' in disposition
+        assert disposition.isascii()
+        expected_encoded = quote(raw_name, safe="")
+        assert disposition.endswith(expected_encoded)
+
+    # Inline content proxy also sends the encoded name for the PDF.
+    first = await client.get(base, params={"document_id": doc_id}, headers=headers)
+    pdf_item = next(item for item in first.json() if item["filename"].endswith("año.pdf"))
+    inline = await client.get(f"{base}/{pdf_item['id']}/content", headers=headers)
+    assert inline.status_code == 200
+    assert "filename*=UTF-8''" in inline.headers["content-disposition"]
+    assert "%C3%B1" in inline.headers["content-disposition"]  # ñ
+
+    # Pure helper behaviour.
+    assert sanitize_display_filename("  ../../Café\\menú.txt ") == "menú.txt"
+    assert sanitize_display_filename("bad\x00\x1fname.txt") == "badname.txt"
+    assert sanitize_display_filename("...") == "file"
+    assert sanitize_filename("résumé.pdf") == "resume.pdf"
+    assert sanitize_filename("Überblick Größe.pdf") == "Uberblick_Grosse.pdf"
+    assert sanitize_filename("日本語.pdf") == "file.pdf"
+    assert sanitize_filename("photo.png") == "photo.png"
+    assert sanitize_display_filename("résumé.pdf") == "résumé.pdf"

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
@@ -17,6 +19,7 @@ from app.attachments.policy import (
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
     resolve_content_type,
+    sanitize_display_filename,
     sanitize_filename,
 )
 from app.attachments.storage import StorageLike
@@ -47,6 +50,31 @@ class AttachmentOut(BaseModel):
     summarizable: bool = False
     created_at: datetime
     has_preview: bool = False
+
+
+def _content_disposition(disposition: str, filename: str) -> str:
+    """Build a Content-Disposition header that carries non-ASCII names.
+
+    HTTP headers are latin-1; use an ASCII fallback ``filename`` plus the
+    RFC 5987/6266 ``filename*`` parameter so browsers show the original
+    accented or non-latin filename.
+    """
+    utf8_name = quote(filename, safe="")
+    ascii_name = (
+        unicodedata.normalize("NFKD", filename)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+    )
+    ascii_name = "".join(
+        ch for ch in ascii_name if ch.isprintable() and ch not in '"\\'
+    )
+    ascii_name = " ".join(ascii_name.split())
+    if not ascii_name.strip(" ."):
+        ascii_name = sanitize_filename(filename)
+    return (
+        f'{disposition}; filename="{ascii_name}"; '
+        f"filename*=UTF-8''{utf8_name}"
+    )
 
 
 def _storage(request: Request) -> StorageLike:
@@ -128,8 +156,8 @@ async def upload_attachment(
         )
 
     attachment_id = new_uuid7()
-    safe_name = sanitize_filename(filename)
-    key = attachment_s3_key(str(tenant_id), str(attachment_id), safe_name)
+    display_name = sanitize_display_filename(filename)
+    key = attachment_s3_key(str(tenant_id), str(attachment_id), display_name)
     async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
         if document_id is not None:
             doc_exists = (
@@ -157,7 +185,7 @@ async def upload_attachment(
                 tenant_id=tenant_id,
                 document_id=document_id,
                 s3_key=key,
-                filename=safe_name,
+                filename=display_name,
                 content_type=content_type,
                 size_bytes=len(data),
                 status="pending",
@@ -333,12 +361,13 @@ async def get_attachment_content(
     ):
         raise ProblemException(404, "attachment-not-found", "Attachment not found")
     data, _stored_type = await asyncio.to_thread(storage.get_object, row["s3_key"])
-    safe_name = str(row["filename"]).replace('"', "")
     return Response(
         content=data,
         media_type=row["content_type"],
         headers={
-            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "Content-Disposition": _content_disposition(
+                "inline", str(row["filename"])
+            ),
             "Cache-Control": "private, max-age=300",
             "X-Content-Type-Options": "nosniff",
         },
@@ -377,11 +406,12 @@ async def download_attachment(
     if row is None or row["status"] != "ready":
         raise ProblemException(404, "attachment-not-found", "Attachment not found")
     data, _stored_type = await asyncio.to_thread(storage.get_object, row["s3_key"])
-    safe_name = str(row["filename"]).replace('"', "")
     content_type = str(row["content_type"])
     active = content_type in ACTIVE_CONTENT_MIME_TYPES
     headers = {
-        "Content-Disposition": f'attachment; filename="{safe_name}"',
+        "Content-Disposition": _content_disposition(
+            "attachment", str(row["filename"])
+        ),
         "Cache-Control": "private, max-age=300",
         "X-Content-Type-Options": "nosniff",
     }

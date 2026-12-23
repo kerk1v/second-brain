@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from pathlib import PurePosixPath
 
 # Canonical MIME type -> default extension. The allowlist is explicit: no
@@ -114,16 +115,87 @@ def resolve_content_type(content_type: str | None, filename: str) -> str | None:
     return EXTENSION_MIME_TYPES.get(suffix)
 
 
-def sanitize_filename(filename: str) -> str:
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_SPACES_RE = re.compile(r"\s+")
+
+
+def _truncate(name: str, limit: int = 200) -> str:
+    if len(name) <= limit:
+        return name
+    stem, ext = os.path.splitext(name)
+    return stem[: limit - len(ext)] + ext
+
+
+def sanitize_display_filename(filename: str) -> str:
+    """Human-visible attachment name: keeps accents, umlauts and other
+    Unicode, but strips paths, control characters and surrounding whitespace.
+    """
     base = PurePosixPath(filename.replace("\\", "/")).name
     base = os.path.basename(base)
-    cleaned = _UNSAFE_RE.sub("_", base).strip(" .")
+    cleaned = unicodedata.normalize("NFC", base)
+    cleaned = _CONTROL_CHARS_RE.sub("", cleaned)
+    cleaned = _SPACES_RE.sub(" ", cleaned).strip(" .")
     if not cleaned:
         cleaned = "file"
-    if len(cleaned) > 200:
-        stem, ext = os.path.splitext(cleaned)
-        cleaned = stem[: 200 - len(ext)] + ext
-    return cleaned
+    return _truncate(cleaned)
+
+
+_TRANSLITERATIONS = str.maketrans(
+    {
+        "ß": "ss",
+        "ẞ": "SS",
+        "æ": "ae",
+        "Æ": "Ae",
+        "œ": "oe",
+        "Œ": "Oe",
+        "ø": "o",
+        "Ø": "O",
+        "ł": "l",
+        "Ł": "L",
+        "đ": "d",
+        "Đ": "D",
+        "ð": "d",
+        "Ð": "D",
+        "þ": "th",
+        "Þ": "Th",
+        "ı": "i",
+        "ħ": "h",
+    }
+)
+
+
+def _split_extension(name: str) -> tuple[str, str]:
+    dot = name.rfind(".")
+    if dot <= 0:
+        return "", name
+    return name[:dot], name[dot:]
+
+
+def sanitize_filename(filename: str) -> str:
+    """ASCII-safe name for object storage keys.
+
+    Accents and other diacritics are folded to their base letter (so
+    ``résumé.pdf`` becomes ``resume.pdf``) and remaining non-ASCII or unsafe
+    characters become underscores; the extension is kept even when the stem
+    has no ASCII characters (``日本語.pdf`` -> ``file.pdf``). The display name
+    stored on the attachment keeps the original characters.
+    """
+    display = sanitize_display_filename(filename)
+    folded = unicodedata.normalize("NFKD", display)
+    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    folded = folded.translate(_TRANSLITERATIONS)
+    ascii_name = folded.encode("ascii", "ignore").decode("ascii")
+    stem, ext = _split_extension(ascii_name)
+    stem = _SPACES_RE.sub(" ", stem).strip()
+    cleaned_stem = _UNSAFE_RE.sub("_", stem.replace(" ", "_"))
+    cleaned_stem = re.sub(r"_+", "_", cleaned_stem).strip("._")
+    if not cleaned_stem:
+        cleaned_stem = "file"
+    cleaned_ext = ext if 1 < len(ext) <= 16 else ""
+    cleaned_ext = re.sub(r"[^A-Za-z0-9.]", "", cleaned_ext)
+    if cleaned_ext == ".":
+        cleaned_ext = ""
+    return _truncate(cleaned_stem + cleaned_ext)
 
 
 def attachment_s3_key(tenant_id: str, attachment_id: str, filename: str) -> str:

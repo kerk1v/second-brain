@@ -106,6 +106,45 @@ describe("attachment upload through the API", () => {
     expect(calls[0].init?.body).toBe(file);
   });
 
+  it("sends accented and non-latin filenames encoded and keeps them intact", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.startsWith("/api/backend/v1/workspaces/ws-1/attachments?")) {
+        return jsonResponse(
+          {
+            id: "att-acc",
+            filename: "Informe técnico — año.pdf",
+            content_type: "application/pdf",
+            size_bytes: 13,
+            status: "ready",
+            created_at: "2026-12-23T10:00:00Z",
+          },
+          201,
+        );
+      }
+      return jsonResponse({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const name = "Informe técnico — año.pdf";
+    const file = new File(["%PDF-1.4 tiny"], name, { type: "application/pdf" });
+    const result = await uploadAttachment("ws-1", "doc-1", file);
+    expect(result).toEqual({
+      attachmentId: "att-acc",
+      filename: name,
+      contentType: "application/pdf",
+      sizeBytes: 13,
+    });
+    const rawUrl = calls[0].url;
+    expect(rawUrl).not.toContain(" ");
+    expect(rawUrl).toContain("filename=Informe+t%C3%A9cnico+%E2%80%94+a%C3%B1o.pdf");
+    const parsed = new URL(rawUrl, "http://localhost");
+    expect(parsed.searchParams.get("filename")).toBe(name);
+    expect(parsed.searchParams.get("document_id")).toBe("doc-1");
+    expect(calls[0].init?.headers).toEqual({ "content-type": "application/pdf" });
+  });
+
   it("reports unsupported files before any request", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

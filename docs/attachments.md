@@ -28,8 +28,23 @@ tenant/<tenant_id>/attachments/<attachment_id>/previews/<variant>.png
 tenant/<tenant_id>/exports/<export_id>/bundle.zip
 ```
 
-- Sanitized filename is for humans only; the attachment ID is the identity.
-- Keys are generated server-side; clients never choose a key.
+- Sanitized filename in the key is for humans only; the attachment ID is the
+  identity. Keys are generated server-side; clients never choose a key.
+- **Display filenames keep Unicode.** The name stored in
+  `attachments.filename` and returned by the API preserves accents, umlauts
+  and other non-ASCII characters (for example `Informe técnico — año.pdf` or
+  `日本語のノート.pdf`); only path components, control characters and
+  surrounding whitespace are removed (NFC normalized, max 200 characters).
+- **Object keys stay ASCII-safe.** The key filename folds diacritics to base
+  letters and transliterates special letters (`résumé.pdf` →
+  `resume.pdf`, `Überblick Größe.pdf` → `Uberblick_Grosse.pdf`), replaces
+  spaces and other unsafe characters with underscores, and falls back to
+  `file.<ext>` when the stem has no ASCII characters (`日本語.pdf` →
+  `file.pdf`).
+- **Downloads carry the original name.** `Content-Disposition` on `/download`
+  and `/content` uses an ASCII `filename` fallback plus RFC 5987
+  `filename*=UTF-8''<percent-encoded>` so browsers save or display the
+  accented/non-latin filename.
 
 ## Upload flow (API only, ADR [0058](decisions/0058-attachments-via-api-only.md))
 
