@@ -77,7 +77,7 @@ describe("attachment image upload", () => {
     expect(isSupportedImageFile(new File([], "a.jpg", { type: "image/jpeg" }))).toBe(true);
   });
 
-  it("fails on a non-OK PUT without confirming", async () => {
+  it("fails when both the direct PUT and the API fallback fail, without confirming", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/attachments/presign")) {
@@ -94,6 +94,9 @@ describe("attachment image upload", () => {
       if (url === "https://silo.test/put/att-2" && (init?.method ?? "GET") === "PUT") {
         return new Response("nope", { status: 503 });
       }
+      if (url.endsWith("/attachments/att-2/content") && (init?.method ?? "GET") === "PUT") {
+        return jsonResponse({ detail: "blocked" }, 502);
+      }
       return jsonResponse({ detail: "not mocked" }, 404);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -104,6 +107,59 @@ describe("attachment image upload", () => {
     expect(
       fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/confirm")),
     ).toBe(false);
+  });
+
+  it("falls back to the authenticated API upload when the direct storage PUT is blocked (CORS)", async () => {
+    const presign = {
+      attachment_id: "att-cors",
+      upload_url: "https://hel1.your-objectstorage.com/bucket/key?X-Amz-Signature=abc",
+      headers: { "Content-Type": "image/png" },
+      expires_in: 600,
+    };
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      calls.push({ url, init });
+      if (url.endsWith("/attachments/presign") && method === "POST") {
+        return jsonResponse(presign, 201);
+      }
+      if (url === presign.upload_url && method === "PUT") {
+        // What a browser throws when the bucket blocks cross-origin PUT.
+        throw new TypeError("Failed to fetch");
+      }
+      if (
+        url === "/api/backend/v1/workspaces/ws-1/attachments/att-cors/content" &&
+        method === "PUT"
+      ) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/attachments/att-cors/confirm") && method === "POST") {
+        return jsonResponse({ id: "att-cors", status: "ready" });
+      }
+      return jsonResponse({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File([new Uint8Array([1, 2, 3])], "photo.png", { type: "image/png" });
+
+    const result = await uploadAttachment("ws-1", "doc-1", file);
+    expect(result).toEqual({
+      attachmentId: "att-cors",
+      filename: "photo.png",
+      contentType: "image/png",
+      sizeBytes: 3,
+    });
+    const fallbackIndex = calls.findIndex((call) =>
+      call.url.endsWith("/attachments/att-cors/content"),
+    );
+    expect(fallbackIndex).toBeGreaterThan(0);
+    const fallback = calls[fallbackIndex].init as RequestInit;
+    expect(fallback.method).toBe("PUT");
+    expect(fallback.headers).toEqual({ "content-type": "image/png" });
+    expect(fallback.body).toBe(file);
+    expect(
+      calls.some((call) => call.url.endsWith("/attachments/att-cors/confirm")),
+    ).toBe(true);
   });
 
   it("builds encoded content and download URLs", () => {

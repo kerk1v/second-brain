@@ -40,7 +40,14 @@ tenant/<tenant_id>/exports/<export_id>/bundle.zip
    `attachments` row with status `pending`, and returns a short-lived
    presigned upload URL plus required headers.
 3. Client uploads directly to S3 (multipart for large files when supported),
-   reporting progress in the editor.
+   reporting progress in the editor. If the bucket blocks browser CORS or the
+   direct PUT fails, the client falls back to `PUT
+   /v1/workspaces/{tenant}/attachments/{attachment_id}/content`, which stores
+   the bytes server-side through the storage client (ADR
+   [0057](decisions/0057-attachment-upload-fallback-and-cors.md)).
+   Object-storage buckets need a CORS rule for the app origin allowing `PUT`,
+   `GET`, `HEAD` and the `content-type` header (required for Hetzner Object
+   Storage; Silo had a server-wide rule).
 4. Client calls confirm with the expected checksum/size.
 5. API verifies the object exists, size matches, checks MIME/content
    inspection, and marks status `uploaded` → `ready`. An outbox event

@@ -274,25 +274,46 @@ export async function uploadAttachment(
       }),
     },
   );
-  let put: Response;
+  const attachmentId = presign.attachment_id;
+  let uploaded = false;
+  // Preferred path: direct-to-storage presigned PUT. Some deployments block
+  // browser CORS on the object-storage bucket; fall back to the authenticated
+  // API proxy in that case (ADR 0057).
   try {
-    put = await fetch(presign.upload_url, {
+    const direct = await fetch(presign.upload_url, {
       method: "PUT",
       headers: presign.headers,
       body: file,
     });
+    uploaded = direct.ok;
   } catch {
-    throw new ImageUploadError("network");
+    uploaded = false;
   }
-  if (!put.ok) {
-    throw new ImageUploadError("upload-failed");
+  if (!uploaded) {
+    let fallback: Response;
+    try {
+      fallback = await fetch(
+        `/api/backend/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+        {
+          method: "PUT",
+          headers: { "content-type": contentType },
+          body: file,
+          cache: "no-store",
+        },
+      );
+    } catch {
+      throw new ImageUploadError("network");
+    }
+    if (!fallback.ok) {
+      throw new ImageUploadError("upload-failed");
+    }
   }
   await apiFetch<Attachment>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(presign.attachment_id)}/confirm`,
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/attachments/${encodeURIComponent(attachmentId)}/confirm`,
     { method: "POST", body: JSON.stringify({}) },
   );
   return {
-    attachmentId: presign.attachment_id,
+    attachmentId,
     filename,
     contentType,
     sizeBytes: file.size,

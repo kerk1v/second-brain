@@ -307,3 +307,93 @@ def test_plaintext_and_markdown_include_file_attachment_filename() -> None:
     markdown = document_to_markdown(title="Note", content=content)
     assert "[report.pdf](attachment:att-1)" in markdown
     assert "See [report.pdf](attachment:att-1) for details" in markdown
+
+
+async def test_api_upload_fallback_stores_bytes_when_direct_upload_is_unavailable(
+    client, admin_engine, app
+) -> None:
+    storage = FakeStorage()
+    app.state.s3_storage = storage
+    _, tenant_id, headers, doc_id = await _setup(client, admin_engine, "fallback@example.test")
+    base = f"/v1/workspaces/{tenant_id}/attachments"
+    data = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+
+    presign = await client.post(
+        base + "/presign",
+        json={
+            "filename": "fallback.png",
+            "content_type": "image/png",
+            "size_bytes": len(data),
+            "document_id": doc_id,
+        },
+        headers=headers,
+    )
+    assert presign.status_code == 201, presign.text
+    slot = presign.json()
+    attachment_id = slot["attachment_id"]
+    key = _key_from_url(slot["upload_url"])
+
+    # Wrong content type or size is rejected before anything is stored.
+    wrong_type = await client.put(
+        f"{base}/{attachment_id}/content",
+        content=data,
+        headers={**headers, "content-type": "text/plain"},
+    )
+    assert wrong_type.status_code == 422
+    assert wrong_type.json()["type"].endswith("content-type-mismatch")
+    wrong_size = await client.put(
+        f"{base}/{attachment_id}/content",
+        content=data[:-1],
+        headers={**headers, "content-type": "image/png"},
+    )
+    assert wrong_size.status_code == 422
+    assert wrong_size.json()["type"].endswith("size-mismatch")
+    assert key not in storage.objects
+
+    # A viewer of the workspace cannot upload; another tenant cannot either.
+    viewer_id = await seed_user(admin_engine, "fallback-viewer@example.test")
+    await seed_membership(admin_engine, tenant_id, viewer_id, "viewer")
+    viewer_headers = await auth_headers(client, "fallback-viewer@example.test")
+    viewer_denied = await client.put(
+        f"{base}/{attachment_id}/content",
+        content=data,
+        headers={**viewer_headers, "content-type": "image/png"},
+    )
+    assert viewer_denied.status_code == 403
+    _, other_tenant, other_headers, _ = await _setup(
+        client, admin_engine, "fallback-other@example.test"
+    )
+    other_denied = await client.put(
+        f"/v1/workspaces/{other_tenant}/attachments/{attachment_id}/content",
+        content=data,
+        headers={**other_headers, "content-type": "image/png"},
+    )
+    assert other_denied.status_code == 404
+
+    uploaded = await client.put(
+        f"{base}/{attachment_id}/content",
+        content=data,
+        headers={**headers, "content-type": "image/png"},
+    )
+    assert uploaded.status_code == 204, uploaded.text
+    assert storage.objects[key][0] == data
+    assert storage.objects[key][1] == "image/png"
+
+    confirmed = await client.post(
+        f"{base}/{attachment_id}/confirm", json={}, headers=headers
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "ready"
+
+    # The row is no longer pending, so a second upload is refused.
+    again = await client.put(
+        f"{base}/{attachment_id}/content",
+        content=data,
+        headers={**headers, "content-type": "image/png"},
+    )
+    assert again.status_code == 409
+    assert again.json()["type"].endswith("attachment-state")
+
+    served = await client.get(f"{base}/{attachment_id}/content", headers=headers)
+    assert served.status_code == 200
+    assert served.content == data

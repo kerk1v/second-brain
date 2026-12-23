@@ -9,13 +9,15 @@ import { ApiError, apiFetch } from "@/lib/api-client";
 import {
   ATTACHMENT_ACCEPT,
   attachmentFilesFrom,
+  ImageUploadError,
   isAllowedAttachmentFile,
   resolveAttachmentContentType,
   summarizeAttachment,
+  uploadAttachment,
 } from "@/lib/attachments";
 import { queryKeys, workspaceEndpoint } from "@/lib/documents";
 import { useI18n } from "@/lib/i18n";
-import type { Attachment, PresignResponse, Workspace } from "@/lib/types";
+import type { Attachment, Workspace } from "@/lib/types";
 
 const MAX_BYTES = 100 * 1024 * 1024;
 
@@ -91,35 +93,15 @@ export function AttachmentsPanel({
     }
     setUploading(true);
     try {
-      const presign = await apiFetch<PresignResponse>(`${base}/presign`, {
-        method: "POST",
-        body: JSON.stringify({
-          filename: file.name,
-          content_type: contentType,
-          size_bytes: file.size,
-          document_id: documentId,
-        }),
-      });
-      const putResponse = await fetch(presign.upload_url, {
-        method: "PUT",
-        headers: presign.headers,
-        body: file,
-      });
-      if (!putResponse.ok) {
-        throw new Error(t("editor.uploadFailed"));
-      }
-      await apiFetch<Attachment>(`${base}/${presign.attachment_id}/confirm`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
+      await uploadAttachment(workspace.id, documentId, file);
       await queryClient.invalidateQueries({
         queryKey: queryKeys.attachments(userId, workspace.id, documentId),
       });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.problem.detail);
-      } else if (err instanceof Error) {
-        setError(err.message);
+      } else if (err instanceof ImageUploadError && err.code === "unsupported-type") {
+        setError(t("editor.uploadType"));
       } else {
         setError(t("editor.uploadFailed"));
       }

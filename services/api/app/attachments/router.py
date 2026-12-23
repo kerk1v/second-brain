@@ -343,6 +343,65 @@ async def get_attachment(
     return _attachment_out(dict(row), request)
 
 
+@router.put("/{attachment_id}/content", status_code=204)
+async def upload_attachment_content(
+    tenant_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    """Authenticated upload fallback: store bytes through the API.
+
+    Used when a browser cannot upload directly to the presigned object-storage
+    URL (for example blocked CORS on the bucket). The row must be pending and
+    the payload must match the declared size and content type.
+    """
+    engine = get_engine(request)
+    settings = request.app.state.settings
+    storage = _storage(request)
+    await authorize_workspace(engine, principal, tenant_id, "member")
+    async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(attachments).where(
+                        attachments.c.id == attachment_id,
+                        attachments.c.tenant_id == tenant_id,
+                        attachments.c.deleted_at.is_(None),
+                    )
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise ProblemException(404, "attachment-not-found", "Attachment not found")
+    if row["status"] != "pending":
+        raise ProblemException(409, "attachment-state", "Attachment cannot be uploaded")
+    declared_type = normalize_content_type(str(row["content_type"]))
+    request_type = normalize_content_type(request.headers.get("content-type") or "")
+    if request_type and request_type != declared_type:
+        raise ProblemException(
+            422, "content-type-mismatch", "Uploaded content type does not match"
+        )
+    data = await request.body()
+    if len(data) > settings.attachment_max_bytes:
+        raise ProblemException(
+            413,
+            "attachment-too-large",
+            f"Attachments are limited to {settings.attachment_max_bytes} bytes",
+        )
+    if len(data) != int(row["size_bytes"]):
+        raise ProblemException(422, "size-mismatch", "Uploaded size does not match")
+    await asyncio.to_thread(
+        storage.put_object,
+        str(row["s3_key"]),
+        data,
+        declared_type,
+    )
+    return Response(status_code=204)
+
+
 @router.get("/{attachment_id}/content")
 async def get_attachment_content(
     tenant_id: uuid.UUID,
