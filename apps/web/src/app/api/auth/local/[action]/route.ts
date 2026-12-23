@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthMode } from "@/lib/auth-mode";
-import { API_BASE_URL, SESSION_COOKIE } from "@/lib/server";
+import { API_BASE_URL, getServerToken, SESSION_COOKIE } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
 interface LocalAction {
   path: string;
   session: boolean;
+  auth?: boolean;
 }
 
 const AUTH_BASE = "/v1/auth";
@@ -16,6 +17,11 @@ const ACTIONS: Record<string, LocalAction> = {
   login: { path: `${AUTH_BASE}/login`, session: true },
   "forgot-password": { path: "/v1/auth/forgot-password", session: false },
   "reset-password": { path: "/v1/auth/reset-password", session: false },
+  "change-password": {
+    path: `${AUTH_BASE}/change-password`,
+    session: true,
+    auth: true,
+  },
   "verify-email": { path: `${AUTH_BASE}/verify-email`, session: false },
 };
 
@@ -50,11 +56,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch {
     return problem(422, "validation-error", "Invalid JSON body");
   }
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json",
+  };
+  if (target.auth) {
+    const token = await getServerToken();
+    if (!token) {
+      return problem(401, "unauthorized", "Sign in to continue");
+    }
+    headers.authorization = `Bearer ${token}`;
+  }
   let upstream: Response;
   try {
     upstream = await fetch(`${API_BASE_URL}${target.path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers,
       body: JSON.stringify(body),
       cache: "no-store",
     });

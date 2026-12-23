@@ -23,6 +23,16 @@ password reset tokens (1 h), and verification/reset e-mails sent through SMTP
 in an httpOnly cookie (`sb_session`) and forwarded by the Next.js BFF as a
 bearer token. Web pages: `/sign-up`, `/sign-in`, `/forgot-password`,
 `/reset-password`, `/verify-email`; BFF route `/api/auth/local/[action]`.
+Signed-in users can change their password in Settings → Password: the
+Password panel calls `POST /v1/auth/change-password` through the BFF action
+`/api/auth/local/change-password` (current password + new password + confirm),
+which updates the hash, clears lockouts, invalidates unused reset tokens and
+records `user.password_changed`. Changing or email-resetting a password
+invalidates earlier sessions: `users.password_changed_at` (migration
+`0022_user_password_changed`) works together with a password-version claim in
+each session token, and the response/BFF replaces the user's own cookie with
+a fresh session token (ADR
+[0061](decisions/0061-user-password-change.md)).
 `AUTH_MODE=dev` remains test-only and is rejected in production. Email
 addresses are unique per account (case-insensitive unique index on
 `lower(email)`); registering an address that already has an account,

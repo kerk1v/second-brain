@@ -119,3 +119,4 @@ operational checks).
 - [0058 — Attachment uploads and downloads go through the API only](0058-attachments-via-api-only.md) — Accepted; implemented
 - [0059 — Attachment thumbnails generated at upload and displayed at their aspect ratio](0059-attachment-thumbnails-at-upload.md) — Accepted; implemented
 - [0060 — Plan quota edits propagate to all users and invite UI follows the plan limit](0060-plan-quota-propagation-and-invite-visibility.md) — Accepted; implemented
+- [0061 — Users can change their own password](0061-user-password-change.md) — Accepted; implemented (migration `0022_user_password_changed`)

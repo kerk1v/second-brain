@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AISettings } from "@/components/ai-settings";
+import { PasswordPanel } from "@/components/password-panel";
 import { ThemePicker } from "@/components/theme-picker";
 import { MembersPanel } from "@/components/members-panel";
 import { BillingPanel } from "@/components/billing-panel";
@@ -29,6 +30,7 @@ import type {
 interface SettingsViewProps {
   userId: string;
   workspace: Workspace;
+  minPasswordLength?: number;
 }
 
 function formatDateTime(value: string, locale: string): string {
@@ -44,7 +46,11 @@ function formatDateTime(value: string, locale: string): string {
   }
 }
 
-export function SettingsView({ userId, workspace }: SettingsViewProps) {
+export function SettingsView({
+  userId,
+  workspace,
+  minPasswordLength = 10,
+}: SettingsViewProps) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -315,6 +321,8 @@ export function SettingsView({ userId, workspace }: SettingsViewProps) {
           <ThemePicker />
         </CardContent>
       </Card>
+
+      <PasswordPanel minPasswordLength={minPasswordLength} />
 
       <section id="notifications" className="flex flex-col gap-3">
         <Card>

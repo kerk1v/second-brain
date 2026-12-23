@@ -52,6 +52,11 @@ class VerifyEmailRequest(BaseModel):
     token: str = Field(min_length=10, max_length=500)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=1, max_length=200)
+
+
 class UserPayload(BaseModel):
     id: uuid.UUID
     email: str
@@ -95,10 +100,10 @@ def validate_password(password: str, settings) -> None:  # noqa: ANN001
 
 def _session(
     *, user_id: uuid.UUID, email: str, display_name: str, verified: bool, operator: bool,
-    settings, created: bool,
+    settings, created: bool, password_hash: str | None = None,
 ) -> SessionResponse:  # noqa: ANN001
     return SessionResponse(
-        access_token=create_session_token(user_id, settings),
+        access_token=create_session_token(user_id, settings, password_hash),
         expires_in=settings.dev_session_ttl_seconds,
         created=created,
         user=UserPayload(
@@ -202,12 +207,13 @@ async def register(payload: RegisterRequest, request: Request) -> SessionRespons
                 raise ProblemException(
                     409, "email-in-use", "An account with this email already exists"
                 )
+            new_password_hash = hash_password(payload.password)
             await conn.execute(
                 insert(users).values(
                     id=user_id,
                     email=email,
                     display_name=display_name,
-                    password_hash=hash_password(payload.password),
+                    password_hash=new_password_hash,
                 )
             )
             await ensure_user_billing(conn, user_id)
@@ -254,6 +260,7 @@ async def register(payload: RegisterRequest, request: Request) -> SessionRespons
         operator=False,
         settings=settings,
         created=True,
+        password_hash=new_password_hash,
     )
 
 
@@ -328,6 +335,7 @@ async def login(payload: LoginRequest, request: Request) -> SessionResponse:
         operator=bool(row.get("is_operator")),
         settings=settings,
         created=False,
+        password_hash=row.get("password_hash"),
     )
 
 
@@ -416,6 +424,7 @@ async def reset_password(
                 password_hash=hash_password(payload.password),
                 failed_login_attempts=0,
                 locked_until=None,
+                password_changed_at=now,
                 updated_at=func.now(),
             )
         )
@@ -436,6 +445,89 @@ async def reset_password(
             target_id=str(user["id"]),
         )
     return StatusResponse(status="reset")
+
+
+@router.post("/change-password", response_model=SessionResponse)
+async def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> SessionResponse:
+    settings = get_settings(request)
+    _require_local(settings)
+    validate_password(payload.new_password, settings)
+    if payload.new_password == payload.current_password:
+        raise ProblemException(
+            422,
+            "password-unchanged",
+            "Choose a password different from your current one",
+        )
+    engine = get_engine(request)
+    now = datetime.now(UTC)
+    async with engine.begin() as conn:
+        row = (
+            (
+                await conn.execute(
+                    select(
+                        users.c.id,
+                        users.c.email,
+                        users.c.display_name,
+                        users.c.password_hash,
+                        users.c.email_verified_at,
+                        users.c.is_operator,
+                        users.c.deleted_at,
+                    ).where(users.c.id == principal.user_id)
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None or row["deleted_at"] is not None:
+            raise ProblemException(401, "unauthorized", "Unknown or disabled user")
+        if not verify_password(payload.current_password, row.get("password_hash")):
+            raise ProblemException(
+                400,
+                "invalid-current-password",
+                "Current password is incorrect",
+            )
+        new_password_hash = hash_password(payload.new_password)
+        await conn.execute(
+            update(users)
+            .where(users.c.id == row["id"])
+            .values(
+                password_hash=new_password_hash,
+                failed_login_attempts=0,
+                locked_until=None,
+                password_changed_at=now,
+                updated_at=func.now(),
+            )
+        )
+        await conn.execute(
+            update(email_tokens)
+            .where(
+                email_tokens.c.user_id == row["id"],
+                email_tokens.c.purpose == "reset_password",
+                email_tokens.c.used_at.is_(None),
+            )
+            .values(used_at=func.now())
+        )
+        await record_audit(
+            conn,
+            actor_user_id=row["id"],
+            action="user.password_changed",
+            target_type="user",
+            target_id=str(row["id"]),
+        )
+    return _session(
+        user_id=row["id"],
+        email=row["email"],
+        display_name=row["display_name"],
+        verified=row["email_verified_at"] is not None,
+        operator=bool(row["is_operator"]),
+        settings=settings,
+        created=False,
+        password_hash=new_password_hash,
+    )
 
 
 @router.post("/verify-email", response_model=StatusResponse)

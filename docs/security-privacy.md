@@ -13,8 +13,9 @@ in [account-and-billing.md](account-and-billing.md).
 ## Authentication
 
 - **Built-in local accounts (ADRs 0039, 0051):** the API owns email/password
-  registration, login, e-mail verification and password recovery (scrypt
-  hashes, 10-character minimum, lockout after 5 failed attempts). There is no
+  registration, login, e-mail verification, password recovery and in-app
+  password change (scrypt hashes, 10-character minimum, lockout after 5 failed
+  attempts; ADR [0061](decisions/0061-user-password-change.md)). There is no
   external identity provider.
 - Sessions are API-issued, audience-scoped short-lived JWTs stored in an
   httpOnly `sb_session` cookie by the Next.js BFF and forwarded as bearer
@@ -24,7 +25,10 @@ in [account-and-billing.md](account-and-billing.md).
 - Membership is re-resolved from Postgres on every request; token claims
   alone never authorize access.
 - Session revocation and membership changes take effect on the next API
-  request; realtime tokens are short-lived and scoped to one room.
+  request; changing or resetting a password invalidates all earlier session
+  tokens through a password-version claim, and membership changes take effect
+  on the next API request. Realtime tokens are short-lived and scoped to one
+  room.
 - `AUTH_MODE=dev` (open e-mail sign-in) remains available for tests only and
   is rejected when `APP_ENV=production`.
 - **Post-MVP (not implemented):** Google and Apple sign-in as in-app OIDC

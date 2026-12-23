@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { SettingsView } from "@/components/settings-view";
-import { getMeServer } from "@/lib/server";
+import { apiServerFetch, getMeServer } from "@/lib/server";
 import type { Workspace } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -17,5 +17,21 @@ export default async function SettingsPage({
     | Workspace
     | undefined;
   if (!workspace) redirect("/app");
-  return <SettingsView userId={me.user.id} workspace={workspace} />;
+  let minPasswordLength = 10;
+  try {
+    const response = await apiServerFetch("/v1/auth/options", {}, null);
+    if (response.ok) {
+      const options = (await response.json()) as { min_password_length?: number };
+      minPasswordLength = options.min_password_length ?? 10;
+    }
+  } catch {
+    // Keep the default when the options endpoint is unavailable.
+  }
+  return (
+    <SettingsView
+      userId={me.user.id}
+      workspace={workspace}
+      minPasswordLength={minPasswordLength}
+    />
+  );
 }

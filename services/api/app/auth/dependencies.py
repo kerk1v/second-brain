@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.auth.principal import Principal
-from app.auth.tokens import verify_session_token
+from app.auth.tokens import password_version, verify_session_token
 from app.config import Settings
 from app.errors import ProblemException
 from app.models import memberships, tenants, users
@@ -43,13 +43,21 @@ async def get_principal(request: Request) -> Principal:
         raise _unauthorized("Missing bearer token")
 
     engine: AsyncEngine = request.app.state.engine
-    user_id = verify_session_token(token, settings)
+    user_id, issued_at, token_password_version = verify_session_token(token, settings)
     stmt = select(users).where(users.c.id == user_id)
 
     async with engine.connect() as conn:
         row = (await conn.execute(stmt)).mappings().first()
     if row is None or row["deleted_at"] is not None:
         raise _unauthorized("Unknown or disabled user")
+    changed_at = row.get("password_changed_at")
+    if changed_at is not None:
+        current_version = password_version(row.get("password_hash"))
+        if (
+            issued_at < int(changed_at.timestamp())
+            or token_password_version != current_version
+        ):
+            raise _unauthorized("Session expired after password change")
     return Principal(
         user_id=row["id"],
         email=row["email"],

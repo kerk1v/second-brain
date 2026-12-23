@@ -141,7 +141,7 @@ async def test_vector_extension_and_alembic_revision(admin_engine) -> None:
         )
         revision = await conn.scalar(text("select version_num from alembic_version"))
     assert has_vector == 1
-    assert revision == "0021_user_email_unique"
+    assert revision == "0022_user_password_changed"
 
 
 async def test_identity_schema_is_local_only(admin_engine) -> None:
@@ -166,6 +166,7 @@ async def test_identity_schema_is_local_only(admin_engine) -> None:
         "is_operator",
         "failed_login_attempts",
         "locked_until",
+        "password_changed_at",
         "created_at",
         "updated_at",
         "deleted_at",

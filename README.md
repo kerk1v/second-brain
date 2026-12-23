@@ -62,7 +62,8 @@ Detailed phase checklists and exit criteria are in
   and reranking (`ms-marco-MiniLM-L-6-v2`) are **local CPU only** — no
   external embedding or rerank provider.
 - **Accounts and billing:** local email/password accounts (`AUTH_MODE=local`),
-  email verification and password recovery via SMTP, workspace members and
+  email verification, password recovery via SMTP and in-app password change,
+  workspace members and
   invitations, global operator console (`/admin`) with audit log, plan catalog
   with quotas, Stripe Checkout/Customer Portal/webhooks (active in Stripe test
   mode; live keys pending), break-glass read access with reason and expiry,

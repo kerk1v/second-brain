@@ -318,9 +318,12 @@ async def test_lockout_password_reset_and_resend_verification(client, admin_engi
         )
         assert new.status_code == 200, new.text
         assert new.json()["user"]["email_verified"] is False
+        # The password reset invalidated the session issued at registration.
+        assert (await local.get("/v1/me", headers=bearer(token))).status_code == 401
+        new_session = new.json()["access_token"]
 
         resend = await local.post(
-            "/v1/auth/verify-email/resend", headers=bearer(token)
+            "/v1/auth/verify-email/resend", headers=bearer(new_session)
         )
         assert resend.status_code == 200
         assert resend.json()["status"] == "sent"
@@ -690,3 +693,129 @@ async def test_plan_limits_for_documents_and_storage(client, admin_engine) -> No
             f"{base}/documents", json={"title": "Third"}, headers=bearer(token)
         )
         assert after_upgrade.status_code == 201, after_upgrade.text
+
+
+async def test_change_password_verifies_current_invalidates_sessions_and_audits(
+    client, admin_engine
+) -> None:
+    async with local_client() as (app, local):
+        created = await register(local, "dave@example.test", password="initial-password-1")
+        assert created.status_code == 201
+        old_token = created.json()["access_token"]
+        old_headers = bearer(old_token)
+
+        anonymous = await local.post(
+            "/v1/auth/change-password",
+            json={
+                "current_password": "initial-password-1",
+                "new_password": "second-password-2",
+            },
+        )
+        assert anonymous.status_code == 401
+
+        wrong_current = await local.post(
+            "/v1/auth/change-password",
+            json={
+                "current_password": "not-the-password",
+                "new_password": "second-password-2",
+            },
+            headers=old_headers,
+        )
+        assert wrong_current.status_code == 400
+        assert wrong_current.json()["type"].endswith("invalid-current-password")
+        assert (await local.get("/v1/me", headers=old_headers)).status_code == 200
+
+        same = await local.post(
+            "/v1/auth/change-password",
+            json={
+                "current_password": "initial-password-1",
+                "new_password": "initial-password-1",
+            },
+            headers=old_headers,
+        )
+        assert same.status_code == 422
+        assert same.json()["type"].endswith("password-unchanged")
+
+        weak = await local.post(
+            "/v1/auth/change-password",
+            json={
+                "current_password": "initial-password-1",
+                "new_password": "short",
+            },
+            headers=old_headers,
+        )
+        assert weak.status_code == 422
+        assert weak.json()["type"].endswith("weak-password")
+
+        # A missing user field or empty password is rejected as a validation error.
+        missing = await local.post(
+            "/v1/auth/change-password",
+            json={"current_password": "initial-password-1"},
+            headers=old_headers,
+        )
+        assert missing.status_code == 422
+
+        changed = await local.post(
+            "/v1/auth/change-password",
+            json={
+                "current_password": "initial-password-1",
+                "new_password": "second-password-2",
+            },
+            headers=old_headers,
+        )
+        assert changed.status_code == 200, changed.text
+        body = changed.json()
+        assert body["user"]["email"] == "dave@example.test"
+        assert body["access_token"]
+        assert body["access_token"] != old_token
+        new_headers = bearer(body["access_token"])
+
+        # The old session is invalidated immediately and the new one works.
+        assert (await local.get("/v1/me", headers=old_headers)).status_code == 401
+        assert (await local.get("/v1/me", headers=new_headers)).status_code == 200
+
+        # Only the new password can sign in.
+        old_login = await local.post(
+            "/v1/auth/login",
+            json={"email": "dave@example.test", "password": "initial-password-1"},
+        )
+        assert old_login.status_code == 401
+        new_login = await local.post(
+            "/v1/auth/login",
+            json={"email": "dave@example.test", "password": "second-password-2"},
+        )
+        assert new_login.status_code == 200, new_login.text
+
+        async with admin_engine.connect() as conn:
+            actions = (
+                await conn.execute(
+                    select(audit_events.c.action).where(
+                        audit_events.c.action == "user.password_changed"
+                    )
+                )
+            ).scalars().all()
+        assert actions == ["user.password_changed"]
+
+        # A later email reset also invalidates sessions issued before it.
+        reset_token = token_from_email(
+            (await _issue_reset_email(local, app, "dave@example.test")).text
+        )
+        reset = await local.post(
+            "/v1/auth/reset-password",
+            json={"token": reset_token, "password": "third-password-3"},
+        )
+        assert reset.status_code == 200, reset.text
+        assert (await local.get("/v1/me", headers=new_headers)).status_code == 401
+        relogin = await local.post(
+            "/v1/auth/login",
+            json={"email": "dave@example.test", "password": "third-password-3"},
+        )
+        assert relogin.status_code == 200, relogin.text
+
+
+async def _issue_reset_email(local, app, email: str):
+    before = len(app.state.email_sender.sent)
+    response = await local.post("/v1/auth/forgot-password", json={"email": email})
+    assert response.status_code == 200, response.text
+    assert len(app.state.email_sender.sent) == before + 1
+    return app.state.email_sender.sent[-1]
