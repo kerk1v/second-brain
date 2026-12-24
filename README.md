@@ -34,8 +34,9 @@ Detailed phase checklists and exit criteria are in
 - **Capture:** global quick capture (Alt+C, PWA share target), Inbox landing,
   optional source URL and target space, offline capture queue, paste/drop
   for images and allowed files, attachments (Silo S3, uploads/downloads via
-  the API, 100 MB limit, upload-time thumbnails, drag-and-drop panel, inline
-  file cards with file-type icons).
+  the API, 100 MB limit, upload-time thumbnails, ClamAV malware scanning of
+  potentially active/binary types with immediate deletion of infected files,
+  drag-and-drop panel, inline file cards with file-type icons).
 - **Editor:** TipTap 3 (ProseMirror) with headings, marks (including
   highlight), lists/tasks, quotes, code, dividers, text alignment
   (`Mod-Shift-L/E/R`), inline images (resizable, Confluence-style captions),
@@ -213,7 +214,8 @@ The consolidated pending-implementation and launch-readiness checklist lives in
 - Production infrastructure: separate staging/production namespace,
   secret-manager automation, SPF/DKIM/DMARC.
 - OpenTelemetry collector/backend, dashboards and alerts (only the bootstrap exists).
-- Attachment virus scanning (deferred) and presigned-URL hardening (ADR 0022).
+- Presigned-URL hardening is obsolete (ADR 0058 removed presigned URLs);
+  attachment virus scanning is implemented in ADR 0064.
 - Full accessibility audit and automated end-to-end smoke suite.
 - Load, security and dependency review; AI budget/over-quota defaults before paid launch.
 - Verify a live external AI provider end-to-end (chat and attachment summary) with a real key.

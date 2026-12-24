@@ -130,6 +130,8 @@ export const es: Record<MessageKey, string> = {
   "editor.uploadFailed": "No se pudo subir. Inténtalo de nuevo.",
   "editor.uploadTooLarge": "Los archivos deben pesar 100 MB o menos.",
   "editor.uploadType": "Este tipo de archivo no está permitido.",
+  "editor.uploadMalware": "Este archivo contiene malware y se eliminó.",
+  "editor.uploadScannerUnavailable": "El análisis de virus no está disponible. El archivo no se guardó; inténtalo de nuevo más tarde.",
   "editor.attachmentsLoading": "Cargando adjuntos...",
   "editor.focusMode": "Modo concentración",
   "editor.exitFocus": "Salir del modo concentración",

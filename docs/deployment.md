@@ -23,9 +23,9 @@ No production data is copied to local or staging environments.
 | Namespace | `secondbrain-test` (declared in the app bundle with keep annotation) |
 | Fleet workspace | `kerk1v`; GitRepo `secondbrain-test` registered in `spainip/infra` |
 | Public URL | https://sb-test.kerkhoff.es (Traefik IngressRoute, `certResolver: acmeresolver`) |
-| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-meilisearch` (Meilisearch v1.60.2 derived search projection), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
+| Workloads | `secondbrain-postgres` (pgvector/pgvector:pg16), `secondbrain-api`, `secondbrain-worker` (Temporal worker + outbox relay), `secondbrain-web`, `secondbrain-realtime` (Hocuspocus/Yjs server), `secondbrain-clamav` (ClamAV 1.5.5 attachment scanner, ADR 0064), `secondbrain-meilisearch` (Meilisearch v1.60.2 derived search projection), `secondbrain-temporal` (auto-setup 1.29.7), `secondbrain-temporal-ui` (2.61.0, internal only) |
 | Images | `ghcr.io/kerk1v/second-brain-api`, `ghcr.io/kerk1v/second-brain-web` and `ghcr.io/kerk1v/second-brain-realtime`, digest pinned |
-| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data`; 2Gi `secondbrain-meilisearch-data`; 2Gi `secondbrain-models-data` (local model cache) |
+| Storage | 5Gi `retained-local-path` PVC `secondbrain-postgres-data`; 2Gi `secondbrain-meilisearch-data`; 2Gi `secondbrain-models-data` (local model cache); 2Gi `secondbrain-clamav-data` (ClamAV signature database) |
 | Secrets | `SealedSecret/secondbrain-secrets` (DB passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY`); `secondbrain-assistant` holds `ASSISTANT_SERVICE_TOKEN` for the Phase 5 broker |
 | Object storage | Silo bucket `secondbrain-test` (private, no versioning), policy `secondbrain-test-only`, user `secondbrain-test` |
 | Auth | `AUTH_MODE=dev` for the test namespace (open email sign-in, seeded demo workspaces) |
@@ -46,6 +46,14 @@ Accounts are app-owned and local (`AUTH_MODE=local`): email/password
 registration, verification and password recovery are implemented in the API
 with sessions delivered as httpOnly cookies through the BFF. Production must
 not use dev auth (`APP_ENV=production` rejects it).
+
+Attachment malware scanning runs in the separate `secondbrain-clamav`
+container (Service `secondbrain-clamav:3310`, ADR
+[0064](decisions/0064-attachment-virus-scanning.md)). The API and worker
+receive `CLAMAV_HOST=secondbrain-clamav` and `CLAMAV_PORT=3310`;
+`APP_ENV=production` requires `CLAMAV_HOST`. ClamAV keeps its signature
+database on the `secondbrain-clamav-data` PVC and refreshes it with
+FreshClam.
 
 ## Phase 2 deployment (implemented in `secondbrain-test`)
 

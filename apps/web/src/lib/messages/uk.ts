@@ -130,6 +130,8 @@ export const uk: Record<MessageKey, string> = {
   "editor.uploadFailed": "Не вдалося завантажити. Спробуйте ще раз.",
   "editor.uploadTooLarge": "Файли мають бути не більше 100 МБ.",
   "editor.uploadType": "Цей тип файлу не дозволено.",
+  "editor.uploadMalware": "Цей файл містить шкідливе програмне забезпечення й був видалений.",
+  "editor.uploadScannerUnavailable": "Перевірка на віруси недоступна. Файл не збережено; спробуйте пізніше.",
   "editor.attachmentsLoading": "Завантаження вкладень...",
   "editor.focusMode": "Режим зосередження",
   "editor.exitFocus": "Вийти з режиму зосередження",

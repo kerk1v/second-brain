@@ -67,7 +67,8 @@ Decisions recorded in ADRs
 roadmap below; mobile is PWA + Capacitor; UI languages are English and
 Spanish; offline is capture-queue only; versioning is debounced save + session
 end; FTS uses `simple`; attachments use bucket `secondbrain-test` with no
-versioning, 100 MB limit and deferred virus scanning; Temporal is
+versioning, 100 MB limit and virus scanning since ADR
+[0064](decisions/0064-attachment-virus-scanning.md); Temporal is
 self-hosted in `secondbrain-test`; viewers are read-only with no AI and
 members can export their own content; notifications are in-app only with
 quiet hours default 22:00–08:00.
@@ -79,8 +80,9 @@ quiet hours default 22:00–08:00.
 - Now view with pinned notes, resume/recent, Focus Mode shell.
 - Spaces/tags basics, wiki links and backlinks extraction.
 - Attachment upload/download via presigned S3 (`secondbrain-test` bucket),
-  quota checks, 100 MB/allowlist limits, previews; virus scanning deferred
-  with compensating controls (enable before production).
+  quota checks, 100 MB/allowlist limits, previews; virus scanning in the
+  separate ClamAV container since ADR
+  [0064](decisions/0064-attachment-virus-scanning.md).
 - PostgreSQL FTS search with snippets and filters using the `simple` config.
 - PWA shell + Capacitor wrapper; offline capture queue and clear offline states.
 - English and Spanish UI with i18n scaffolding.
@@ -94,8 +96,8 @@ Status: implemented and verified on the test deployment (backend 66 tests,
 web 34 tests, CI green). Verified live on https://sb-test.kerkhoff.es:
 capture/Inbox, FTS search, Silo attachment presign/upload/confirm, preview
 generation through Temporal outbox relay + worker, reminder delivery through
-Temporal, and workspace export. Remaining caveats: virus scanning is deferred
-per ADR 0016; Capacitor native projects are configured but not built here (no
+Temporal, and workspace export. Remaining caveats: Capacitor native projects
+are configured but not built here (no
 mobile SDK); the test deployment uses local accounts (ADR 0039).
 
 ## Phase 3 — Realtime, collaboration and offline editing (implemented)

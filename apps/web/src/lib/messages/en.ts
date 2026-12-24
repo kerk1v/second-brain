@@ -128,6 +128,8 @@ export const en = {
   "editor.uploadFailed": "Upload failed. Try again.",
   "editor.uploadTooLarge": "Files must be 100 MB or smaller.",
   "editor.uploadType": "This file type is not allowed.",
+  "editor.uploadMalware": "This file contains malware and was deleted.",
+  "editor.uploadScannerUnavailable": "Virus scanning is unavailable. The file was not saved; try again later.",
   "editor.attachmentsLoading": "Loading attachments...",
   "editor.focusMode": "Focus mode",
   "editor.exitFocus": "Exit focus mode",

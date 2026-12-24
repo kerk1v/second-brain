@@ -10,8 +10,9 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
+from app.accounts.audit import record_audit
 from app.attachments.extract import is_summarizable_content_type
 from app.attachments.policy import (
     ACTIVE_CONTENT_MIME_TYPES,
@@ -20,6 +21,7 @@ from app.attachments.policy import (
     INLINE_DISPLAY_MIME_TYPES,
     attachment_s3_key,
     fold_ascii,
+    is_scannable_content_type,
     preview_s3_key,
     resolve_content_type,
     sanitize_display_filename,
@@ -208,6 +210,97 @@ async def upload_attachment(
             )
         raise
 
+    async def discard_infected_upload(signature: str | None) -> None:
+        await asyncio.to_thread(storage.delete_object, key)
+        async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+            await conn.execute(
+                delete(attachments).where(
+                    attachments.c.id == attachment_id,
+                    attachments.c.tenant_id == tenant_id,
+                )
+            )
+            await record_audit(
+                conn,
+                tenant_id=tenant_id,
+                actor_user_id=principal.user_id,
+                action="attachment.malware_detected",
+                target_type="attachment",
+                target_id=str(attachment_id),
+                metadata={
+                    "filename": display_name,
+                    "content_type": content_type,
+                    "size_bytes": len(data),
+                    "signature": signature,
+                },
+            )
+
+    needs_scan = is_scannable_content_type(content_type)
+    scanner = getattr(request.app.state, "malware_scanner", None)
+    if needs_scan:
+        if scanner is None:
+            if settings.app_env == "production":
+                await asyncio.to_thread(storage.delete_object, key)
+                async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+                    await conn.execute(
+                        delete(attachments).where(
+                            attachments.c.id == attachment_id,
+                            attachments.c.tenant_id == tenant_id,
+                        )
+                    )
+                raise ProblemException(
+                    503,
+                    "scanning-unavailable",
+                    "Virus scanning is unavailable. The file was not saved; try again later.",
+                )
+            logger.warning(
+                "malware scanner not configured; skipping scan for attachment %s",
+                attachment_id,
+            )
+        else:
+            async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+                await conn.execute(
+                    update(attachments)
+                    .where(
+                        attachments.c.id == attachment_id,
+                        attachments.c.tenant_id == tenant_id,
+                        attachments.c.status == "pending",
+                    )
+                    .values(status="scanning", updated_at=func.now())
+                )
+            try:
+                scan_result = await asyncio.to_thread(scanner.scan, data)
+            except Exception:
+                logger.warning(
+                    "malware scan failed for attachment %s",
+                    attachment_id,
+                    exc_info=True,
+                )
+                await asyncio.to_thread(storage.delete_object, key)
+                async with tenant_transaction(engine, tenant_id, principal.user_id) as conn:
+                    await conn.execute(
+                        delete(attachments).where(
+                            attachments.c.id == attachment_id,
+                            attachments.c.tenant_id == tenant_id,
+                        )
+                    )
+                raise ProblemException(
+                    503,
+                    "scanning-unavailable",
+                    "Virus scanning is unavailable. The file was not saved; try again later.",
+                ) from None
+            if not scan_result.clean:
+                logger.warning(
+                    "malware detected in uploaded attachment %s signature=%s",
+                    attachment_id,
+                    scan_result.signature,
+                )
+                await discard_infected_upload(scan_result.signature)
+                raise ProblemException(
+                    422,
+                    "malware-detected",
+                    "This file contains malware and was deleted.",
+                )
+
     preview_key: str | None = None
     if content_type in IMAGE_MIME_TYPES:
         candidate_key = preview_s3_key(str(tenant_id), str(attachment_id))
@@ -233,7 +326,7 @@ async def upload_attachment(
                     .where(
                         attachments.c.id == attachment_id,
                         attachments.c.tenant_id == tenant_id,
-                        attachments.c.status == "pending",
+                        attachments.c.status.in_(("pending", "scanning")),
                     )
                     .values(
                         status="ready",

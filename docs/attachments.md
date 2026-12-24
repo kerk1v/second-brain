@@ -5,7 +5,9 @@
 summaries and editor image resizing/captions added in ADR
 [0044](decisions/0044-resizable-images-captions-document-summaries.md);
 expanded allowlist, drag-and-drop and inline file cards added in ADR
-[0050](decisions/0050-drag-drop-attachments-file-cards.md).
+[0050](decisions/0050-drag-drop-attachments-file-cards.md); attachment
+malware scanning in a separate ClamAV container added in ADR
+[0064](decisions/0064-attachment-virus-scanning.md).
 
 Attachments will be stored in a **new S3 bucket in the existing Silo deployment**.
 PostgreSQL stores metadata only. The Silo S3 endpoint, region and access-key
@@ -56,14 +58,15 @@ tenant/<tenant_id>/exports/<export_id>/bundle.zip
    resolves the canonical content type (extension fallback for empty or
    generic types), checks the size limit, allowed MIME types, document
    ownership and the storage quota, writes the original object to storage
-   with the server-side storage client, generates a PNG thumbnail during the
-   same upload and stores it at
-   `tenant/<tenant_id>/attachments/<attachment_id>/previews/512.png` when the
-   type is a previewable image (PNG, JPEG, GIF, WebP, AVIF, BMP), records the
-   SHA-256 and `preview_key`, marks the attachment `ready` and enqueues an
-   `attachment.ready` outbox event. If thumbnail generation fails (for
+   with the server-side storage client and, for potentially malicious types
+   (see Malware scanning below), scans it in the separate ClamAV container
+   before it can become `ready`. Clean images get a PNG thumbnail at
+   `tenant/<tenant_id>/attachments/<attachment_id>/previews/512.png` for
+   previewable image types (PNG, JPEG, GIF, WebP, AVIF, BMP); the API records
+   the SHA-256 and `preview_key`, marks the attachment `ready` and enqueues
+   an `attachment.ready` outbox event. If thumbnail generation fails (for
    example a damaged image), the upload still succeeds without a preview and
-   the worker activity records the failure.
+   the worker activity records the failure. Text-only types skip scanning.
 3. Failure (unsupported type, empty or oversized body, quota, missing
    document) returns a problem and stores nothing. `POST /presign`,
    `POST /{id}/confirm` and `PUT /{id}/content` no longer exist.
@@ -72,17 +75,44 @@ tenant/<tenant_id>/exports/<export_id>/bundle.zip
 5. Object-storage buckets do not need CORS rules for the app origin any more;
    the browser never talks to the bucket.
 
-### Scanning (Phase 2 decision)
+### Malware scanning (ADR 0064)
 
-Virus scanning is **deferred in Phase 2** (ADR 0016); the `scanning` and
-`quarantined` statuses remain reserved in the schema. Compensating controls:
-strict MIME allowlist (no executables, archives or HTML), content-type
-inspection, sandboxed/attachment delivery for active types (SVG and anything
-not in the safe raster/image/PDF display path), API-proxied attachment
-delivery and test-only use of the public test namespace. Scanning must be enabled
-before production launch (the scanner implementation is still to be chosen).
+Implemented with a **separate ClamAV container** (`secondbrain-clamav`
+Deployment/Service in `fleet/secondbrain-test/clamav.yaml` and the `clamav`
+service in `infra/compose/docker-compose.yml`). The API talks to clamd over
+its `zINSTREAM` TCP protocol; antivirus code is not loaded into the API
+process. `CLAMAV_HOST`/`CLAMAV_PORT` configure the client, and
+`APP_ENV=production` refuses to start without `CLAMAV_HOST`.
 
-Incomplete uploads are cleaned by lifecycle rules and a periodic job.
+- **Selective scanning:** plain-text formats (`text/plain`, `text/markdown`,
+  `text/csv`, `application/json`; source code is stored as `text/plain`) are
+  not scanned. Everything else on the allowlist is scanned: PDF, RTF, EPUB,
+  OOXML (DOCX/XLSX/PPTX), OpenDocument, iWork, XML, HTML, SVG, raster
+  images, audio and video. Text-only uploads skip the scanner completely.
+- **Upload flow:** after the object is stored, a scannable upload moves to
+  `scanning` while the API sends the bytes to ClamAV. Clean files continue
+  to the normal `ready` flow (thumbnail, `attachment.ready` event).
+  Infected files are **deleted immediately** from object storage and the
+  attachment row is removed — there is **no quarantine**, no kept object
+  and no `quarantined` status. The API returns `422 malware-detected`
+  ("This file contains malware and was deleted."), writes an audited
+  `attachment.malware_detected` event (filename, content type, size,
+  signature) and the Attachments panel/editor show the translated message to
+  the uploader. A scanner error or timeout fails closed: the object and row
+  are removed and the API returns `503 scanning-unavailable` ("Virus
+  scanning is unavailable. The file was not saved; try again later.").
+- **Import:** ZIP import scans every scannable attachment before writing
+  anything; an infected file rejects the whole import with `422
+  malware-detected` (audited) and no partial workspace/notes/objects are
+  written. Scanner failures reject with `503`.
+- **Scanner container:** ClamAV 1.5.5 unprivileged image on port `3310`,
+  2 GiB signature PVC, daily FreshClam checks, `StreamMaxLength 128M`,
+  `MaxFileSize 128M`, `MaxScanSize 512M`, `MaxThreads 8` and
+  `ConcurrentDatabaseReload no` (100 MB attachment limit). Memory use is
+  roughly 1–4 GiB.
+- Existing attachments uploaded before scanning was enabled are not
+  retroactively rescanned.
+- Incomplete uploads are cleaned by lifecycle rules and a periodic job.
 
 ## Download and preview
 
@@ -197,24 +227,27 @@ applies the same extension fallback before uploading.
   and `/download` forces `application/octet-stream`, `Content-Disposition:
   attachment`, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox`.
-- **Virus scanning is deferred in Phase 2** (ADR 0016): uploads are confirmed
-  as `ready` without a scan. Compensating controls are strict MIME allowlist,
-  content inspection, sandboxed/attachment delivery for active types and
-  test-only data in the public test namespace. Scanning must be enabled
-  before production launch; the scanner implementation is a follow-up
-  decision.
+- **Virus scanning (ADR [0064](decisions/0064-attachment-virus-scanning.md)):**
+  potentially malicious attachments are scanned in the separate ClamAV
+  container before becoming `ready`; infected files are deleted immediately
+  and never quarantined, and the uploader receives a translated error. If
+  the scanner is unavailable, scannable uploads/imports are rejected rather
+  than stored unscanned.
 - MIME type is validated by content inspection, not only the client-supplied
   header.
 - SHA-256 checksum recorded on confirm; optional deduplication within a
   tenant only (never across tenants, to avoid existence leaks).
-- Audit log records uploads, deletions, admin downloads and quarantine
-  events; no file bytes in logs.
+- Audit log records uploads, deletions, admin downloads and
+  `attachment.malware_detected` events (filename/content type/signature
+  metadata); no file bytes or scanned content in logs.
 
 ## Observability
 
 Metrics: upload success/failure, scan latency and failures, preview backlog,
-storage used per tenant, quota rejections, orphaned pending uploads. Never log
-filenames or file contents in telemetry; attachment IDs are sufficient.
+storage used per tenant, quota rejections, orphaned pending uploads. Malware
+detections are also recorded as the structured `attachment.malware_detected`
+audit event and a warning log; no filenames or file contents in telemetry
+beyond audit metadata/attachment IDs.
 
 ## Testing
 
@@ -223,8 +256,9 @@ filenames or file contents in telemetry; attachment IDs are sufficient.
 - Tenant isolation: URL for tenant A cannot be used to read tenant B's
   object; keys are tenant-prefixed and asserted.
 - Quota, size and MIME validation tests, including mismatched content type.
-- Scan pass/fail/quarantine transitions (scanner is a later-phase
-  implementation; states remain reserved).
+- Scan clean/infected/error paths, selective type scanning and immediate
+  deletion of infected uploads/imports (ADR
+  [0064](decisions/0064-attachment-virus-scanning.md)).
 - Sandboxed/attachment delivery headers for SVG and other active types.
 - Lifecycle purge tests for deleted attachments and tenant purge.
 - Inline-rendering security test for SVG/HTML attachments.
@@ -248,7 +282,5 @@ limits.
   `secondbrain-test-only`; no open decision remains).
 - Presigned-URL hardening (ADR [0022](decisions/0022-s3-hardening-deferred-phase6.md))
   is no longer needed: presigned URLs were removed in ADR 0058.
-- Virus scanner implementation and deployment location; must be enabled
-  before production launch.
 - Whether large text/PDF extraction feeds search (scope and privacy).
 - Deduplication policy and whether exports include originals for all roles.

@@ -38,10 +38,10 @@ change, object-storage verdict) are intentionally not listed.
 
 ### Attachments and data safety
 
-- [ ] **Attachment virus scanning:** choose and implement the scanner
-  (ClamAV worker or external service), add scanning/quarantine handling for
-  uploaded objects, block or quarantine infected files, test the states and
-  logs, and enable it before production (ADR 0016, Q24 — currently deferred).
+- [x] **Attachment virus scanning:** separate ClamAV container scans
+  potentially malicious uploads and imports; infected files are deleted
+  immediately with uploader feedback, no quarantine; scanner failure fails
+  closed. Implemented 2026-12-24 (ADR 0064).
 - [ ] **Backup and restore drill:** automate PostgreSQL backups and PITR,
   verify restore on a schedule, cover object-storage backup/versioning and
   tenant purge alignment with bucket versioning, and record final RPO/RTO
@@ -153,5 +153,7 @@ unimplemented and are the next operational improvements.
 
 ## Verification log
 
-Record the date, environment and evidence when an item is completed. Until
-then, leave every box unchecked.
+- 2026-12-24 — Attachment virus scanning (ADR 0064): ClamAV container
+  `secondbrain-clamav` deployed to `secondbrain-test`, API/worker wired via
+  `CLAMAV_HOST`, upload/import scanning tests and live EICAR/clean upload
+  verification passed.

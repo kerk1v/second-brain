@@ -130,6 +130,8 @@ export const pl: Record<MessageKey, string> = {
   "editor.uploadFailed": "Przesyłanie nie powiodło się. Spróbuj ponownie.",
   "editor.uploadTooLarge": "Pliki mogą mieć maksymalnie 100 MB.",
   "editor.uploadType": "Ten typ pliku jest niedozwolony.",
+  "editor.uploadMalware": "Ten plik zawiera złośliwe oprogramowanie i został usunięty.",
+  "editor.uploadScannerUnavailable": "Skanowanie antywirusowe jest niedostępne. Plik nie został zapisany; spróbuj ponownie później.",
   "editor.attachmentsLoading": "Ładowanie załączników...",
   "editor.focusMode": "Tryb skupienia",
   "editor.exitFocus": "Wyjdź z trybu skupienia",

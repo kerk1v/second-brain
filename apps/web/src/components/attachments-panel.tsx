@@ -114,10 +114,14 @@ export function AttachmentsPanel({
         queryKey: queryKeys.attachments(userId, workspace.id, documentId),
       });
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ImageUploadError) {
+        if (err.code === "unsupported-type") setError(t("editor.uploadType"));
+        else if (err.code === "malware-detected") setError(t("editor.uploadMalware"));
+        else if (err.code === "scanner-unavailable") {
+          setError(t("editor.uploadScannerUnavailable"));
+        } else setError(err.message || t("editor.uploadFailed"));
+      } else if (err instanceof ApiError) {
         setError(err.problem.detail);
-      } else if (err instanceof ImageUploadError && err.code === "unsupported-type") {
-        setError(t("editor.uploadType"));
       } else {
         setError(t("editor.uploadFailed"));
       }

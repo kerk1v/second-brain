@@ -17,5 +17,6 @@ resources:
   - realtime.yaml
   - meilisearch.yaml
   - models.yaml
+  - clamav.yaml
   - services.yaml
   - ingressroute.yaml

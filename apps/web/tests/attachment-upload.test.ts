@@ -193,6 +193,46 @@ describe("attachment upload through the API", () => {
     });
   });
 
+  it("maps malware rejection and scanner-unavailable errors to specific codes", async () => {
+    const file = new File([new Uint8Array([1])], "report.pdf", { type: "application/pdf" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            type: "urn:secondbrain:problem:malware-detected",
+            title: "Malware detected",
+            status: 422,
+            detail: "This file contains malware and was deleted.",
+          },
+          422,
+        ),
+      ),
+    );
+    await expect(uploadAttachment("ws-1", "doc-1", file)).rejects.toMatchObject({
+      code: "malware-detected",
+      message: "This file contains malware and was deleted.",
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          {
+            type: "urn:secondbrain:problem:scanning-unavailable",
+            title: "Scanning unavailable",
+            status: 503,
+            detail: "Virus scanning is unavailable. The file was not saved; try again later.",
+          },
+          503,
+        ),
+      ),
+    );
+    await expect(uploadAttachment("ws-1", "doc-1", file)).rejects.toMatchObject({
+      code: "scanner-unavailable",
+    });
+  });
+
   it("builds encoded API proxy URLs and inline image checks", () => {
     expect(attachmentContentUrl("ws/1", "att 2")).toBe(
       "/api/backend/v1/workspaces/ws%2F1/attachments/att%202/content",

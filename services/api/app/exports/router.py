@@ -135,6 +135,7 @@ async def import_zip(
         settings,
         workspace_id=workspace_id,
         name=name,
+        malware_scanner=getattr(request.app.state, "malware_scanner", None),
     )
     return ZipImportResult.model_validate(result)
 

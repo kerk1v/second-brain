@@ -16,6 +16,7 @@ from app.ai.assistant_router import router as ai_assistant_router
 from app.ai.local_models import default_local_runtime
 from app.ai.router import router as ai_router
 from app.attachments.router import router as attachments_router
+from app.attachments.scanner import ClamAVScanner
 from app.attachments.storage import S3Storage
 from app.attachments.summary_router import internal_router as attachment_summary_internal_router
 from app.attachments.summary_router import router as attachment_summary_router
@@ -98,6 +99,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.s3_storage = S3Storage(settings)
     else:
         app.state.s3_storage = None
+    if settings.clamav_host:
+        app.state.malware_scanner = ClamAVScanner(
+            settings.clamav_host,
+            settings.clamav_port,
+            timeout_seconds=settings.clamav_timeout_seconds,
+            max_attempts=settings.clamav_max_attempts,
+        )
+    else:
+        app.state.malware_scanner = None
     if settings.meilisearch_enabled and settings.meilisearch_url and settings.meilisearch_api_key:
         app.state.meili_client = MeiliClient(settings)
     else:

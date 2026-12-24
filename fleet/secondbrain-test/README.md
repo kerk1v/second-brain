@@ -20,17 +20,20 @@ The Fleet GitRepo registration lives in `spainip/infra` at
 | `Deployment/secondbrain-temporal-ui` | `temporalio/ui:2.61.0` (digest pinned) | Temporal UI, internal service only (not in Ingress) |
 | `Deployment/secondbrain-web` | `ghcr.io/kerk1v/second-brain-web` (digest pinned) | Next.js app + BFF proxy |
 | `Deployment/secondbrain-realtime` | `ghcr.io/kerk1v/second-brain-realtime` (digest pinned) | Self-hosted Hocuspocus/Yjs realtime server (Phase 3) |
+| `Deployment/secondbrain-clamav` | `clamav/clamav:1.5.5-debian-unprivileged` (digest pinned) | Separate ClamAV scanner container (TCP 3310, ADR 0064); infected uploads deleted immediately |
 | `Deployment/secondbrain-meilisearch` | `getmeili/meilisearch:v1.60.2` (digest pinned) | Optional derived search projection (Phase 4); never authoritative |
 | `Service/secondbrain-postgres` | — | `:5432` inside the namespace |
 | `Service/secondbrain-api` | — | `:8000`, not exposed publicly |
 | `Service/secondbrain-web` | — | `:3000`, routed by Traefik |
 | `Service/secondbrain-realtime` | — | `:1234`, exposed only through the `/realtime` WebSocket route |
+| `Service/secondbrain-clamav` | — | `:3310` inside the namespace; used by the API via clamd INSTREAM |
 | `Service/secondbrain-meilisearch` | — | `:7700` inside the namespace (not exposed publicly) |
 | `Service/secondbrain-temporal` | — | `:7233` inside the namespace |
 | `Service/secondbrain-temporal-ui` | — | `:8080` inside the namespace |
 | `IngressRoute/secondbrain-test` | — | `sb-test.kerkhoff.es` (web) and `/realtime` (WebSocket to realtime), TLS via `acmeresolver` |
 | `PersistentVolumeClaim/secondbrain-postgres-data` | 5Gi `retained-local-path` | PostgreSQL data |
 | `PersistentVolumeClaim/secondbrain-meilisearch-data` | 2Gi `retained-local-path` | Meilisearch projection data (rebuildable) |
+| `PersistentVolumeClaim/secondbrain-clamav-data` | 2Gi `retained-local-path` | ClamAV signature database (refreshed by FreshClam) |
 | `SealedSecret/secondbrain-secrets` | — | PostgreSQL/API passwords, URLs, dev session secret, Silo `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `REALTIME_SECRET`, `AI_CREDENTIAL_ENCRYPTION_KEY`, `MEILISEARCH_MASTER_KEY` |
 | `SealedSecret/secondbrain-assistant` | — | `ASSISTANT_SERVICE_TOKEN` shared secret between the API credential broker and the Next.js BFF (Phase 5) |
 | `SealedSecret/secondbrain-accounts` | — | `SMTP_USERNAME`, `SMTP_PASSWORD` for mailcow (transactional e-mail) and `BOOTSTRAP_ADMIN_PASSWORD` for the operator account |
@@ -140,6 +143,9 @@ kubectl -n secondbrain-test exec deploy/secondbrain-postgres -- \
   auth, room sync and snapshot errors.
 - `kubectl -n secondbrain-test logs deploy/secondbrain-meilisearch` for search
   projection issues; Postgres FTS remains the fallback when it is unavailable.
+- `kubectl -n secondbrain-test logs deploy/secondbrain-clamav` for ClamAV
+  signature updates and scan-daemon startup; `echo PING | nc localhost 3310`
+  inside the pod must return `PONG`.
 - `kubectl -n secondbrain-test logs deploy/secondbrain-worker` for embedding,
   backfill/re-embed, search reindex and outbox relay errors.
 - `kubectl -n secondbrain-test get sealedsecret secondbrain-secrets` shows

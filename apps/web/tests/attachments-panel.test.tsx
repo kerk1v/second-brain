@@ -284,6 +284,34 @@ describe("AttachmentsPanel document summaries", () => {
     );
   });
 
+  it("informs the uploader when the server deletes an infected file", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/attachments?") && method === "GET") return json([]);
+      if (url.includes("/attachments?") && method === "POST") {
+        return json(
+          {
+            type: "urn:secondbrain:problem:malware-detected",
+            title: "Malware detected",
+            status: 422,
+            detail: "This file contains malware and was deleted.",
+          },
+          422,
+        );
+      }
+      return json({ detail: "not mocked" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderPanel();
+    const input = (await screen.findByLabelText("Upload file")) as HTMLInputElement;
+    await user.upload(input, new File(["%PDF"], "infected.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file contains malware and was deleted.",
+    );
+  });
+
   it("rejects unsupported dropped files without calling the API", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

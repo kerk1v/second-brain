@@ -130,6 +130,8 @@ export const ru: Record<MessageKey, string> = {
   "editor.uploadFailed": "Не удалось загрузить. Попробуйте снова.",
   "editor.uploadTooLarge": "Файлы должны быть не больше 100 МБ.",
   "editor.uploadType": "Этот тип файла не разрешён.",
+  "editor.uploadMalware": "Этот файл содержит вредоносное ПО и был удалён.",
+  "editor.uploadScannerUnavailable": "Проверка на вирусы недоступна. Файл не сохранён; попробуйте позже.",
   "editor.attachmentsLoading": "Загрузка вложений...",
   "editor.focusMode": "Режим фокуса",
   "editor.exitFocus": "Выйти из режима фокуса",

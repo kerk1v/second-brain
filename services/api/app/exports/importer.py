@@ -23,6 +23,7 @@ from app.accounts.audit import record_audit
 from app.attachments.policy import (
     IMAGE_MIME_TYPES,
     attachment_s3_key,
+    is_scannable_content_type,
     preview_s3_key,
     resolve_content_type,
     sanitize_display_filename,
@@ -633,6 +634,42 @@ async def _insert_parsed_workspaces(
     }
 
 
+async def _audit_import_malware(
+    engine: AsyncEngine,
+    principal: Principal,
+    workspace_id: uuid.UUID | None,
+    *,
+    filename: str,
+    content_type: str,
+    signature: str | None,
+) -> None:
+    metadata = {
+        "filename": filename,
+        "content_type": content_type,
+        "signature": signature,
+        "source": "import",
+    }
+    if workspace_id is not None:
+        async with tenant_transaction(engine, workspace_id, principal.user_id) as conn:
+            await record_audit(
+                conn,
+                tenant_id=workspace_id,
+                actor_user_id=principal.user_id,
+                action="attachment.malware_detected",
+                target_type="import",
+                metadata=metadata,
+            )
+    else:
+        async with user_transaction(engine, principal.user_id) as conn:
+            await record_audit(
+                conn,
+                actor_user_id=principal.user_id,
+                action="attachment.malware_detected",
+                target_type="import",
+                metadata=metadata,
+            )
+
+
 async def import_archive(
     engine: AsyncEngine,
     storage: Any,
@@ -642,6 +679,7 @@ async def import_archive(
     *,
     workspace_id: uuid.UUID | None = None,
     name: str | None = None,
+    malware_scanner: Any = None,
 ) -> dict[str, Any]:
     parsed = parse_export_archive(data, settings)
     if storage is None and any(ws["attachments"] for ws in parsed):
@@ -679,6 +717,37 @@ async def import_archive(
                     "attachment-too-large",
                     f"Attachments are limited to {settings.attachment_max_bytes} bytes",
                 )
+            if is_scannable_content_type(content_type):
+                if malware_scanner is None:
+                    if settings.app_env == "production":
+                        raise ProblemException(
+                            503,
+                            "scanning-unavailable",
+                            "Virus scanning is unavailable. The import was rejected.",
+                        )
+                else:
+                    try:
+                        scan_result = await asyncio.to_thread(malware_scanner.scan, blob)
+                    except Exception:
+                        raise ProblemException(
+                            503,
+                            "scanning-unavailable",
+                            "Virus scanning is unavailable. The import was rejected.",
+                        ) from None
+                    if not scan_result.clean:
+                        await _audit_import_malware(
+                            engine,
+                            principal,
+                            workspace_id,
+                            filename=filename,
+                            content_type=content_type,
+                            signature=scan_result.signature,
+                        )
+                        raise ProblemException(
+                            422,
+                            "malware-detected",
+                            "The import contains a file with malware and was rejected.",
+                        )
             new_attachment_id = new_uuid7()
             attachment_map[attachment["id"]] = str(new_attachment_id)
             prepared_attachments.append(

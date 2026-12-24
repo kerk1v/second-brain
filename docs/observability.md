@@ -28,7 +28,7 @@ to the chosen backend (vendor open).
 | Search | FTS latency, vector query latency, hybrid latency, reranker failures, zero-result rate (aggregate only), projection lag/failures |
 | AI | request count, latency, tokens in/out/cached/reasoning, estimated cost, provider error rate, rate/budget rejections, aggregate per tenant and provider/model (from `ai_usage` ledger; BYO credentials) |
 | Jobs | queue depth, job duration, retries, dead-letter count, outbox lag, reminder delivery delay |
-| Attachments | upload success, scan latency/failures, quarantine count, preview backlog, storage bytes per tenant |
+| Attachments | upload success, scan latency/failures, malware detections, preview backlog, storage bytes per tenant |
 | Realtime | active rooms, connected clients, snapshot failures, reconnect rate |
 
 ## Privacy and redaction rules
@@ -58,7 +58,7 @@ text.
 ## Audit log is separate
 
 Security and business actions (role changes, invitations, export, deletion,
-quarantine, admin download, AI feature/policy toggle, AI provider credential
+attachment malware detection, admin download, AI feature/policy toggle, AI provider credential
 add/rotate/delete, AI budget changes) are written to the append-only
 `audit_events` table in Postgres, not to telemetry. Telemetry is for
 operations and is not a compliance record. Detailed AI usage, tokens and

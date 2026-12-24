@@ -26,6 +26,7 @@ flowchart LR
   WEB -->|route handlers| AI[Server-side AI execution: Vercel AI SDK]
   API --> PG[(PostgreSQL + pgvector + FTS)]
   API --> S3[(S3 bucket via Silo)]
+  API -->|zINSTREAM scan| CLAMAV[ClamAV scanner container]
   API -->|optional projection| SEARCH[(Meilisearch, Phase 4)]
   API --> JOBS[Job system: Temporal]
   JOBS --> WORKER[Python workers]
@@ -48,7 +49,8 @@ flowchart LR
 | Next.js web app | UI, TipTap (ProseMirror) editor with inline attachment images, graph view, capture flows, PWA shell. Holds the httpOnly session cookie and renders server components. |
 | Next.js BFF / route handlers | Same-origin bridge to the Python API; streaming AI endpoints using the Vercel AI SDK; must not access the database directly. Provider credentials are never exposed to the browser; AI calls use user/tenant-configured providers and record usage through the API. |
 | Python API | Source of authoritative business logic: authz, tenant checks, documents, search, attachments metadata, realtime token issuance, job scheduling, AI retrieval, local query embeddings (ADR [0029](decisions/0029-local-embeddings-e5-small.md)), BYO provider configuration and AI usage ledger. |
-| Python workers | Indexing (non-AI), opt-in local embedding jobs (multilingual-e5-small, CPU), search projection, file scanning, thumbnails, imports/exports, reminders, tenant purge. |
+| Python workers | Indexing (non-AI), opt-in local embedding jobs (multilingual-e5-small, CPU), search projection, thumbnails, imports/exports, reminders, tenant purge. |
+| ClamAV scanner container | Separate `secondbrain-clamav` Deployment/Service (TCP 3310) scanning potentially malicious attachment uploads/imports via `INSTREAM`; infected files are deleted immediately (ADR [0064](decisions/0064-attachment-virus-scanning.md)). |
 | PostgreSQL | Source of truth for tenants, users, memberships, documents, versions, links, metadata, chunks/embeddings, AI provider configs/usage, audit and outbox. Row-level security. |
 | S3 bucket (Silo) | Attachment objects and generated previews, keyed by tenant. |
 | Search engine (optional) | Typo-tolerant instant search projection of Postgres data. Never the source of truth. |
@@ -180,7 +182,10 @@ docs/                  Design documentation (exists now)
 - **Tenant scoping is a data-layer guarantee.** See
   [multi-tenancy.md](multi-tenancy.md).
 - **No side effects inside a request transaction.** Emit an outbox event;
-  workers do embedding, indexing, scanning and notifications.
+  workers do embedding, indexing and notifications. Attachment malware
+  scanning is an external call to the separate ClamAV container; clean
+  uploads become ready in the upload request, infected ones are deleted
+  immediately (ADR [0064](decisions/0064-attachment-virus-scanning.md)).
 - **The browser never talks to the database or S3 bucket directly**; it uses
   the API (including attachment upload/download proxies) and authorized
   realtime sessions.

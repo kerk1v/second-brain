@@ -94,6 +94,17 @@ INLINE_DISPLAY_MIME_TYPES = INLINE_IMAGE_MIME_TYPES | {"application/pdf"}
 # Types that could execute scripts if a browser rendered them inline.
 ACTIVE_CONTENT_MIME_TYPES = {"image/svg+xml", "text/html"}
 
+# Plain-text formats carry no executable/container payload and are skipped by
+# malware scanning. Everything else in the allowlist can embed macros,
+# scripts, exploits or active content and is scanned by ClamAV (ADR 0064).
+TEXT_ONLY_MIME_TYPES = frozenset({"text/plain", "text/markdown", "text/csv", "application/json"})
+SCANNABLE_MIME_TYPES = frozenset(ALLOWED_MIME_TYPES) - TEXT_ONLY_MIME_TYPES
+
+
+def is_scannable_content_type(value: str) -> bool:
+    return normalize_content_type(value) in SCANNABLE_MIME_TYPES
+
+
 _UNSAFE_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 
 

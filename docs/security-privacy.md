@@ -134,9 +134,10 @@ shipping-blocking defect and a security incident.
   write; answers cite sources.
 - **Abuse:** strict MIME allowlist and content inspection, size/rate limits,
   sandboxed delivery for active types, AI quota enforcement, audit of
-  anomalous admin actions. Virus scanning is deferred in Phase 2 (ADR
-  [0016](decisions/0016-attachments-silo-limits-scanning.md)) and must be
-  enabled before production launch.
+  anomalous admin actions. Potentially malicious attachments are scanned by
+  a separate ClamAV container on upload/import; infected files are deleted
+  immediately (no quarantine) and scanner outages fail closed (ADR
+  [0064](decisions/0064-attachment-virus-scanning.md)).
 
 ## Threat model summary
 
@@ -144,7 +145,7 @@ shipping-blocking defect and a security incident.
 | --- | --- |
 | Cross-tenant read/write | Forced RLS, composite FKs, membership checks, tenant-scoped tokens for realtime/jobs/AI, isolation test suite |
 | Stolen session or token | Short-lived credentials, HTTPS, httpOnly same-site cookies, token TTL, revocation |
-| Malicious attachment | Strict MIME allowlist, content inspection, sandboxed delivery and CSP for active types, size/rate limits; virus scan + quarantine required before production (deferred in Phase 2, ADR 0016) |
+| Malicious attachment | Strict MIME allowlist, content inspection, sandboxed delivery and CSP for active types, size/rate limits; separate ClamAV scan before ready, immediate deletion of infected files with uploader feedback, fail-closed on scanner failure (ADR [0064](decisions/0064-attachment-virus-scanning.md)) |
 | XSS via note content or SVG | Schema validation, sanitization, sandboxed serving, CSP |
 | Prompt injection via notes | Untrusted-data framing, limited/read-only tools, confirmation for writes, citations |
 | Stolen or misused BYO AI provider credential | Envelope encryption at rest, write-only API, least-privilege server-side decrypt, role checks, masked hints, rotation/deletion, no logging or export, isolation tests |
@@ -231,7 +232,7 @@ Security-relevant events are written to the append-only `audit_events` table
 with actor, tenant, action, target and timestamp (the table is planned in ADR
 0038 and not created yet): role/membership changes,
 invitations, workspace export, workspace deletion, suspension, admin
-attachment download, attachment quarantine, AI policy/feature toggles, AI
+attachment download, attachment malware detection, AI policy/feature toggles, AI
 provider credential add/rotate/delete, budget changes and operator actions.
 Audit logs exclude note content, file bytes and credential values.
 
@@ -243,6 +244,9 @@ Audit logs exclude note content, file bytes and credential values.
   contain, assess affected tenants, notify per legal requirements, and add a
   regression test.
 - Break-glass operator access is logged and reviewed.
+- Attachment malware detections are recorded in the audit log
+  (`attachment.malware_detected`) and logged without file contents; infected
+  objects are deleted immediately.
 
 ## Open decisions
 
@@ -250,9 +254,6 @@ Audit logs exclude note content, file bytes and credential values.
 - Subprocessor list (BYO AI providers are user/tenant-selected, not bundled).
 - Security contact, disclosure policy and launch compliance scope.
 - Credential-encryption key management and rotation details.
-- Attachment virus scanner implementation (deferred in Phase 2; required
-  before production; see ADR
-  [0016](decisions/0016-attachments-silo-limits-scanning.md)).
 - Presigned URL residual-risk hardening (delete object on failed confirm,
   shorter download TTL, scrub query strings from storage/proxy logs) is
   deferred to Phase 6 (ADR

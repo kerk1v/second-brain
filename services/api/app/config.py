@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
     attachment_max_bytes: int = 100 * 1024 * 1024
+    clamav_host: str | None = None
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 30.0
+    clamav_max_attempts: int = 2
     import_max_bytes: int = 500 * 1024 * 1024
     import_max_uncompressed_bytes: int = 2 * 1024 * 1024 * 1024
     tenant_storage_quota_bytes: int = 1024 * 1024 * 1024
@@ -106,6 +110,8 @@ class Settings(BaseSettings):
             raise ValueError("AUTH_MODE=dev is not permitted when APP_ENV=production")
         if self.app_env == "production" and self.dev_session_secret.startswith("dev-"):
             raise ValueError("DEV_SESSION_SECRET must be set in production")
+        if self.app_env == "production" and not self.clamav_host:
+            raise ValueError("CLAMAV_HOST must be set in production")
         return self
 
     @property

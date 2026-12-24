@@ -130,6 +130,8 @@ export const fr: Record<MessageKey, string> = {
   "editor.uploadFailed": "Échec du téléversement. Réessayez.",
   "editor.uploadTooLarge": "Les fichiers doivent faire 100 Mo ou moins.",
   "editor.uploadType": "Ce type de fichier n'est pas autorisé.",
+  "editor.uploadMalware": "Ce fichier contient un logiciel malveillant et a été supprimé.",
+  "editor.uploadScannerUnavailable": "L'analyse antivirus n'est pas disponible. Le fichier n'a pas été enregistré ; réessayez plus tard.",
   "editor.attachmentsLoading": "Chargement des pièces jointes...",
   "editor.focusMode": "Mode concentration",
   "editor.exitFocus": "Quitter le mode concentration",

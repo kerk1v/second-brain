@@ -169,7 +169,12 @@ export const ATTACHMENT_ACCEPT = [
 ].join(",");
 
 export class ImageUploadError extends Error {
-  code: "unsupported-type" | "upload-failed" | "network";
+  code:
+    | "unsupported-type"
+    | "upload-failed"
+    | "network"
+    | "malware-detected"
+    | "scanner-unavailable";
   constructor(code: ImageUploadError["code"], message?: string) {
     super(message ?? code);
     this.name = "ImageUploadError";
@@ -292,11 +297,19 @@ export async function uploadAttachment(
     throw new ImageUploadError("network");
   }
   if (!response.ok) {
-    let detail: string | undefined;
+    let problem: ProblemDetails | null = null;
     try {
-      detail = ((await response.json()) as ProblemDetails).detail;
+      problem = (await response.json()) as ProblemDetails;
     } catch {
-      detail = undefined;
+      problem = null;
+    }
+    const detail = problem?.detail;
+    const type = problem?.type ?? "";
+    if (type.endsWith("malware-detected")) {
+      throw new ImageUploadError("malware-detected", detail);
+    }
+    if (type.endsWith("scanning-unavailable")) {
+      throw new ImageUploadError("scanner-unavailable", detail);
     }
     throw new ImageUploadError("upload-failed", detail);
   }

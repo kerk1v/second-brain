@@ -130,6 +130,8 @@ export const pt: Record<MessageKey, string> = {
   "editor.uploadFailed": "Falha ao carregar. Tente novamente.",
   "editor.uploadTooLarge": "Os ficheiros devem ter 100 MB ou menos.",
   "editor.uploadType": "Este tipo de ficheiro não é permitido.",
+  "editor.uploadMalware": "Este ficheiro contém malware e foi eliminado.",
+  "editor.uploadScannerUnavailable": "A análise antivírus não está disponível. O ficheiro não foi guardado; tente novamente mais tarde.",
   "editor.attachmentsLoading": "A carregar anexos...",
   "editor.focusMode": "Modo de concentração",
   "editor.exitFocus": "Sair do modo de concentração",

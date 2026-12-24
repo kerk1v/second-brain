@@ -36,6 +36,8 @@ services:
       MEILISEARCH_URL: http://meilisearch:7700
       MEILISEARCH_API_KEY: local-dev-meili-master-key-change-me
       MEILISEARCH_ENABLED: "true"
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
       DEV_SESSION_SECRET: local-dev-session-secret-change-me
       CORS_ORIGINS: '["http://localhost:3000"]'
     command:
@@ -49,6 +51,28 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      clamav:
+        condition: service_healthy
+
+  clamav:
+    image: clamav/clamav:1.5.5-debian-unprivileged@sha256:b3270869eb25ca2d1688186d10b6a5d0552bb7c675216eab7c41c5b1d3c8ae08
+    environment:
+      TZ: Europe/Madrid
+      CLAMAV_NO_MILTERD: "true"
+      FRESHCLAM_CHECKS: "24"
+    volumes:
+      - clamavdata:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      - ./clamav/freshclam.conf:/etc/clamav/freshclam.conf:ro
+      - clamavtmp:/tmp
+      - clamavlogs:/var/log/clamav
+      - clamavrun:/run/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc localhost 3310 | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
 
   meilisearch:
     image: getmeili/meilisearch:v1.60.2
@@ -92,3 +116,7 @@ volumes:
   pgdata:
   meilidata:
   modeldata:
+  clamavdata:
+  clamavtmp:
+  clamavlogs:
+  clamavrun:

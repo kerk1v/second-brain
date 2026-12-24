@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import TiptapSurface from "@/components/tiptap-surface";
 import { I18nProvider } from "@/lib/i18n";
+import { ImageUploadError } from "@/lib/attachments";
 import type { EditorDoc } from "@/lib/types";
 
 const initialDoc: EditorDoc = {
@@ -608,5 +609,19 @@ describe("TiptapSurface", () => {
     expect(await screen.findByText("No notes found.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Link to a note" })).not.toBeInTheDocument();
+  });
+
+  it("tells the uploader when an attachment is deleted as malware", async () => {
+    const uploadAttachment = vi.fn(async () => {
+      throw new ImageUploadError("malware-detected", "deleted");
+    });
+    renderSurface({ uploadAttachment });
+    await screen.findByRole("textbox", { name: "Content" });
+    const input = screen.getByLabelText("Choose image or file") as HTMLInputElement;
+    const user = userEvent.setup();
+    await user.upload(input, new File(["%PDF"], "infected.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file contains malware and was deleted.",
+    );
   });
 });

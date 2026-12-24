@@ -473,7 +473,7 @@ function CollaborativeEditor({
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {t("editor.fileUploadFailed")}
+          {t(error)}
         </p>
       ) : null}
       <EditorContent editor={editor} />

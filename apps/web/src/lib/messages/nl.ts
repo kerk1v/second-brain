@@ -130,6 +130,8 @@ export const nl: Record<MessageKey, string> = {
   "editor.uploadFailed": "Uploaden mislukt. Probeer het opnieuw.",
   "editor.uploadTooLarge": "Bestanden mogen maximaal 100 MB zijn.",
   "editor.uploadType": "Dit bestandstype is niet toegestaan.",
+  "editor.uploadMalware": "Dit bestand bevat malware en is verwijderd.",
+  "editor.uploadScannerUnavailable": "Virusscan is niet beschikbaar. Het bestand is niet opgeslagen; probeer het later opnieuw.",
   "editor.attachmentsLoading": "Bijlagen laden...",
   "editor.focusMode": "Focusmodus",
   "editor.exitFocus": "Focusmodus verlaten",

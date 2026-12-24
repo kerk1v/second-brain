@@ -2,7 +2,12 @@
 
 import type { Editor } from "@tiptap/react";
 import { useState } from "react";
-import { attachmentEditorNode, resolveAttachmentContentType } from "@/lib/attachments";
+import {
+  attachmentEditorNode,
+  ImageUploadError,
+  resolveAttachmentContentType,
+} from "@/lib/attachments";
+import type { MessageKey } from "@/lib/messages/en";
 
 export interface InsertedAttachment {
   attachmentId: string;
@@ -19,12 +24,12 @@ export function useEditorAttachmentInsert(
   uploadAttachment: (file: File) => Promise<InsertedAttachment>,
 ) {
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
 
   async function insertFiles(files: File[]): Promise<void> {
     if (!editor || files.length === 0) return;
     setUploading(true);
-    setError(false);
+    setError(null);
     for (const file of files) {
       try {
         const uploaded = await uploadAttachment(file);
@@ -44,8 +49,16 @@ export function useEditorAttachmentInsert(
             }),
           )
           .run();
-      } catch {
-        setError(true);
+      } catch (err) {
+        if (err instanceof ImageUploadError) {
+          if (err.code === "malware-detected") setError("editor.uploadMalware");
+          else if (err.code === "scanner-unavailable") {
+            setError("editor.uploadScannerUnavailable");
+          } else if (err.code === "unsupported-type") setError("editor.uploadType");
+          else setError("editor.fileUploadFailed");
+        } else {
+          setError("editor.fileUploadFailed");
+        }
       }
     }
     setUploading(false);

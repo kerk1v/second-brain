@@ -130,6 +130,8 @@ export const de: Record<MessageKey, string> = {
   "editor.uploadFailed": "Hochladen fehlgeschlagen. Versuche es erneut.",
   "editor.uploadTooLarge": "Dateien dürfen höchstens 100 MB groß sein.",
   "editor.uploadType": "Dieser Dateityp ist nicht erlaubt.",
+  "editor.uploadMalware": "Diese Datei enthält Malware und wurde gelöscht.",
+  "editor.uploadScannerUnavailable": "Die Virenprüfung ist nicht verfügbar. Die Datei wurde nicht gespeichert; versuche es später erneut.",
   "editor.attachmentsLoading": "Anhänge werden geladen...",
   "editor.focusMode": "Fokusmodus",
   "editor.exitFocus": "Fokusmodus beenden",
